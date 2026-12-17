@@ -1,5 +1,7 @@
 # Exact Kohn–Sham representability for ideal crystals
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25337238.svg)](https://doi.org/10.5281/zenodo.25337238)
+
 For ideal three-dimensional Coulomb crystals, at every positive temperature and in the ground state, every thermodynamic-limit electron density is reproduced exactly by non-interacting electrons in a periodic Kohn–Sham potential. The potential is in the Kato class, and in the ground state it is unique up to a constant. No potential in $L^3$ can do this. Both theorems are checked in Lean with no unproved input.
 
 An ideal crystal here is a fixed motif of clamped point nuclei repeated over a Bravais lattice, with enough electrons in each primitive cell to make it neutral, and no defects. These densities are thermodynamic limits of the densities of supercell states: Gibbs states at positive temperature, and translation-invariant ground-state ensembles in the ground state. At least one such limit exists; it is not known whether the limit is unique, and every statement holds for every limit. Each limit density is continuous, has a positive lower bound and lies in $W^{2,2}$, and the representing potential is also in weak $L^3$. In the ground state the potential is unique almost everywhere up to an additive constant; at positive temperature, uniqueness of the representing potential is not proved and remains open. [STATEMENT.md](STATEMENT.md) gives the exact hypotheses and [SCOPE.md](SCOPE.md) the Lean theorem for each claim.
