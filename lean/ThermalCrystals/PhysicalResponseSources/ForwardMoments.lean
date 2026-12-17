@@ -1,0 +1,11 @@
+import ThermalCrystals.ContinuumTargetSpectralMomentEstimate
+import ThermalCrystals.P2GibbsThermal
+import ThermalCrystals.ResidualSummation
+import ThermalCrystals.QuotientGridEnergy
+
+noncomputable section
+open MeasureTheory Filter Topology
+open scoped ENNReal
+namespace ThermalCrystals.ForwardRegularity
+
+end ThermalCrystals.ForwardRegularity

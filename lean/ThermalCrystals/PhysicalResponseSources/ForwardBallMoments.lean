@@ -1,0 +1,10 @@
+import ThermalCrystals.ContinuumTargetSpectralMomentEstimate
+import ThermalCrystals.PhysicalResponseSources.ForwardMoments
+import ThermalCrystals.FDUniformKineticLp
+
+noncomputable section
+open MeasureTheory Filter
+namespace ThermalCrystals.ForwardRegularity
+open Passage FDSpectralTail
+
+end ThermalCrystals.ForwardRegularity

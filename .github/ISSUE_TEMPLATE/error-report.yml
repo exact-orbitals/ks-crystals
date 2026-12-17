@@ -1,0 +1,36 @@
+name: Error report
+description: Report a mathematical error, a gap in a proof, a wrong citation or a mismatch between a statement and its Lean formalization.
+title: "[Error] "
+labels: ["error-report"]
+body:
+  - type: input
+    id: release
+    attributes:
+      label: Release
+      description: Tag or DOI of the release you read (for example v1.0).
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Location
+      description: File and theorem, lemma, equation or Lean declaration.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong
+      description: The claim, why it fails, and a counterexample or the missing step if you have one.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested repair
+      description: Optional.
+  - type: input
+    id: contact
+    attributes:
+      label: How to credit you
+      description: Optional. Name or handle to acknowledge in the changelog.

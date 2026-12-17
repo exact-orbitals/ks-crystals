@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use these results, please cite the release you used, by its Zenodo DOI."
+license: CC-BY-4.0
+title: "Exact Kohn–Sham representability for ideal crystals"
+type: software
+version: "1.0"
+authors:
+  - given-names: Victor
+    family-names: Amin
+    orcid: "https://orcid.org/0000-0002-1117-4108"
+repository-code: "https://github.com/exact-orbitals/ks-crystals"
+abstract: "For ideal three-dimensional Coulomb crystals, every thermodynamic-limit electron density of supercell Gibbs states at positive temperature (Mermin's finite-temperature setting), and of translation-invariant ground-state ensembles, is reproduced exactly by non-interacting electrons in a periodic Kohn–Sham potential of Kato class; no potential in L3 represents it. At least one such limit exists; every statement holds for every limit. In the ground state the representing Kato potential is unique almost everywhere up to an additive constant; at positive temperature uniqueness is open. Written proofs, checked in Lean 4."
+keywords:
+  - density functional theory
+  - Kohn–Sham
+  - v-representability
+  - Kohn–Sham inverse problem
+  - Hohenberg–Kohn
+  - crystals
+  - periodic systems
+  - thermodynamic limit
+  - mathematical physics
+  - Lean 4
+  - formal verification
+date-released: "2026-12-17"
