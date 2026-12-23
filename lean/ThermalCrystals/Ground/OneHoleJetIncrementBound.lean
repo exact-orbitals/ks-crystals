@@ -1,29 +1,31 @@
-import ThermalCrystals.Ground.OneHoleJetIncrementSplitRep
-import ThermalCrystals.Ground.OneHoleJetPropG
+module
+
+public import ThermalCrystals.Ground.OneHoleJetIncrementSplitRep
+public import ThermalCrystals.Ground.OneHoleJetIncrementDerivatives
 
 /-! # The first-order bound on the smooth increment multiplier
 
 On the observation ball of radius `r_obs / 2`, the smooth increment multiplier vanishes at the
-centre and its first derivative is at most a constant times the field amplitude, by Prop G's
+centre and its first derivative is at most a constant times the field amplitude, by the
 jets at order one. The mean value theorem then bounds the multiplier by a constant times
 `‖x‖` times the field amplitude, wherever the smooth one-hole mask is nonzero.
 
 * `oneHoleIncrementRep_le`: `|B(x, q)| ≤ K ‖x‖ 𝔐(q)` for `‖x‖ < r_obs / 2`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ContDiff
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary GateKinetic
+open Interacting SmoothMultiplier
 
-/-- **The first-order bound on the increment multiplier.** Under the hypotheses of Prop G, in
-all large cells and wherever the smooth one-hole mask at width `δ/l` is nonzero, the smooth
-increment multiplier at displacement `x` with `‖x‖ < r_obs / 2` is at most `K ‖x‖` times the
-field amplitude. -/
+/-- **The first-order bound on the increment multiplier.** Under the hypotheses of
+`oneHoleJet_increment_jets`, in all large cells and wherever the smooth one-hole mask at width `δ/l`
+is nonzero, the smooth increment multiplier at displacement `x` with `‖x‖ < r_obs / 2` is at most
+`K ‖x‖` times the field amplitude. -/
 theorem oneHoleIncrementRep_le {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) {δ : ℝ}
     (hδ : 0 < δ) {d_c : ℝ} (sep : ∀ p, crystalNucleus M p = c ∨ d_c ≤ ‖c - crystalNucleus M p‖)
     (η : NeutralSmear) {ρ r_obs : ℝ} (hη : GreenSmear ρ η.profile) (hr : 0 < r_obs)
@@ -31,7 +33,7 @@ theorem oneHoleIncrementRep_le {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) {
     ∃ L₀ : ℕ, ∃ K ≥ (0 : ℝ), ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l → ∀ (E : GroundCell M l hl)
       (_g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green)
       (q : SectorConfig (spectators M l)),
-      oneHoleSmoothRep (Transport.cellPoint (Λ.supercell l hl) c) (δ / (l : ℝ))
+      oneHoleSmoothRep (reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ))
         (spectators M l) q ≠ 0 →
       ∀ x : Phys, ‖x‖ < r_obs / 2 →
         |E.oneHoleIncrementRep η hη c x q| ≤
@@ -50,7 +52,7 @@ theorem oneHoleIncrementRep_le {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) {
   let f : Phys → ℝ := fun y => E.oneHoleIncrementRep η hη c y q
   have hfeq : ∀ y : Phys, ‖y‖ < r_obs + ρ →
       Filter.EventuallyEq (nhds y) f
-        fun z => twoHoleOneTagIncrement M l hl g (Transport.cellPoint S c) z q := by
+        fun z => twoHoleOneTagIncrement M l hl g (reducePosition S c) z q := by
     intro y hy
     filter_upwards [isOpen_ball.mem_nhds (mem_ball_zero_iff.mpr hy)] with z hz
     exact (oneHoleJet_increment_eq_regularTag M l hl E.cell.green_eq g η hη hρi

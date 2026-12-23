@@ -1,19 +1,20 @@
-import ThermalCrystals.Ground.OneHoleJetFieldStatements
-import ThermalCrystals.Ground.FieldWeightedJetUniqueTag
-import ThermalCrystals.Ground.GenericMultiplierSiteCharge
+module
+
+public import ThermalCrystals.Ground.OneHoleChartMoments
+public import ThermalCrystals.Ground.UniqueElectronNearPoint
+public import ThermalCrystals.Ground.MultiplierSiteCharge
+public import ThermalCrystals.EuclideanCalculus
 
 /-! The restored-ion amplitude on a centered one-hole patch is controlled by the
 neutral field energy with the same smear, observation radius and column index. -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set
 open scoped Convolution
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary Transport SpectatorSymbol FieldWeightedJets
-open private greenProjection_openQuotient from ThermalCrystals.GreenLocalRepresentative
-open private norm_sub_sub_sq_le from ThermalCrystals.Ground.MaskedJetBudgetInterface
+open Interacting Transport SpectatorSymbol FieldWeightedJets
 
 /-- The squared restored-ion amplitude is bounded by one plus the neutral patch
 energy after reinserting the tag at the physical observation centre. The constant
@@ -26,10 +27,10 @@ theorem oneHole_centered_field_sq_le_neutral_patch {Λ : Lattice} (M : NeutralMo
       (p : ColumnIndex (spectators M l)),
       let S := Λ.supercell l hl
       (E.oneHoleFieldFn η c b (fun i => (p.2.2 i).1)) ^ 2 ≤
-        D * (1 + WardShell.fieldEnergy (closedBall 0 b)
+        D * (1 + CubePartition.fieldEnergy (closedBall 0 b)
           (fullSmearChart E.cell η
-            (tagJoin (particles_succ M hl) ((cellPoint S c, p.2.1), p.2.2)) (toCoord S c))) := by
-  obtain ⟨U, hU, single⟩ := uniform_singleCharge_fieldEnergy_le η hη hδ hsep hρδ b
+            (tagJoin (particles_succ M hl) ((reducePosition S c, p.2.1), p.2.2)) (toCoord S c))) := by
+  obtain ⟨U, hU, single⟩ := singleCharge_fieldEnergy_le η hη hδ hsep hρδ b
   let W := closedBall (0 : Phys) b
   have hW : IsCompact W := isCompact_closedBall _ _
   let F := greenBareCoulomb ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] η.profile
@@ -47,13 +48,13 @@ theorem oneHole_centered_field_sq_le_neutral_patch {Λ : Lattice} (M : NeutralMo
   intro l hl E c p S
   let G := E.cell.green
   let Z := twoHoleSiteCharge M l hl (greenProjection S c)
-  let X := tagJoin (particles_succ M hl) ((cellPoint S c, p.2.1), p.2.2)
-  let Xtag : List (ℝ × Cell) := [(-1, cellPoint S c)]
+  let X := tagJoin (particles_succ M hl) ((reducePosition S c, p.2.1), p.2.2)
+  let Xtag : List (ℝ × Cell) := [(-1, reducePosition S c)]
   let full (v : Phys) := neutralField S G η (chargeList M hl X) (greenProjection S (c + v))
   let self (v : Phys) := neutralField S G η Xtag (greenProjection S (c + v))
   let restored (t : Phys) := twoHoleRestoredIonic M l hl G η c Z t +
     neutralField S G η (electronCharges p.2.2) (greenProjection S t)
-  let e := WardShell.fieldEnergy W (fullSmearChart E.cell η X (toCoord S c))
+  let e := CubePartition.fieldEnergy W (fullSmearChart E.cell η X (toCoord S c))
   have he : 0 ≤ e := integral_nonneg fun _ => sq_nonneg _
   have hZ : 0 ≤ Z := twoHoleSiteCharge_nonneg M l hl _
   have hZq : Z ≤ (M.q : ℝ) := twoHoleSiteCharge_le_q M l hl _
@@ -68,7 +69,7 @@ theorem oneHole_centered_field_sq_le_neutral_patch {Λ : Lattice} (M : NeutralMo
       neutralField S G η (chargeList M hl X) (greenProjection S (c + v)) -
         -(Z • gradient F v) - self v
     rw [add_sub_cancel_left, neutralField_chargeList_tagJoin M η hl E.cell.green_eq
-      (cellPoint S c) p.2.1 p.2.2]
+      (reducePosition S c) p.2.1 p.2.2]
     dsimp only [self, Xtag]
     abel
   have pointwise (v : Phys) (hv : v ∈ W) :
@@ -81,8 +82,8 @@ theorem oneHole_centered_field_sq_le_neutral_patch {Λ : Lattice} (M : NeutralMo
     rw [map_add]
   have chart (Y : List (ℝ × Cell)) :
       (∫ v in W, ‖neutralField S G η Y (greenProjection S (c + v))‖ ^ 2) =
-        WardShell.fieldEnergy W (smearChart S G η Y (toCoord S c)) := by
-    unfold WardShell.fieldEnergy
+        CubePartition.fieldEnergy W (smearChart S G η Y (toCoord S c)) := by
+    unfold CubePartition.fieldEnergy
     refine integral_congr_ae (ae_of_all _ fun v => ?_)
     change ‖neutralField S G η Y (greenProjection S (c + v))‖ ^ 2 =
       ‖gradient (fun r => smearedPotential S G η Y (toCell (toCoord S c + toCoord S r))) v‖ ^ 2
@@ -91,7 +92,7 @@ theorem oneHole_centered_field_sq_le_neutral_patch {Λ : Lattice} (M : NeutralMo
   have fullEnergy : (∫ v in W, ‖full v‖ ^ 2) = e :=
     chart (chargeList M hl X)
   have selfEnergy : (∫ v in W, ‖self v‖ ^ 2) ≤ U :=
-    (chart Xtag).trans_le (single l hl E.cell.green_eq (cellPoint S c) (toCoord S c) 0)
+    (chart Xtag).trans_le (single l hl E.cell.green_eq (reducePosition S c) (toCoord S c) 0)
   have hshift : Continuous (fun v : Phys => c + v) := continuous_const.add continuous_id
   have hprojCont := (greenProjection_openQuotient S).continuous
   have hiFull : IntegrableOn (fun v => ‖full v‖ ^ 2) W volume :=

@@ -1,19 +1,18 @@
-import ThermalCrystals.Ground.OneHoleResidualAnnularComparison
+module
 
-/-! # Translating the fixed-cell graph by the limiting commutator
+public import ThermalCrystals.Ground.OneHoleResidualAnnularComparison
 
-Only the base and increment need a uniform bound. The commutator
-is subtracted again in the graph conclusion, with its original sign.
--/
+/-! The closed spectator graph retains the bounded residual after subtraction of the limiting mask
+commutator. -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Filter Metric Set
 open scoped Topology
 
 namespace ThermalCrystals.Ground.AnnularResidual
 
-open PhysicalBoundary Transport GibbsNonvacuity
+open Interacting Transport GibbsNonvacuity
 
 theorem translated_limit {H : Type*} [NormedAddCommGroup H]
     [InnerProductSpace ℝ H] [CompleteSpace H]
@@ -52,9 +51,9 @@ theorem translated_limit {H : Type*} [NormedAddCommGroup H]
   rw [sub_zero] at hF
   exact ⟨F, hF, hnorm⟩
 
-/-- Construct the actual limit column before asking for a uniform bound.
-The wider trace lies in the range of the same exterior graph. -/
-theorem exists_commutator_limit (hJet : oneHole_trace_jet_statement)
+/-- The commutator applied to the trace is a column, and the averages over small annuli converge to
+it. -/
+theorem exists_commutator_limit
     {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) (ρ_c Z δ : ℝ)
     (hc : OneHoleCentre M c ρ_c Z) (hδ : 0 < δ) (k : ℕ) :
     ∃ L₀ : ℕ, ∀ l (hl : 1 ≤ l), L₀ ≤ l →
@@ -63,17 +62,17 @@ theorem exists_commutator_limit (hJet : oneHole_trace_jet_statement)
       let v := oneHoleMaskedTrace E c Z (δ/4) k a
       let m := oneHoleResidualGaugedSource Z k a (oneHoleResidualCommutatorColumn E c δ)
       ∃ w : ColumnSpace S (spectators M l),
-        (∀ j σ, columnSlice w j σ = commutatorSlice (cellPoint S c) (δ/(l : ℝ)) v j σ) ∧
+        (∀ j σ, columnSlice w j σ = commutatorSlice (reducePosition S c) (δ/(l : ℝ)) v j σ) ∧
         Tendsto (fun s => ∫ X, oneHoleResidualAnnularTest k s X • m X)
           (𝓝[>] (0:ℝ)) (𝓝 w) := by
-  obtain ⟨L, limit⟩ := commutator_limit hJet M c ρ_c Z δ hc hδ k
+  obtain ⟨L, limit⟩ := commutator_limit M c ρ_c Z δ hc hδ k
   obtain ⟨_, _, _, _, L', _, _, _, _, _, data⟩ :=
-    hJet M c ρ_c Z (δ/4) hc (by positivity) k
+    one_tag_trace_jet M c ρ_c Z (δ/4) hc (by positivity) k
   refine ⟨max L L', ?_⟩
   intro l hl hL E a S v m
   let n := spectators M l
   let r := (δ/4)/(l:ℝ)
-  let z := cellPoint S c
+  let z := reducePosition S c
   have hr : 0 < r := div_pos (by positivity) (Nat.cast_pos.mpr hl)
   have dom := (data l hl (le_of_max_le_right hL) E a).2.1
   have hv : v ∈ range (oneHoleExteriorEmbed S n z r) := by
@@ -87,6 +86,6 @@ theorem exists_commutator_limit (hJet : oneHole_trace_jet_statement)
   obtain ⟨T, act⟩ := commutator_operator S n z r (δ/(l:ℝ))
   have read (j : ℕ) (σ : Fin 2) :
       columnSlice (T b) j σ = commutatorSlice z (δ/(l:ℝ)) v j σ := by rw [act, hb]
-  exact ⟨T b, read, (limit l hl (le_of_max_le_left hL) E a (T b) read).2⟩
+  exact ⟨T b, read, limit l hl (le_of_max_le_left hL) E a (T b) read⟩
 
 end ThermalCrystals.Ground.AnnularResidual

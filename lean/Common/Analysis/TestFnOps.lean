@@ -1,23 +1,17 @@
-import Common.Analysis.Defs
+module
 
-/-! # Shared analysis lemmas: TestFnOps
+public import Common.Analysis.Defs
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # Translation, dilation and separation of test functions -/
 
 open MeasureTheory Filter Topology Set
 open scoped ContDiff
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace CoulombSystems
 
-open RealAnalysis.C2WeakGradient
-
-/-- The test-function core increases with the supporting set. -/
-theorem testFns_mono {U U' : Set R3} (hUU' : U ⊆ U') : testFns U ⊆ testFns U' := by
-  rintro ζ ⟨hζ, hζc, hζU⟩
-  exact ⟨hζ, hζc, hζU.trans hUU'⟩
+open RealAnalysis.WeakGradient
 
 /-- Translation preserves smooth compact support, with the translated supporting set. -/
 theorem testFns_translate {U : Set R3} {ζ : R3 → ℝ} (hζ : ζ ∈ testFns U) (a : R3) :
@@ -30,21 +24,11 @@ theorem testFns_translate {U : Set R3} {ζ : R3 → ℝ} (hζ : ζ ∈ testFns U
     exact hx
   exact ⟨x - a, hζ.2.2 hx', by simp⟩
 
-/-- The gradient commutes with translation. -/
-theorem gradient_translate (ζ : R3 → ℝ) (a x : R3) :
-    gradient (fun y => ζ (y - a)) x = gradient ζ (x - a) := by
-  simp [gradient, fderiv_comp_sub]
-
 /-- Nonzero dilation preserves smooth compact support on the whole space. -/
 theorem testFns_dilate {U : Set R3} {ζ : R3 → ℝ} (hζ : ζ ∈ testFns U)
     {t : ℝ} (ht : t ≠ 0) : (fun x => ζ (t⁻¹ • x)) ∈ testFns univ := by
   exact ⟨hζ.1.comp (contDiff_id.const_smul t⁻¹),
     hζ.2.1.comp_smul (inv_ne_zero ht), subset_univ _⟩
-
-/-- The gradient of a dilated function is the dilated gradient times the inverse scale. -/
-theorem gradient_dilate (ζ : R3 → ℝ) (t : ℝ) (x : R3) :
-    gradient (fun y => ζ (t⁻¹ • y)) x = t⁻¹ • gradient ζ (t⁻¹ • x) := by
-  simp [gradient, fderiv_comp_smul]
 
 private theorem exists_local_testFn_eq_one {U : Set R3} {x : R3} (hU : U ∈ 𝓝 x) :
     ∃ χ : R3 → ℝ, tsupport χ ⊆ U ∧ HasCompactSupport χ ∧ ContDiff ℝ ∞ χ ∧

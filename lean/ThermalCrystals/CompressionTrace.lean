@@ -1,9 +1,13 @@
-import Mathlib.Analysis.InnerProductSpace.l2Space
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.MeasureTheory.Integral.Layercake
-import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
+module
 
-noncomputable section
+public import Mathlib.Analysis.InnerProductSpace.l2Space
+public import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+public import Mathlib.MeasureTheory.Integral.Layercake
+public import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
+
+/-! Eigenvalue counts and traces of a compressed form are at most those of the full form. -/
+
+@[expose] public noncomputable section
 open scoped InnerProductSpace ComplexConjugate ENNReal
 open Set MeasureTheory
 
@@ -12,6 +16,7 @@ namespace ThermalCrystals.Compression
 variable {K H ι κ : Type*} [NormedAddCommGroup K] [InnerProductSpace ℂ K]
   [CompleteSpace K] [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
 
+omit [CompleteSpace K] [CompleteSpace H] in
 private lemma compressionTrace_diag_summable (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H)
     (a : ι → ℝ) (φ : HilbertBasis κ ℂ K) (μ : κ → ℝ) (k : κ)
     (hBd : (∑' n, ((a n)⁻¹ : ℂ) *
@@ -32,6 +37,7 @@ private lemma compressionTrace_diag_summable (V : K →ₗᵢ[ℂ] H) (E : Hilbe
   rw [tsum_eq_zero_of_not_summable hns] at hr
   exact hμ hr.symm
 
+omit [CompleteSpace K] [CompleteSpace H] in
 private lemma compressionTrace_pair_summable (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H)
     (a : ι → ℝ) (ha : ∀ n, 0 < a n) (φ : HilbertBasis κ ℂ K) (k l : κ)
     (hk : Summable (fun n => (a n)⁻¹ * ‖inner ℂ (E n) (V (φ k))‖ ^ 2))
@@ -65,6 +71,7 @@ private lemma compressionTrace_encard_le_of_finset {α : Type*} (S : Set α) (b 
     have : m + 1 ≤ m := by exact_mod_cast hh
     omega
 
+omit [CompleteSpace K] [CompleteSpace H] in
 /-- **Counting comparison (Cauchy interlacing, counting form).** At most as many
 eigenvalues of the compressed form exceed `s ≥ 0` as weights `a_n⁻¹` do. -/
 theorem compression_count_le (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H) (a : ι → ℝ)
@@ -86,7 +93,7 @@ theorem compression_count_le (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H
   by_contra hcard
   have hcard' : hN.toFinset.card < T.card := by
     exact_mod_cast (lt_of_not_ge hcard)
-  letI : Fintype N := hN.fintype
+  let : Fintype N := hN.fintype
   let W : (T → ℂ) →ₗ[ℂ] K :=
     ∑ k : T, (LinearMap.proj k).smulRight (φ k)
   have hW (d : T → ℂ) : W d = ∑ k : T, d k • φ k := by
@@ -237,6 +244,7 @@ theorem compression_count_le (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H
     exact hstrict
   exact (not_lt_of_ge hupper) hlower
 
+omit [CompleteSpace K] [CompleteSpace H] in
 /-- **Trace comparison.** For a continuous monotone `F ≥ 0` vanishing on `(-∞,0]`,
 the `F`-trace of the compressed form is at most the `F`-trace of the weights. -/
 theorem compression_trace_le (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H) (a : ι → ℝ)
@@ -278,10 +286,10 @@ theorem compression_trace_le (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H
       · exact hsub ⟨hyl, hyu⟩
       · exact hmem.trans_le (hF (hu.le.trans (le_of_not_gt hyu)))
     · simp [Finset.not_nonempty_iff_eq_empty.mp hSe]
-  letI : MeasurableSpace κ := ⊤
-  letI : MeasurableSingletonClass κ := ⟨fun _ => trivial⟩
-  letI : MeasurableSpace ι := ⊤
-  letI : MeasurableSingletonClass ι := ⟨fun _ => trivial⟩
+  let : MeasurableSpace κ := ⊤
+  let : MeasurableSingletonClass κ := ⟨fun _ => trivial⟩
+  let : MeasurableSpace ι := ⊤
+  let : MeasurableSingletonClass ι := ⟨fun _ => trivial⟩
   have hκlayer : (∑' k, ENNReal.ofReal (F (μ k))) =
       ∫⁻ t in Ioi 0, {k | t < F (μ k)}.encard := by
     calc

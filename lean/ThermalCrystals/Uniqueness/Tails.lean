@@ -1,11 +1,16 @@
-import ThermalCrystals.Uniqueness.Heat
+module
+
+public import ThermalCrystals.Uniqueness.Heat
+
+/-! If the sums of `e^{-tε}` over the levels converge for every `t > 0`, then so do those of the
+Fermi–Dirac occupations, energies and entropies. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- A first moment of an exponential on a fixed lower half-line is dominated
-by an exponential with half the decay rate. -/
+/-- For `x ≥ -C` the product `|x| e^{-βx}` is at most a constant times `e^{-βx/2}`. -/
 theorem abs_mul_exp_le {β C x : ℝ} (hβ : 0 < β) (hC : 0 ≤ C) (hx : -C ≤ x) :
     |x| * Real.exp (-(β*x)) ≤
       ((2/β+C)*Real.exp (β/2*C)) * Real.exp (-(β/2*x)) := by
@@ -30,8 +35,8 @@ theorem abs_mul_exp_le {β C x : ℝ} (hβ : 0 < β) (hC : 0 ≤ C) (hx : -C ≤
       dsimp [y]
       ring
 
-/-- Heat summability gives FD trace, signed energy and entropy summability.
-The lower bound controls the negative energy half-line explicitly. -/
+/-- The sums of the Fermi–Dirac occupations, energies, entropies and free energies converge for
+levels that are bounded below and for which the sums of `e^{-tε}` converge. -/
 theorem fd_spectral_summability {ι : Type*} (ε : ι → ℝ) {β : ℝ} (hβ : 0 < β)
     (μ C : ℝ) (hC : 0 ≤ C) (hε : ∀ i, -C ≤ ε i)
     (hheat : ∀ t > (0 : ℝ), Summable fun i => Real.exp (-(t*ε i))) :
@@ -78,41 +83,4 @@ theorem fd_spectral_summability {ι : Type*} (ε : ι → ℝ) {β : ℝ} (hβ :
     ring
   exact ⟨ht,hE,hS,hG⟩
 
-/-- All Gibbs scalar series are summable for every canonical Kato eigenbasis. -/
-theorem kato_fd_summability (L : Lattice)
-    (hInput : ∀ U : Phys → ℝ, ThermalCrystals.Inputs.KatoFormBound 3 U)
-    {v : Cell → ℝ} (hv : ThermalCrystals.Kato L v) {κ : Fin 3 → ℝ} (hκ : κ ∈ BZ)
-    (E : Eigenbasis L v κ) {β : ℝ} (hβ : 0 < β) (μ : ℝ) :
-    Summable (fun i => fd β μ (E.ε i)) ∧
-    Summable (fun i => E.ε i * fd β μ (E.ε i)) ∧
-    Summable (fun i => fdEntropy (fd β μ (E.ε i))) ∧
-    Summable (fun i => (E.ε i-μ)*fd β μ (E.ε i)-fdEntropy (fd β μ (E.ε i))/β) := by
-  obtain ⟨a,ha,C,hC,hheat⟩ := kato_uniform_heat_trace L hInput hv
-  obtain ⟨D,hD,hlower⟩ := kato_uniform_eigenvalue_lower L hInput hv
-  exact fd_spectral_summability E.ε hβ μ D hD (hlower κ hκ E)
-    (fun t ht => (hheat κ hκ E t ht).1)
-
-/-- The Kato FD state has finite canonical H1 energy, before any potential or
-entropy cancellation. -/
-theorem kato_fd_h1_summable (L : Lattice)
-    (hInput : ∀ U : Phys → ℝ, ThermalCrystals.Inputs.KatoFormBound 3 U)
-    {v : Cell → ℝ} (hv : ThermalCrystals.Kato L v) {κ : Fin 3 → ℝ} (hκ : κ ∈ BZ)
-    (E : Eigenbasis L v κ) {β : ℝ} (hβ : 0 < β) (μ : ℝ) :
-    Summable fun i => fd β μ (E.ε i) *
-      (∑' n : Fin 3 → ℤ, (1+∑ j, (n j : ℝ)^2)*‖coeff (E.φ i) n‖^2) := by
-  obtain ⟨a,ha,C,hC,hb⟩ := kato_uniform_h1_coercivity L hInput hv
-  obtain ⟨ht,hE,hS,hG⟩ := kato_fd_summability L hInput hv hκ E hβ μ
-  have hmajor : Summable fun i => (E.ε i*fd β μ (E.ε i)+C*fd β μ (E.ε i))/a :=
-    (hE.add (ht.mul_left C)).div_const a
-  apply Summable.of_nonneg_of_le
-    (fun i => mul_nonneg (fd_pos _ _ _).le (tsum_nonneg fun n => by positivity))
-    (fun i => ?_) hmajor
-  have hh := hb κ hκ _ (E.eigen i).1.1
-  rw [eigenbasis_integral_norm_sq] at hh
-  have he := congrArg Complex.re ((E.eigen i).2 _ (E.eigen i).1)
-  rw [E.orthonormal i i, ite_eq_left rfl, mul_one, Complex.ofReal_re] at he
-  rw [he, mul_one] at hh
-  apply (le_div_iff₀ ha).mpr
-  have hm := mul_le_mul_of_nonneg_left hh (fd_pos β μ (E.ε i)).le
-  nlinarith
 end ThermalCrystals.Uniqueness

@@ -1,12 +1,16 @@
-import ThermalCrystals.LocalizedSlaterSector
+module
 
-/-! # Spin summation for disjoint occupied rows -/
-noncomputable section
+public import ThermalCrystals.LocalizedSlaterSector
+
+/-! # Sums over the spins for orbitals with disjoint supports -/
+
+@[expose] public noncomputable section
 open MeasureTheory
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 variable {N : ℕ} (S : Lattice) (f : Fin N → C(Cell,ℝ)) (s : SectorSpin N)
 
-/-- Exactly one spin label has counting mass one for each occupied orbital. -/
+/-- The integral over position and spin of an orbital with one spin is the integral over the
+position. -/
 theorem integral_spinRow_weight (V : Cell → ℝ) (i : Fin N) :
     (∫ z, V z.1 * spinRow f s i z ^ 2 ∂spaceSpinMeasure S) =
       ∫ θ, V θ * f i θ ^ 2 ∂cellMeasure S := by
@@ -52,9 +56,8 @@ private theorem exchange_diagonal
     rw [mul_mul_mul_comm,orth i j h.symm,zero_mul]
   · simp
 
-/-- After integrating out spin, exchange consists exactly of the self
-pairings. The signed convolutions may use any spatial kernel with
-integrable sections and continuous potentials of the occupied clouds. -/
+/-- For orbitals with disjoint supports the exchange term is the sum of the self-interactions, so
+the pair energy is the direct energy minus the self-interactions. -/
 theorem spin_pair_test (W : Cell → Cell → ℝ) (P : Fin N → C(Cell,ℝ))
     (hW : ∀ a, Integrable (W a) (cellMeasure S))
     (eval : ∀ a i, (∫ θ, W a θ * f i θ ^ 2 ∂cellMeasure S) = P i a)
@@ -96,4 +99,4 @@ theorem spin_pair_test (W : Cell → Cell → ℝ) (P : Fin N → C(Cell,ℝ))
     spin_density_test S f s (ip p)]
   simp only [p,ContinuousMap.sum_apply,integral_spinRow_weight]
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

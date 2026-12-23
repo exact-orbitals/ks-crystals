@@ -1,13 +1,14 @@
-import ThermalCrystals.Ground.TwoHolePhysicalMultiplierJets
-import ThermalCrystals.Ground.TwoHoleChartTaylor
+module
+
+public import ThermalCrystals.Ground.TwoHoleMultiplierJets
 
 /-! # One positive reference form for the two-hole physical chart -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ContDiff ComplexConjugate InnerProductSpace Topology
 namespace ThermalCrystals.Ground.GroundCell
-open PhysicalBoundary
+open Interacting
 
 private theorem lift_pair_bound {F : Phys × Phys → ℂ} {z : Phys × Phys} (s : ℂ)
     (hs : ContDiffAt ℝ ∞ F z) {d : ℕ} :
@@ -99,13 +100,12 @@ theorem exists_twoHole_common_form_bounds {Λ : Lattice} (M : NeutralMotif Λ) {
   rw [add_mul]
   exact add_le_add (h.2.trans (mul_le_mul_of_nonneg_left Euv hK)) sbd
 
-/-- One physical chart and one shifted reference norm serve the lower bound, both comparison
-directions, arbitrary ordered derivatives, the physical multiplication readout, and the
-Taylor estimate. The first- and second-tag derivative counts may be chosen independently
-by prescribing pure-tag directions in the argument list of the joint derivative. -/
+/-- In the same chart and with the same reference norm, every derivative of positive order of the
+potential increment is a multiplier that the form bounds. The derivatives in the two tags are
+chosen by the directions. -/
 theorem exists_twoHole_form_chart {Λ : Lattice} (M : NeutralMotif Λ) {c R : Phys} (hne : c ≠ R) :
     ∃ δ₀ > (0:ℝ), ∀ δ, 0<δ → δ≤δ₀ → ∃ a > (0:ℝ), ∃ C ≥ (0:ℝ), ∃ D ≥ (1:ℝ), ∃ L₀ : ℕ,
-    ∀ d : ℕ, ∃ K ≥ (0:ℝ), ∀ l (hl : 1 ≤ l), L₀≤l → ∀ (E : GroundCell M l hl) {n : ℕ}
+    ∀ d : ℕ, 0<d → ∃ K ≥ (0:ℝ), ∀ l (hl : 1 ≤ l), L₀≤l → ∀ (E : GroundCell M l hl) {n : ℕ}
       (hN : M.q*l^3=n+2) (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green),
     let S := Λ.supercell l hl
     let X := greenProjection S c
@@ -115,48 +115,31 @@ theorem exists_twoHole_form_chart {Λ : Lattice} (M : NeutralMotif Λ) {c R : Ph
     (∀ w : ColumnSpace' S n, TwoHoleFormDomain X Y (δ/(l:ℝ)) w →
       ∀ z z' : Phys × Phys, ‖z‖≤a → ‖z'‖≤a → ‖w‖^2≤Q w z ∧ Q w z≤D*Q w z') ∧
     ∀ u v : ColumnSpace' S n, TwoHoleFormDomain X Y (δ/(l:ℝ)) u → TwoHoleFormDomain X Y (δ/(l:ℝ)) v →
-    let B (z : Phys × Phys) := E.twoHoleShiftedFormPair hN g X Y C z.1 z.2 u v
-    let V := E.twoHolePotentialIncrement hN g X Y
-    let N := Real.sqrt (Q u 0)*Real.sqrt (Q v 0)
-    ∀ z : Phys × Phys, ‖z‖≤a →
-      ContDiffAt ℝ ∞ B z ∧ ‖iteratedFDeriv ℝ d B z‖≤K*N ∧
-      (∀ h : Phys × Phys, ‖z+h‖≤a → ‖B (z+h)-jointChartTaylor B d z h‖ ≤ K*N*‖h‖^(d+1)) ∧
-      B z-B 0 = ∫ p : ColumnIndex' n, (V z p.2.2.2:ℂ)*(conj (u p)*v p) ∂columnMeasure' S n ∧
-      ∀ t : Fin d → Phys × Phys,
-      let W (p : ColumnIndex' n) := ((iteratedFDeriv ℝ d (fun w => V w p.2.2.2) z t:ℝ):ℂ)*(conj (u p)*v p)
-      Integrable W (columnMeasure' S n) ∧
-      (0<d → iteratedFDeriv ℝ d B z t = ∫ p, W p ∂columnMeasure' S n) ∧
-      (0<d → ‖∫ p, W p ∂columnMeasure' S n‖ ≤ K*N*(∏ i, ‖t i‖)) ∧
-      ((∃ i, (t i).1=0) → (∃ j, (t j).2=0) → ∀ q : twoHoleExteriorSet n X Y (δ/(l:ℝ)),
-        iteratedFDeriv ℝ d (fun w => V w q.val) z t =
-          iteratedFDeriv ℝ d (fun w : Phys × Phys => twoHoleSelectedPairIncrement g X Y w.1 w.2) z t) := by
+    ∀ z : Phys × Phys, ‖z‖≤a → ∀ t : Fin d → Phys × Phys,
+      let V := E.twoHolePotentialIncrement hN g X Y
+      let W (p : TwoColumnIndex n) := ((iteratedFDeriv ℝ d (fun w => V w p.2.2.2) z t:ℝ):ℂ)*(conj (u p)*v p)
+      Integrable W (twoTagColumnMeasure S n) ∧
+      ‖∫ p, W p ∂twoTagColumnMeasure S n‖ ≤ K*(Real.sqrt (Q u 0)*Real.sqrt (Q v 0))*(∏ i, ‖t i‖) := by
   obtain ⟨δa,hδa,A⟩ := exists_twoHole_common_form_bounds M hne
-  obtain ⟨δm,hδm,Mul⟩ := exists_twoHole_physical_multiplier_jets M hne
+  obtain ⟨δm,hδm,Mul⟩ := exists_twoHole_multiplier_jets M hne
   refine ⟨min δa δm,lt_min hδa hδm,?_⟩
   intro δ hδ small
   obtain ⟨a₀,ha₀,C,hC,D,hD,L₀,rows⟩ := A δ hδ (small.trans (min_le_left ..))
   obtain ⟨a₁,ha₁,Cm,_,L₁,mul⟩ := Mul δ hδ (small.trans (min_le_right ..))
-  let a := min a₀ a₁/2
-  have ha : 0<a := half_pos (lt_min ha₀ ha₁)
-  have aa : a<a₀ := (half_lt_self (lt_min ha₀ ha₁)).trans_le (min_le_left ..)
-  have am : a<a₁ := (half_lt_self (lt_min ha₀ ha₁)).trans_le (min_le_right ..)
-  refine ⟨a,ha,C,hC,D,hD,max L₀ L₁,?_⟩
-  intro d
-  obtain ⟨Kd,hKd,Rd⟩ := rows d
-  obtain ⟨Kn,hKn,Rn⟩ := rows (d+1)
-  obtain ⟨_,_,Rm⟩ := mul d
-  let K := max Kd (Kn/d.factorial)
-  refine ⟨K,hKd.trans (le_max_left ..),?_⟩
+  refine ⟨min a₀ a₁,lt_min ha₀ ha₁,C,hC,D,hD,max L₀ L₁,?_⟩
+  intro d pos
+  obtain ⟨K,hK,Rd⟩ := rows d
+  refine ⟨K,hK,?_⟩
   intro l hl large E n hN g S X Y Q
   have hd := Rd l hl ((le_max_left ..).trans large) E hN g
-  have hn := Rn l hl ((le_max_left ..).trans large) E hN g
-  refine ⟨fun w hw z z' hz hz' => hd.1 w hw z z' (hz.trans aa.le) (hz'.trans aa.le),?_⟩
-  intro u v hu hv B V N z hz
-  have pp := hd.2 u v hu hv z (hz.trans aa.le)
-  have nn : 0≤N := mul_nonneg (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)
-  have nd := hn.2 u v hu hv
-  have mm := Rm l hl ((le_max_right ..).trans large) E hN g u v hu hv z
-    ((norm_fst_le z).trans (hz.trans am.le)) ((norm_snd_le z).trans (hz.trans am.le))
+  refine ⟨fun w hw z z' hz hz' =>
+    hd.1 w hw z z' (hz.trans (min_le_left ..)) (hz'.trans (min_le_left ..)),?_⟩
+  intro u v hu hv z hz t V W
+  have pp := hd.2 u v hu hv z (hz.trans (min_le_left ..))
+  have m := (mul l hl ((le_max_right ..).trans large) E hN g u v hu hv z
+    ((norm_fst_le z).trans (hz.trans (min_le_right ..)))
+    ((norm_snd_le z).trans (hz.trans (min_le_right ..)))).2 d t
+  let B (w : Phys × Phys) := E.twoHoleShiftedFormPair hN g X Y C w.1 w.2 u v
   let Bm (w : Phys × Phys) := E.twoHoleShiftedFormPair hN g X Y Cm w.1 w.2 u v
   let s : ℂ := ((Cm-C:ℝ):ℂ)*inner ℂ u v
   have eq : Bm=B+(fun _ => s) := by
@@ -165,28 +148,14 @@ theorem exists_twoHole_form_chart {Λ : Lattice} (M : NeutralMotif Λ) {c R : Ph
     dsimp only [s]
     push_cast
     ring
-  refine ⟨pp.1,pp.2.trans (mul_le_mul_of_nonneg_right (le_max_left ..) nn),?_,?_,?_⟩
-  · intro h hh
-    have tr := jointChartTaylor_remainder (F := B) (p := d) (z := z) (h := h)
-      (fun y hy => (nd y (mem_ball_zero_iff.mp hy).le).1.contDiffWithinAt)
-      (fun y hy => (nd y (mem_ball_zero_iff.mp hy).le).2)
-      (mem_ball_zero_iff.mpr (hz.trans_lt aa)) (mem_ball_zero_iff.mpr (hh.trans_lt aa))
-    calc ‖B (z+h)-jointChartTaylor B d z h‖ ≤ (Kn*N)*‖h‖^(d+1)/d.factorial := tr
-         _ = (Kn/d.factorial)*N*‖h‖^(d+1) := by ring
-         _ ≤ _ := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right (le_max_right ..) nn) (by positivity)
-  · calc B z-B 0 = Bm z-Bm 0 := by rw [eq];change _ = (B z+s)-(B 0+s);abel
-         _ = _ := mm.1
-  · intro t W
-    have m := mm.2 t
-    have readout (pos : 0<d) : iteratedFDeriv ℝ d B z t = ∫ p, W p ∂columnMeasure' S n := by
-      have high : ContDiffAt ℝ d B z := pp.1.of_le (by simp)
-      have shift : iteratedFDeriv ℝ d Bm z = iteratedFDeriv ℝ d B z := by
-        rw [eq,iteratedFDeriv_add_apply high contDiffAt_const,iteratedFDeriv_const_of_ne pos.ne',Pi.zero_apply,add_zero]
-      exact (congrArg (fun T : (Phys × Phys) [×d]→L[ℝ] ℂ => T t) shift.symm).trans (m.2.1 pos)
-    refine ⟨m.1,readout,?_,m.2.2.2⟩
-    intro pos
-    rw [←readout pos]
-    exact ((iteratedFDeriv ℝ d B z).le_opNorm t).trans (mul_le_mul_of_nonneg_right
-      (pp.2.trans (mul_le_mul_of_nonneg_right (le_max_left ..) nn)) (Finset.prod_nonneg fun i _ => norm_nonneg (t i)))
+  have high : ContDiffAt ℝ d B z := pp.1.of_le (by simp)
+  have shift : iteratedFDeriv ℝ d Bm z = iteratedFDeriv ℝ d B z := by
+    rw [eq,iteratedFDeriv_add_apply high contDiffAt_const,iteratedFDeriv_const_of_ne pos.ne',Pi.zero_apply,add_zero]
+  have readout : iteratedFDeriv ℝ d B z t = ∫ p, W p ∂twoTagColumnMeasure S n :=
+    (congrArg (fun T : (Phys × Phys) [×d]→L[ℝ] ℂ => T t) shift.symm).trans (m.2 pos)
+  refine ⟨m.1,?_⟩
+  rw [←readout]
+  exact ((iteratedFDeriv ℝ d B z).le_opNorm t).trans
+    (mul_le_mul_of_nonneg_right pp.2 (Finset.prod_nonneg fun i _ => norm_nonneg (t i)))
 
 end ThermalCrystals.Ground.GroundCell

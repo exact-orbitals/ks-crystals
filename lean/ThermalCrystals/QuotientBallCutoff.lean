@@ -1,14 +1,18 @@
-import ThermalCrystals.InteriorLocalEnergy
-import Mathlib.Analysis.SpecialFunctions.SmoothTransition
+module
 
-/-! Smooth radial cutoffs with a common constant for every pair of concentric balls. -/
+public import Common.Analysis.Defs
+public import ThermalCrystals.Defs
+public import Mathlib.Analysis.SpecialFunctions.SmoothTransition
+
+/-! # Smooth radial cutoffs between two concentric balls -/
+
 open MeasureTheory Filter Set Metric Topology
 open scoped ContDiff ENNReal NNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Interior
-open RealAnalysis.C2WeakGradient RealAnalysis.H1 CoulombSystems
+open RealAnalysis.WeakGradient RealAnalysis.H1 CoulombSystems
 
-private theorem transition_lipschitz : ∃ C : ℝ≥0, LipschitzWith C Real.smoothTransition := by
+theorem transition_lipschitz : ∃ C : ℝ≥0, LipschitzWith C Real.smoothTransition := by
   obtain ⟨C,hC⟩ := (Real.smoothTransition.contDiff (n := 1)).contDiffOn.exists_lipschitzOnWith
     one_ne_zero (convex_Icc 0 1) isCompact_Icc
   refine ⟨C,LipschitzWith.of_dist_le_mul fun x y => ?_⟩
@@ -19,15 +23,17 @@ private theorem transition_lipschitz : ∃ C : ℝ≥0, LipschitzWith C Real.smo
   change dist (p x) (p y) ≤ dist x y
   simpa only [NNReal.coe_one,one_mul] using (LipschitzWith.projIcc (a := (0:ℝ)) (b := 1) zero_le_one).dist_le_mul x y
 
-/-- The two accounts for reserving half the annulus for compact support. -/
+/-- The constant in the gradient bound of the radial cutoff. The cutoff decreases over half of the
+annulus, which gives the factor `2`. -/
 def cutoffGradientConst := 2 * ((transition_lipschitz.choose : ℝ) + 1)
 
-theorem cutoffGradientConst_pos : 0 < cutoffGradientConst := by unfold cutoffGradientConst; positivity
-
-/-- Radial cutoff supported in the closed ball of midpoint radius. -/
+/-- A smooth radial cutoff that equals one on the ball of radius `r` and is supported in the ball
+of radius `(R+r)/2`. -/
 def radialCutoff (c : Phys) (r R : ℝ) (x : Phys) : ℝ :=
   Real.smoothTransition (((R+r)/2 - dist x c) / ((R-r)/2))
 
+/-- The cutoff has values in `[0,1]`, equals one on the inner ball, vanishes outside the outer
+ball, and its gradient is at most a constant divided by `R - r`. -/
 theorem radialCutoff_spec (c : Phys) {r R : ℝ} (hr : 0 < r) (hrR : r < R) :
     radialCutoff c r R ∈ testFns (ball c R) ∧
     (∀ x, 0 ≤ radialCutoff c r R x ∧ radialCutoff c r R x ≤ 1) ∧

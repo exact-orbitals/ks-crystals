@@ -1,11 +1,16 @@
-import ThermalCrystals.Uniqueness.CellCover
+module
+
+public import ThermalCrystals.Uniqueness.CellCover
+
+/-! Integrals of periodic functions over a set covered by finitely many unit cells. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- A finite physical cover gives genuine real integrability and the normalized
-cell integral bound for every measurable integrable nonnegative periodic field. -/
+/-- A periodic nonnegative function that is integrable on the cell is integrable on a set covered
+by finitely many cells, with at most the number of cells times the integral over one cell. -/
 theorem integral_lift_cover_le (L : Lattice) {K : Set Phys}
     (s : Finset (Fin 3 → ℤ)) (hcover : K ⊆ ⋃ m ∈ s, fromCoord L '' cellCube m)
     {F : Cell → ℝ} (hF : Measurable F) (hFi : Integrable F μcell) (hFn : ∀ θ, 0 ≤ F θ) :

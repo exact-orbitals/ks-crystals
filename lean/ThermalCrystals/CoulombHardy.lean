@@ -1,21 +1,19 @@
-import ThermalCrystals.Defs
-import Common.Analysis.TwoCentreOneElectron
+module
 
-/-!
-# Inverse-square Hardy for the scalar Coulomb bootstrap
+public import ThermalCrystals.Defs
+public import Common.Analysis.FormBoundExtension
+public import ThermalCrystals.EuclideanCalculus
 
-The regularized vector field x/(2(|x|²+ε²)) proves the sharp three-dimensional
-inverse-square estimate by integration by parts. This differs from the
-inverse-distance form estimate in the hydrogen module.
--/
+/-! Hardy's inequality `∫ f² / |x|² ≤ 4 ∫ |∇f|²` in three dimensions. The proof integrates by
+parts against the regularized field `x / (2 (|x|² + ε²))` and lets `ε → 0`. -/
 
 open MeasureTheory Filter Topology Set Real InnerProductSpace
 open scoped ContDiff ENNReal InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.AdjointCoulomb
 open CoulombSystems.ProbeHydrogen
 
-/-- Half the regularized radial inverse-square field. -/
+/-- The component `i` of the field `x / (2 (|x|² + ε²))`. -/
 def hardyField (ε : ℝ) (i : Fin 3) (x : Phys) : ℝ :=
   (1 / 2) * x i / (‖x‖ ^ 2 + ε ^ 2)
 
@@ -43,30 +41,17 @@ theorem fderiv_hardyField {ε : ℝ} (hε : 0 < ε) (i : Fin 3) (x : Phys) :
   field_simp
   ring
 
-/-- Inverse-square Coulomb weight is locally integrable in three dimensions. -/
-theorem locallyIntegrable_inverseSquare :
-    LocallyIntegrable (fun x : Phys => ‖x‖⁻¹ ^ 2) volume := by
-  refine locallyIntegrable_of_norm_le_rpow (C := 1) (α := 2)
-    (by norm_num [Phys]) (by norm_num [Phys]) ?_
-    (measurable_norm.inv.pow_const 2).aestronglyMeasurable
-  apply ae_of_all
-  intro x
-  rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg (‖x‖⁻¹)), one_mul,
-    Real.rpow_neg, Real.rpow_two, inv_pow]
-  positivity
-
-/-- The singular integral is honest for every compact continuous multiplier. -/
+/-- The integral `∫ ζ² / |x|²` converges for every continuous `ζ` of compact support. -/
 theorem integrable_sq_div_norm_sq {ζ : Phys → ℝ} (hζ : Continuous ζ)
     (hcs : HasCompactSupport ζ) :
     Integrable (fun x => ζ x ^ 2 / ‖x‖ ^ 2) volume := by
   have hcs2 : HasCompactSupport (fun x => ζ x ^ 2) :=
     hcs.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num)
-  have hi := locallyIntegrable_inverseSquare.integrable_smul_left_of_hasCompactSupport
+  have hi := locallyIntegrable_inv_norm_sq.integrable_smul_left_of_hasCompactSupport
     (hζ.pow 2) hcs2
   simpa only [smul_eq_mul, div_eq_mul_inv, inv_pow, Pi.pow_apply] using hi
 
-
-/-- Exact divergence of the regularized field. -/
+/-- The divergence of the regularized field. -/
 theorem hardyField_divergence {ε : ℝ} (hε : 0 < ε) (x : Phys) :
     (∑ i, fderiv ℝ (hardyField ε i) x (EuclideanSpace.single i 1)) =
       (1 / 2) * (3 / (‖x‖ ^ 2 + ε ^ 2) - 2 * ‖x‖ ^ 2 / (‖x‖ ^ 2 + ε ^ 2) ^ 2) := by
@@ -74,7 +59,7 @@ theorem hardyField_divergence {ε : ℝ} (hε : 0 < ε) (x : Phys) :
     ← Finset.sum_div, sum_sq_coord]
   simp [Finset.sum_const]
 
-/-- Exact squared length of the field. -/
+/-- The squared length of the regularized field. -/
 theorem hardyField_sq_sum (ε : ℝ) (x : Phys) :
     (∑ i, hardyField ε i x ^ 2) =
       (1 / 4) * ‖x‖ ^ 2 / (‖x‖ ^ 2 + ε ^ 2) ^ 2 := by
@@ -82,8 +67,7 @@ theorem hardyField_sq_sum (ε : ℝ) (x : Phys) :
     sum_sq_coord]
   norm_num
 
-/-- Integration by parts against the regularized radial field is legitimate
-for every smooth compactly supported scalar test. -/
+/-- Integration by parts of the regularized field against `ζ²`. -/
 theorem ibp_hardyField {ε : ℝ} (hε : 0 < ε) (i : Fin 3) {ζ : Phys → ℝ}
     (hζ : ContDiff ℝ ∞ ζ) (hcs : HasCompactSupport ζ) :
     (∫ x, hardyField ε i x * fderiv ℝ (fun y => ζ y ^ 2) x (EuclideanSpace.single i 1)) =
@@ -93,16 +77,14 @@ theorem ibp_hardyField {ε : ℝ} (hε : 0 < ε) (i : Fin 3) {ζ : Phys → ℝ}
   have hcs2 : HasCompactSupport (fun y => ζ y ^ 2) :=
     hcs.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num)
   apply integral_mul_fderiv_eq_neg_fderiv_mul_of_integrable
-  · exact integrable_cont_mul_cs (continuous_fderiv_apply hF _) hζ2.continuous hcs2
-  · exact integrable_cont_mul_cs hF.continuous (continuous_fderiv_apply hζ2 _)
+  · exact integrable_cont_mul_cs (RealAnalysis.WeakGradient.continuous_fderiv_apply hF _) hζ2.continuous hcs2
+  · exact integrable_cont_mul_cs hF.continuous (RealAnalysis.WeakGradient.continuous_fderiv_apply hζ2 _)
       (hcs2.fderiv_apply ℝ _)
   · exact integrable_cont_mul_cs hF.continuous hζ2.continuous hcs2
   · exact fun x _ => (hF.differentiable (by simp)) x
   · exact fun x _ => (hζ2.differentiable (by simp)) x
 
-
-/-- Three-dimensional inverse-square Hardy before removing the regularization.
-Every integral in the estimate is an actual finite integral. -/
+/-- Hardy's inequality with the regularized weight `1 / (|x|² + ε²)`. -/
 theorem regularized_hardy {ε : ℝ} (hε : 0 < ε) {ζ : Phys → ℝ}
     (hζ : ContDiff ℝ ∞ ζ) (hcs : HasCompactSupport ζ) :
     Integrable (fun x => ζ x ^ 2 / (‖x‖ ^ 2 + ε ^ 2)) volume ∧
@@ -128,7 +110,7 @@ theorem regularized_hardy {ε : ℝ} (hε : 0 < ε) {ζ : Phys → ℝ}
   have hCi : ∀ i, Integrable (fun x => hardyField ε i x *
       fderiv ℝ (fun y => ζ y ^ 2) x (EuclideanSpace.single i 1)) volume := fun i =>
     integrable_cont_mul_cs (contDiff_hardyField hε i).continuous
-      (continuous_fderiv_apply (hζ.pow 2) _) (hcs2.fderiv_apply ℝ _)
+      (RealAnalysis.WeakGradient.continuous_fderiv_apply (hζ.pow 2) _) (hcs2.fderiv_apply ℝ _)
   have hC : Integrable (fun x => ∑ i, hardyField ε i x *
       fderiv ℝ (fun y => ζ y ^ 2) x (EuclideanSpace.single i 1)) volume :=
     integrable_finsetSum _ (fun i _ => hCi i)
@@ -141,7 +123,7 @@ theorem regularized_hardy {ε : ℝ} (hε : 0 < ε) {ζ : Phys → ℝ}
     rw [← integral_finsetSum (f := fun i x =>
       fderiv ℝ (hardyField ε i) x (EuclideanSpace.single i 1) * ζ x ^ 2) _
       (fun i _ => integrable_cont_mul_cs
-        (continuous_fderiv_apply (contDiff_hardyField hε i) _) (hζ.continuous.pow 2) hcs2)]
+        (RealAnalysis.WeakGradient.continuous_fderiv_apply (contDiff_hardyField hε i) _) (hζ.continuous.pow 2) hcs2)]
     apply integral_congr_ae
     exact ae_of_all _ (fun x => by
       change (∑ i, fderiv ℝ (hardyField ε i) x (EuclideanSpace.single i 1) * ζ x ^ 2) =
@@ -155,7 +137,7 @@ theorem regularized_hardy {ε : ℝ} (hε : 0 < ε) {ζ : Phys → ℝ}
         (‖x‖ ^ 2 + P x) / (4 * (P x) ^ 2) := by field_simp [hpx.ne']
     have hr : D x = (6 * P x - 4 * ‖x‖ ^ 2) / (4 * (P x) ^ 2) := by
       change (1 / 2) * (3 / P x - 2 * ‖x‖ ^ 2 / (P x) ^ 2) = _
-      field_simp [hpx.ne'] <;> ring
+      field_simp [hpx.ne']; ring
     rw [hl, hr]
     apply (div_le_div_iff_of_pos_right (by positivity : 0 < 4 * (P x) ^ 2)).mpr
     dsimp [P]
@@ -182,9 +164,7 @@ theorem regularized_hardy {ε : ℝ} (hε : 0 < ε) {ζ : Phys → ℝ}
   rw [integral_const_mul, hs1, hs2, hIBP] at hh
   linarith
 
-
-/-- Sharp inverse-square Hardy on real compact smooth tests, including the
-integrability assertion needed to use the singular multiplier. -/
+/-- Hardy's inequality for test functions, including the convergence of the singular integral. -/
 theorem hardy_inverseSquare {ζ : Phys → ℝ} (hζ : ContDiff ℝ ∞ ζ)
     (hcs : HasCompactSupport ζ) :
     Integrable (fun x => ζ x ^ 2 / ‖x‖ ^ 2) volume ∧
@@ -218,8 +198,7 @@ theorem hardy_inverseSquare {ζ : Phys → ℝ} (hζ : ContDiff ℝ ∞ ζ)
       exact tendsto_const_nhds.div hd hx0
   exact le_of_tendsto' hlim (fun k => (regularized_hardy (hε k) hζ hcs).2)
 
-
-/-- The sharp estimate at an arbitrary fixed Coulomb centre. -/
+/-- Hardy's inequality for test functions with the weight centred at `R`. -/
 theorem hardy_inverseSquare_test (R : Phys) {f : Phys → ℝ}
     (hf : ContDiff ℝ ∞ f) (hc : HasCompactSupport f) :
     Integrable (fun x => f x ^ 2 / ‖x - R‖ ^ 2) volume ∧
@@ -237,7 +216,7 @@ theorem hardy_inverseSquare_test (R : Phys) {f : Phys → ℝ}
       (Homeomorph.addRight R).measurableEmbedding |>.mp hi
   · change (∫ x, f (x + R) ^ 2 / ‖x‖ ^ 2) ≤
       4 * (∫ x, ‖gradient (fun y => f (y + R)) x‖ ^ 2) at hb
-    simp_rw [TwoCentre.OneElectron.gradient_add_right (hf.differentiable (by decide)) R] at hb
+    simp_rw [RealAnalysis.FormBoundExtension.gradient_add_right (hf.differentiable (by decide)) R] at hb
     have hleft : (∫ x, f (x + R) ^ 2 / ‖x‖ ^ 2) =
         ∫ x, f x ^ 2 / ‖x - R‖ ^ 2 := by
       simpa only [add_sub_cancel_right] using
@@ -245,9 +224,7 @@ theorem hardy_inverseSquare_test (R : Phys) {f : Phys → ℝ}
     rw [hleft, integral_add_right_eq_self (fun x => ‖gradient f x‖ ^ 2) R] at hb
     exact hb
 
-/-- The inverse-square multiplier estimate on the existing genuine weak H¹
-space. The smooth-to-H¹ transfer is the proved general nonnegative-weight
-transfer from TwoCentre.OneElectron, not an additional classical input. -/
+/-- Hardy's inequality with weight `‖x - R‖⁻²` for functions with a weak gradient in `L²`. -/
 theorem hardy_inverseSquare_h1 (R : Phys) {f : Phys → ℝ} {g : Phys → Phys}
     (h : RealAnalysis.H1.IsH1Gradient f g) :
     Integrable (fun x => f x ^ 2 / ‖x - R‖ ^ 2) volume ∧
@@ -260,12 +237,11 @@ theorem hardy_inverseSquare_h1 (R : Phys) {f : Phys → ℝ} {g : Phys → Phys}
     intro ζ hζ
     simpa only [w, div_eq_mul_inv, inv_pow, mul_comm, zero_mul, add_zero] using
       hardy_inverseSquare_test R hζ.1 hζ.2.1
-  have hh := TwoCentre.OneElectron.form_bound_h1 (w := w) (A := 4) (B := 0)
+  have hh := RealAnalysis.FormBoundExtension.form_bound_h1 (w := w) (A := 4) (B := 0)
     (fun x => sq_nonneg _) (by norm_num) (by norm_num) hcore h
   simpa only [w, div_eq_mul_inv, inv_pow, mul_comm, zero_mul, add_zero] using hh
 
-
-/-- Compact smooth tests have actual square-integrable gradients. -/
+/-- The gradient of a test function is in `L²`. -/
 theorem gradient_test_memLp {φ : Phys → ℝ} (hφ : ContDiff ℝ ∞ φ)
     (hcs : HasCompactSupport φ) : MemLp (gradient φ) 2 volume := by
   have hc : Continuous (gradient φ) :=
@@ -274,7 +250,7 @@ theorem gradient_test_memLp {φ : Phys → ℝ} (hφ : ContDiff ℝ ∞ φ)
     (hcs.fderiv ℝ).comp_left (g := (InnerProductSpace.toDual ℝ Phys).symm) (map_zero _)
   exact hc.memLp_of_hasCompactSupport hs
 
-/-- Cauchy–Schwarz for the actual L² representatives used in test estimates. -/
+/-- The Cauchy–Schwarz inequality for two functions in `L²`. -/
 theorem abs_integral_mul_le_l2 {f g : Phys → ℝ} (hf : MemLp f 2 volume)
     (hg : MemLp g 2 volume) :
     |(∫ x, f x * g x)| ≤ ‖hf.toLp f‖ * ‖hg.toLp g‖ := by
@@ -287,8 +263,7 @@ theorem abs_integral_mul_le_l2 {f g : Phys → ℝ} (hf : MemLp f 2 volume)
   rw [he]
   exact abs_real_inner_le_norm _ _
 
-/-- A Coulomb pole times an L² function acts boundedly on H¹ test functions.
-The integral is finite and the factor 2 is the Hardy multiplier constant. -/
+/-- For `f ∈ L²` and a test function `φ`, `|∫ f φ / |x - R|| ≤ 2 ‖f‖₂ ‖∇φ‖₂`. -/
 theorem pole_test_duality (R : Phys) {f φ : Phys → ℝ} (hf : MemLp f 2 volume)
     (hφ : ContDiff ℝ ∞ φ) (hcs : HasCompactSupport φ) :
     Integrable (fun x => f x * (φ x / ‖x - R‖)) volume ∧

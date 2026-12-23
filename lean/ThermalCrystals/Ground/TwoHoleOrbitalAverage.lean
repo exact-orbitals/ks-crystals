@@ -1,16 +1,17 @@
-import ThermalCrystals.Ground.TwoHoleCoulombTrialLaw
-import ThermalCrystals.SharedCountCalibratedClassical
+module
+
+public import ThermalCrystals.Ground.TwoHoleCoulombTrialLaw
+public import ThermalCrystals.CountCalibratedClassical
 
 /-! # The independent orbital averages of two inserted radial packets -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ENNReal
 namespace ThermalCrystals.Ground
-open PhysicalBoundary PhysicalSpectator
+open Interacting Spectator
 variable {S : Lattice}
 
-open private integrable_smear_pair_cell from ThermalCrystals.SharedCountCalibratedClassical
 
 private theorem orbital_density_measurable (f : OneMode S) :
     Measurable (fun p => ENNReal.ofReal (‖f p‖^2)) :=
@@ -29,8 +30,8 @@ theorem integrable_twoHoleOrbitalLaw_iff (f : OneMode S) (K : Cell × Fin 2 → 
   simp only [ENNReal.toReal_ofReal (sq_nonneg _)]
 
 /-- Forgetting spin gives the physical, translated smear density against spatial cell volume. -/
-theorem IsRadialPacket.spatial_orbitalLaw {z : Cell} {r : ℝ} {ρ : Phys → ℝ} {f : OneMode S}
-    (hf : IsRadialPacket S z r ρ f) :
+theorem IsRadialOrbital.spatial_orbitalLaw {z : Cell} {r : ℝ} {ρ : Phys → ℝ} {f : OneMode S}
+    (hf : IsRadialOrbital S z r ρ f) :
     MeasurePreserving Prod.fst (twoHoleOrbitalLaw S f)
       ((cellMeasure S).withDensity (fun x => ENNReal.ofReal (greenPeriodize S ρ (x-z)))) := by
   refine ⟨measurable_fst, ?_⟩
@@ -47,22 +48,22 @@ theorem IsRadialPacket.spatial_orbitalLaw {z : Cell} {r : ℝ} {ρ : Phys → �
 
 private theorem radial_density_measurable {a : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear a ρ) (x : Cell) :
     Measurable (fun p : Cell => ENNReal.ofReal (greenPeriodize S ρ (p-x))) :=
-  ((greenPeriodize_continuous S hρ.smooth hρ.hasCompactSupport').comp
+  ((greenPeriodize_continuous S hρ.smooth hρ.hasCompactSupport).comp
     (continuous_id.sub continuous_const)).measurable.ennreal_ofReal
 
 private theorem radial_density_nonneg {a : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear a ρ) (x : Cell) :
     0 ≤ greenPeriodize S ρ x := tsum_nonneg (fun _ => hρ.nonneg _)
 
 /-- The interaction of two spinful radial orbitals is a single convolution, with the second
-coordinate minus the first matching the order of the physical labelled pair. -/
-theorem IsRadialPacket.integral_orbitalPair {X Y : Cell} {r s : ℝ} {ρ σ : Phys → ℝ}
-    {f g : OneMode S} (hf : IsRadialPacket S X r ρ f) (hg : IsRadialPacket S Y s σ g)
+coordinate minus the first matching the order of the labelled pair. -/
+theorem IsRadialOrbital.integral_orbitalPair {X Y : Cell} {r s : ℝ} {ρ σ : Phys → ℝ}
+    {f g : OneMode S} (hf : IsRadialOrbital S X r ρ f) (hg : IsRadialOrbital S Y s σ g)
     {G : Cell → ℝ} (hGM : Measurable G) (hG : Integrable G μcell) :
     Integrable (fun p : (Cell × Fin 2) × (Cell × Fin 2) => G (p.2.1-p.1.1))
       ((twoHoleOrbitalLaw S f).prod (twoHoleOrbitalLaw S g)) ∧
     (∫ p : (Cell × Fin 2) × (Cell × Fin 2), G (p.2.1-p.1.1)
       ∂(twoHoleOrbitalLaw S f).prod (twoHoleOrbitalLaw S g)) =
-      smearPotential S G (blobPairProfile ρ σ) (Y-X) := by
+      smearPotential S G (bumpPairProfile ρ σ) (Y-X) := by
   let mf := twoHoleOrbitalLaw S f
   let mg := twoHoleOrbitalLaw S g
   let μ := cellMeasure S
@@ -93,7 +94,7 @@ theorem IsRadialPacket.integral_orbitalPair {X Y : Cell} {r s : ℝ} {ρ σ : Ph
     prod_withDensity mσ mρ, integral_withDensity_eq_integral_toReal_smul
       md (ae_of_all _ fun _ =>
         ENNReal.mul_lt_top ENNReal.ofReal_lt_top ENNReal.ofReal_lt_top) K,
-    blobPairProfile_comm ρ σ, ← integral_cell_smear_pair S hG hg.1 hf.1 Y X]
+    bumpPairProfile_comm ρ σ, ← integral_cell_smear_pair S hG hg.1 hf.1 Y X]
   apply integral_congr_ae
   exact ae_of_all _ fun p => by
     simp only [K, ENNReal.toReal_mul, trρ, trσ, smul_eq_mul]

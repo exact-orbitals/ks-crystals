@@ -1,18 +1,21 @@
-import ThermalCrystals.LocalWeightedWindowKets
+module
 
-/-! # Trace of a complete conditional window mixture on a measurable event -/
-noncomputable section
+public import ThermalCrystals.LocalWeightedWindowKets
+
+/-! The sum over countably many outcomes of the trial operators, and its trace. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Filter Topology InnerProductSpace
 open scoped InnerProductSpace
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 variable {N n m : ℕ}
 
-/-- Sum the actual alternating sector operators over a countable outcome bank.
-The trace charges exactly the old exterior slices of the accepted event.
-This applies even if the accepted old state or its complement has zero mass. -/
+/-- If the probabilities of the outcomes sum to one on `E` and to zero outside, the sum of the
+trial operators converges to a positive operator in the spin sector of `v`. Its trace is the
+integral over `E` of the squared norm of `v(y, ·)`, times the number of choices of labels. -/
 theorem window_event_operator_in {J : Type} [Countable J] (S : Lattice)
     (e : Fin n ⊕ Fin m ≃ Fin N) (U : Set Cell) (hU : MeasurableSet U)
-    {V : Submodule ℂ (SpaceSpinL2 S N)} (hV : IsPreparationSector V)
+    {V : Submodule ℂ (SpaceSpinL2 S N)} (hV : IsFermionOrSpinSector V)
     (v : SpaceSpinL2 S N) (hv : v ∈ V)
     (E : Set (SectorConfig n)) (hE : MeasurableSet E)
     (p : J → SectorConfig n → ℝ) (mp : ∀ j, Measurable (p j))
@@ -24,7 +27,7 @@ theorem window_event_operator_in {J : Type} [Countable J] (S : Lattice)
     (supp : ∀ j y, 0<p j y → ∀ i θ, θ ∉ U → f j y i θ=0) :
     let μ := fermionConfigMeasure S n
     let ν := fermionConfigMeasure S m
-    let w := fun j y => preparedKet S (weightedWindowExtension S e U v (p j) (f j) y)
+    let w := fun j y => toL2 S (weightedWindowExtension S e U v (p j) (f j) y)
     let A := fun j => ensembleOperator μ (w j)
     let T := ∑' j, A j
     let mult := (Fintype.card (Equiv.Perm (Fin N)):ℝ)/(chamberStabilizer (insideLabels e)).card
@@ -61,4 +64,4 @@ theorem window_event_operator_in {J : Type} [Countable J] (S : Lattice)
   apply h.trans_eq
   exact integral_congr_ae ((dat j).2.2.mono fun _ hy => hy.2.2)
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

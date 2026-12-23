@@ -1,34 +1,31 @@
-import ThermalCrystals.Ground.TwoHoleCountMajorant
-import ThermalCrystals.Ground.TwoTagCount
-import ThermalCrystals.LatticeSums
+module
 
-/-!
-# Summable physical windows for the two-hole count
+public import ThermalCrystals.Ground.TwoHoleCountMajorant
+public import ThermalCrystals.Ground.TwoTagCount
+public import ThermalCrystals.LatticeSums
 
-At any prescribed physical mesh size, each supercell point belongs to a fixed-radius
-physical window indexed by a nearest grid point. The periodic kernel is bounded there
-by a summable product of three inverse-quadratic integer weights.
--/
+/-! A summable weighted covering by projected physical balls controls the smooth two-hole count. -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric Real
 open scoped BigOperators ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
-private def meshCoord (Λ : Lattice) : (Fin 3 → ℝ) →L[ℝ] Phys :=
+/-- The mesh coordinate of a physical position. -/
+def meshCoord (Λ : Lattice) : (Fin 3 → ℝ) →L[ℝ] Phys :=
   (((WithLp.linearEquiv 2 ℝ (Fin 3 → ℝ)).symm.toLinearMap).comp
     (Matrix.toLin' Λ.A)).toContinuousLinearMap
 
-/-- A mesh of spacing `h` has physical covering radius at most this number. -/
+/-- A mesh of spacing `h` has covering radius at most this number. -/
 def twoHoleCountWindowRadius (Λ : Lattice) (h : ℝ) : ℝ := ‖meshCoord Λ‖ * h
 
-/-- Every window is the actual projected physical ball accepted by the count theorem. -/
+/-- Every window is the projection of a ball to which the bound for the count applies. -/
 def twoHoleCountWindow (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) (h : ℝ) (c : Phys) (j : Fin 3 → ℤ) :
-    Set Cell := radialCoreBall (Λ.supercell l hl) (c + meshCoord Λ (fun i => h*(j i:ℝ)))
+    Set Cell := torusBall (Λ.supercell l hl) (c + meshCoord Λ (fun i => h*(j i:ℝ)))
       (twoHoleCountWindowRadius Λ h)
 
 /-- The coefficients of the covering are independent of the supercell and its occupation. -/
@@ -45,6 +42,7 @@ theorem summable_twoHoleCountWindowWeight (h : ℝ) : Summable (twoHoleCountWind
     simpa only [Real.rpow_neg_one] using summable_one_add_int_sq_rpow (a := 1) (by norm_num)
   exact (summable_prod_fin3_int hs (fun m => by positivity)).mul_left _
 
+/-- The centered reduced coordinate. -/
 private def centered (t : UnitAddCircle) : ℝ := AddCircle.equivIoc 1 (-(1/2:ℝ)) t
 
 private theorem centered_abs (t : UnitAddCircle) : |centered t| = ‖t‖ := by
@@ -55,6 +53,7 @@ private theorem centered_abs (t : UnitAddCircle) : |centered t| = ‖t‖ := by
   have hc : ((centered t : ℝ) : UnitAddCircle) = t := AddCircle.coe_equivIoc
   exact ((AddCircle.norm_coe_eq_abs_iff 1 (by norm_num)).2 hb).symm.trans (congrArg norm hc)
 
+/-- An integer index of a nearest mesh point. -/
 private def meshIndex (l : ℕ) (h : ℝ) (c q : Cell) (i : Fin 3) : ℤ :=
   round ((l:ℝ) * centered (q i-c i) / h)
 
@@ -142,11 +141,11 @@ private theorem mem_countWindow_mesh (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) {h 
     change z i + (q i - z i) = q i
     abel
 
-
 theorem measurableSet_twoHoleCountWindow (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) (h : ℝ)
     (c : Phys) (j : Fin 3 → ℤ) : MeasurableSet (twoHoleCountWindow Λ l hl h c j) :=
   measurableSet_radialCoreBall _ _ _
 
+/-- The indicator of membership in the indexed physical count window. -/
 private def windowHit (U : Set Cell) (q : Cell) : ℝ := U.indicator (fun _ => (1:ℝ)) q
 
 private theorem hit_nonneg (U : Set Cell) (q : Cell) : 0 ≤ windowHit U q :=
@@ -159,7 +158,7 @@ private theorem summable_weightHit {h : ℝ} (U : (Fin 3 → ℤ) → Set Cell) 
   apply mul_le_of_le_one_right (twoHoleCountWindowWeight_nonneg h j)
   exact Set.indicator_le_self' (fun _ _ => zero_le_one) _
 
-/-- A summable weighted sum of actual local indicators bounds the smooth kernel. -/
+/-- A summable weighted sum of local indicators bounds the smooth kernel. -/
 theorem twoHoleCountKernel_le_windows (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) {h : ℝ}
     (hh : 0 < h) (c : Phys) (q : Cell) :
     twoHoleCountKernel l (greenProjection (Λ.supercell l hl) c) q ≤
@@ -177,7 +176,7 @@ theorem twoHoleCountKernel_le_windows (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) {h
   rw [hhit, mul_one]
 
 private theorem twoHoleCountSum_le_windows (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) {h : ℝ}
-    (hh : 0 < h) (c : Phys) {n : ℕ} (p : ColumnIndex' n) :
+    (hh : 0 < h) (c : Phys) {n : ℕ} (p : TwoColumnIndex n) :
     ∑ i, twoHoleCountKernel l (greenProjection (Λ.supercell l hl) c) (p.2.2.2 i).1 ≤
       ∑' j, twoHoleCountWindowWeight h j * twoSpecCount (twoHoleCountWindow Λ l hl h c j) p := by
   let U := twoHoleCountWindow Λ l hl h c
@@ -190,7 +189,7 @@ private theorem twoHoleCountSum_le_windows (Λ : Lattice) (l : ℕ) (hl : 1 ≤ 
 /-- The smooth symmetric multiplier is dominated by summable local spectator counts about
 the two physical centres, with weights uniform in both the supercell and particle number. -/
 theorem twoHoleCountMajorant_le_windows (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) {h : ℝ}
-    (hh : 0 < h) (c R : Phys) {n : ℕ} (p : ColumnIndex' n) :
+    (hh : 0 < h) (c R : Phys) {n : ℕ} (p : TwoColumnIndex n) :
     twoHoleCountMajorant l (greenProjection (Λ.supercell l hl) c) (greenProjection (Λ.supercell l hl) R)
         (fun i => (p.2.2.2 i).1) ≤
       1 + ((∑' j, twoHoleCountWindowWeight h j * twoSpecCount (twoHoleCountWindow Λ l hl h c j) p) +

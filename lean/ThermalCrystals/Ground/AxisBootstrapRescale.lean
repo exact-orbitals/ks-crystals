@@ -1,8 +1,10 @@
-import ThermalCrystals.Ground.AxisBootstrapReconstruction
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapNeighborhood
 
 /-! # The distributional equation in a fixed blow-up chart -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
@@ -39,7 +41,7 @@ theorem setIntegral_replace {X E : Type*} [MeasurableSpace X] {μ : Measure X} [
     (∫ x in T, g x ∂μ) = ∫ x in s, g x ∂μ := by
   rw [← setIntegral_eq_integral_of_forall_compl_eq_zero hg (μ := μ.restrict T),Measure.restrict_restrict_of_subset hsub]
 
-/-- Positive dilation of Bochner integrals, with the true joint volume exponent. -/
+/-- Positive dilation of Bochner integrals, with the joint volume exponent. -/
 theorem setIntegral_unit_dilate {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (F : Chart d → E) {t : ℝ} (ht : 0<t) :
     (∫ z in ball (0 : Chart d) 2, F (t•z)) = (t^(dimension d))⁻¹ • ∫ z in ball (0:Chart d) (2*t), F z := by

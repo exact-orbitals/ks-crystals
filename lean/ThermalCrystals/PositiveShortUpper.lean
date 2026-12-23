@@ -1,15 +1,19 @@
-import ThermalCrystals.GibbsShortRangeGreenTransfer
-import ThermalCrystals.GreenLocalRepresentative
+module
 
-/-! Upper chart bounds for the positive periodized short kernel. -/
-noncomputable section
+public import ThermalCrystals.GibbsShortRangeGreenTransfer
+public import ThermalCrystals.GreenLocalRepresentative
+public import ThermalCrystals.EuclideanCalculus
+
+/-! # Upper bounds of the periodized short-range pair potential -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-/-- If a lift lies in the support ball, it is the only possible contributor to
-its periodized short kernel. This formulation also covers the zero lift. -/
+/-- If a lift of `z` lies in the ball of radius `2ρ`, then only this lift contributes to the
+periodized potential. -/
 theorem positiveShort_eq_max_shortKernel_of_near_lift (S : Lattice) (η : NeutralSmear)
-    {ρ : ℝ} (hη : GreenSmear ρ η.profile) (hN : NewtonEnclosedMassLaw)
+    {ρ : ℝ} (hη : GreenSmear ρ η.profile)
     (hsep : ∀ n : Fin 3 → ℤ, n ≠ 0 →
       4 * ρ < ‖fromCoord S (fun i => (n i : ℝ))‖)
     (z z' : Phys) (hlift : greenProjection S z' = greenProjection S z)
@@ -44,7 +48,7 @@ theorem positiveShort_eq_max_shortKernel_of_near_lift (S : Lattice) (η : Neutra
     rw [he, (e j₀).apply_symm_apply]
     exact fromCoord_toCoord S z'
   have out (j : Fin 3 → ℤ) (hj : j ≠ j₀) : f j = 0 := by
-    apply shortKernel_zero_outside hN hη
+    apply shortKernel_zero_outside hη
     by_contra! hnear
     have hne : y j ≠ z' := by
       intro heq
@@ -100,26 +104,25 @@ theorem positiveShort_eq_max_shortKernel_of_near_lift (S : Lattice) (η : Neutra
   change max (shortKernel η.profile (y j₀)) 0 = _
   rw [hy₀]
 
-/-- A nonzero near lift upper-bounds the positive periodized short kernel.
-The nonzero hypothesis excludes the exceptional zero-lift convention. -/
+/-- At a nonzero lift `z'` in the ball of radius `2ρ`, the periodized potential is at most the
+kernel, which is at most `1/|z'|`. -/
 theorem positiveShort_le_of_near_lift (S : Lattice) (η : NeutralSmear)
-    {ρ : ℝ} (hη : GreenSmear ρ η.profile) (hN : NewtonEnclosedMassLaw)
+    {ρ : ℝ} (hη : GreenSmear ρ η.profile)
     (hsep : ∀ n : Fin 3 → ℤ, n ≠ 0 →
       4 * ρ < ‖fromCoord S (fun i => (n i : ℝ))‖)
     (z z' : Phys) (hlift : greenProjection S z' = greenProjection S z)
     (hz' : ‖z'‖ < 2 * ρ) (hz₀ : z' ≠ 0) :
     positiveShort S η (greenProjection S z) ≤ shortKernel η.profile z' ∧
       shortKernel η.profile z' ≤ ‖z'‖⁻¹ := by
-  obtain ⟨hn, hb⟩ := shortKernel_bounds hN hη hz₀
+  obtain ⟨hn, hb⟩ := shortKernel_bounds hη hz₀
   constructor
-  · rw [positiveShort_eq_max_shortKernel_of_near_lift S η hη hN hsep z z' hlift hz',
+  · rw [positiveShort_eq_max_shortKernel_of_near_lift S η hη hsep z z' hlift hz',
       max_eq_left hn]
   · simpa only [greenBareCoulomb] using hb
 
-/-- If no lift lies within twice the smearing radius, every periodized
-short-kernel summand vanishes. -/
+/-- The periodized potential vanishes if no lift lies in the ball of radius `2ρ`. -/
 theorem positiveShort_le_zero_of_no_near_lift (S : Lattice) (η : NeutralSmear)
-    {ρ : ℝ} (hη : GreenSmear ρ η.profile) (hN : NewtonEnclosedMassLaw)
+    {ρ : ℝ} (hη : GreenSmear ρ η.profile)
     (z : Phys) (h : ∀ z' : Phys, greenProjection S z' = greenProjection S z →
       ¬ ‖z'‖ < 2 * ρ) :
     positiveShort S η (greenProjection S z) ≤ 0 := by
@@ -134,8 +137,8 @@ theorem positiveShort_le_zero_of_no_near_lift (S : Lattice) (η : NeutralSmear)
     exact (UnitAddTorus.coe_symm_measurableEquivPiIoc_apply _ _).symm.trans
       ((e j).symm_apply_apply θ)
   have hz (j : Fin 3 → ℤ) : f j = 0 :=
-    shortKernel_zero_outside hN hη (le_of_not_gt (h (y j) (red j)))
+    shortKernel_zero_outside hη (le_of_not_gt (h (y j) (red j)))
   change max (∑' j, f j) 0 ≤ 0
   simp [hz]
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

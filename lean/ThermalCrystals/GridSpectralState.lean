@@ -1,16 +1,14 @@
-import ThermalCrystals.GridSpectralBasis
+module
 
-/-!
-# Nuclear trace bounds for the spectral Fourier witness
+public import ThermalCrystals.GridSpectralBasis
 
-The occupations are obtained from the actual compact operator's eigenbasis. Their
-summability is proved from the normalized nuclear representation, rather than assumed.
--/
+/-! The operator `√σ p(-i∇) √σ` as a density matrix: its eigenvalues are summable, with sum at
+most `∫ σ`. -/
 
 open MeasureTheory Filter Topology Complex InnerProductSpace
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.GridMinimizer
 
@@ -30,10 +28,9 @@ theorem sandwich_eigen_diagonal (p : FourierWeights) {σ : Cell → ℝ}
   rw [Complex.ofReal_inj.mp hh]
   apply tsum_congr
   intro i
-  rw [← inner_featureVector hσ (b j) hroot i, norm_inner_symm]
+  rw [← inner_featureVector hσ (b j) i, norm_inner_symm]
 
-/-- The spectral occupations of the sandwich are summable, with total trace bounded
-by ∫σ. This is proved by finite Bessel sums and the nuclear series. -/
+/-- The eigenvalues of `√σ p(-i∇) √σ` are summable, and their sum is at most `∫ σ`. -/
 theorem sandwich_eigen_summable (p : FourierWeights) {σ : Cell → ℝ}
     (hσ0 : ∀ θ, 0 ≤ σ θ) (hσm : AEStronglyMeasurable σ μcell)
     {M : ℝ} (hM : ∀ θ, σ θ ≤ M)
@@ -69,8 +66,7 @@ theorem sandwich_eigen_summable (p : FourierWeights) {σ : Cell → ℝ}
         rw [tsum_mul_right, p.hasSum_one.tsum_eq, one_mul]
   exact ⟨summable_of_sum_le hn hfin, Real.tsum_le_of_sum_le hn hfin⟩
 
-/-- Convert an actual Hilbert eigenbasis and summable capped occupations into the
-fixed operator-layer record. -/
+/-- The density matrix with the given orthonormal basis as orbitals and `n` as occupations. -/
 def basisMatrix (b : HilbertBasis ℕ ℂ CellHilbert) (n : ℕ → ℝ)
     (hn0 : ∀ i, 0 ≤ n i) (hn2 : ∀ i, n i ≤ 2) (hns : Summable n) : DensityMatrix where
   φ i := b i
@@ -91,8 +87,8 @@ def basisMatrix (b : HilbertBasis ℕ ℂ CellHilbert) (n : ℕ → ℝ)
     (hn0 : ∀ i, 0 ≤ n i) (hn2 : ∀ i, n i ≤ 2) (hns : Summable n) (i : ℕ) :
     (basisMatrix b n hn0 hn2 hns).vector i = b i := Lp.toLp_coeFn _ _
 
-/-- The record constructed from the eigenbasis represents the original bounded
-operator, since the two continuous maps agree on its complete basis. -/
+/-- If the basis vectors are eigenvectors of `T` with eigenvalues `n`, this density matrix is `T`.
+-/
 theorem basisMatrix_operator (b : HilbertBasis ℕ ℂ CellHilbert) (n : ℕ → ℝ)
     (hn0 : ∀ i, 0 ≤ n i) (hn2 : ∀ i, n i ≤ 2) (hns : Summable n)
     (T : CellHilbert →L[ℂ] CellHilbert) (he : ∀ i, T (b i) = (n i : ℂ) • b i) :
@@ -110,8 +106,8 @@ theorem basisMatrix_operator (b : HilbertBasis ℕ ℂ CellHilbert) (n : ℕ →
   funext i
   simp only [Function.comp_def, map_smul, hγ]
 
-/-- The compact nuclear sandwich has a genuine operator-layer spectral record.
-Neither summability nor the representation equality is an input. -/
+/-- If `0 ≤ p ≤ a`, `0 ≤ σ ≤ M` and `a M ≤ 2`, then `√σ p(-i∇) √σ` is a density matrix with trace
+at most `∫ σ` and occupations at most `a M`. -/
 theorem exists_sandwich_densityMatrix (p : FourierWeights) {σ : Cell → ℝ}
     (hσ0 : ∀ θ, 0 ≤ σ θ) (hσm : AEStronglyMeasurable σ μcell)
     {a M : ℝ} (ha : 0 ≤ a) (hp : ∀ i, p.w i ≤ a) (hM : ∀ θ, σ θ ≤ M)
@@ -129,7 +125,7 @@ theorem exists_sandwich_densityMatrix (p : FourierWeights) {σ : Cell → ℝ}
   refine ⟨basisMatrix b n hn0 hn2 hns.1,
     basisMatrix_operator b n hn0 hn2 hns.1 T he, hns.2, hna⟩
 
-/-- Strictly positive spectral occupations follow from the operator kernel being zero. -/
+/-- A density matrix with trivial kernel has strictly positive occupations. -/
 theorem occupations_pos_of_injective (γ : DensityMatrix) (hγ : Function.Injective γ.operator) :
     ∀ i, 0 < γ.n i := by
   intro i

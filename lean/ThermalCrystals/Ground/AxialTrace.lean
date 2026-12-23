@@ -1,17 +1,19 @@
-import Mathlib.Analysis.Asymptotics.Lemmas
-import Mathlib.Topology.Algebra.Monoid
-import Mathlib.Topology.Order.LeftRightNhds
-import Mathlib.Analysis.Normed.Module.Basic
+module
+
+public import Mathlib.Analysis.Asymptotics.Lemmas
+public import Mathlib.Topology.Algebra.Monoid
+public import Mathlib.Topology.Order.LeftRightNhds
+public import Mathlib.Analysis.Normed.Module.Basic
 
 /-!
 # Comparing a finite harmonic expansion on a positive axial ray
 
-The axial approximation restricts to a finite
-sum of homogeneous terms on each ray of the axis. Only the order of the
-restriction is needed to read off its lower coefficients. At critical order
-six, the forced coefficient is detected by the little-o remainder along the
-same ray.
+A finite sum of homogeneous polynomials restricts on a ray to a polynomial in the distance `t` from
+the origin. If the sum is `O(t ^ l)` or `o(t ^ l)` along the ray, then its lower coefficients vanish
+there.
 -/
+
+@[expose] public section
 
 open Filter Set
 open scoped Asymptotics BigOperators Topology
@@ -48,7 +50,7 @@ theorem axial_coefficients_eq_zero_of_bigO (l : ℕ) (c : ℕ → F)
         t • (∑ k ∈ Finset.range l, t ^ k • c (k + 1)) := by
       simp only [P, Finset.sum_range_succ', hHead, smul_zero, add_zero,
         pow_succ', mul_smul, Finset.smul_sum]
-    obtain ⟨C, hC⟩ := h
+    obtain ⟨C, hC⟩ := h.isBigOWith
     have hTail : (fun t : ℝ => ∑ k ∈ Finset.range l, t ^ k • c (k + 1))
         =O[𝓝[>] 0] fun t => t ^ l := by
       apply Asymptotics.IsBigO.of_bound C
@@ -72,12 +74,5 @@ theorem axial_coefficient_eq_zero_of_littleO (l : ℕ) (c : F)
   have hconst : (fun t : ℝ => (t ^ l)⁻¹ • (t ^ l • c)) =ᶠ[𝓝[>] 0] fun _ => c :=
     hpos.mono fun t ht => inv_smul_smul₀ (pow_ne_zero l ht.ne') c
   exact tendsto_nhds_unique tendsto_const_nhds (hf.congr' hconst)
-
-/-- After the lower axial coefficients have vanished, the order-six
-trace after (35) forces the Hessian contraction in that ray to vanish. -/
-theorem critical_axial_trace_forces_zero (charge : ℝ) (hcharge : 0 < charge) (c : F)
-    (h : (fun t : ℝ => t ^ 6 • ((charge / 360) • c)) =o[𝓝[>] 0] fun t => t ^ 6) :
-    c = 0 := by
-  exact (smul_eq_zero.mp (axial_coefficient_eq_zero_of_littleO 6 _ h)).resolve_left (by positivity)
 
 end ThermalCrystals.Ground

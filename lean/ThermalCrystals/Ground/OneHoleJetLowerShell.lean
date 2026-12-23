@@ -1,21 +1,23 @@
-import ThermalCrystals.Ground.OneHoleJetAnnularL2
-import ThermalCrystals.Ground.OneHoleJetIncrementCoupled
-import ThermalCrystals.Ground.OneHoleJetRadialAE
-import ThermalCrystals.Ground.OneHoleJetTailMeasurability
-import ThermalCrystals.Ground.OneHoleTraceMoments
-import ThermalCrystals.Ground.SobolevTraceEmbedding
+module
+
+public import ThermalCrystals.Ground.OneHoleJetAnnularL2
+public import ThermalCrystals.Ground.OneHoleJetIncrementSplitCoupling
+public import ThermalCrystals.Ground.OneHoleJetRadialAE
+public import ThermalCrystals.Ground.OneHoleJetTailMeasurability
+public import ThermalCrystals.Ground.OneHoleTraceCount
+public import ThermalCrystals.Ground.OneHoleFormTrace
+public import ThermalCrystals.Ground.SobolevTraceEmbedding
 
 /-! # Lifted shell mass of a lower-degree coupling -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Metric Set
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary PhysicalSpectator Transport GateKinetic ColumnEngine
-
+open Interacting Spectator Transport SmoothMultiplier ColumnRegularity
 
 /-- The angular coupling of the displacement-dependent increment with two harmonics. -/
 def oneHoleLowerCouplingRep {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
@@ -29,12 +31,12 @@ def oneHoleLowerCouplingRep {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl :
 def oneHoleLowerGaugedCoupling {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl) (c : Phys) (Z δ : ℝ) (η : NeutralSmear) {ρ : ℝ}
     (hη : GreenSmear ρ η.profile) (k : ℕ) (a : Fin (2 * k + 1))
-    (d : ℕ) (i : Fin (2 * d + 1)) (X : PartialWaveSpace k) :
+    (d : ℕ) (i : Fin (2 * d + 1)) (X : MixedSobolev.PartialWaveSpace k) :
     ColumnSpace (Λ.supercell l hl) (spectators M l) :=
   let S := Λ.supercell l hl
   let n := spectators M l
-  let b := oneHoleSmoothMask S n (cellPoint S c) (δ / (l : ℝ))
-  (Real.exp (oneHoleCuspRate Z k * ‖X‖) * (‖X‖ ^ k)⁻¹) •
+  let b := oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ))
+  (Real.exp (twoHoleKappa Z k * ‖X‖) * (‖X‖ ^ k)⁻¹) •
     columnMult S (oneHoleLowerCouplingRep E c η hη k a d i ‖X‖)
       (angCoeff ⟨d, i⟩ (fun x => b (E.chartColumn c x)) ‖X‖)
 
@@ -75,42 +77,42 @@ theorem stronglyMeasurable_oneHoleLowerGaugedCoupling {Λ : Lattice} {M : Neutra
     StronglyMeasurable (oneHoleLowerGaugedCoupling E c Z δ η hη k a d i) := by
   let S := Λ.supercell l hl
   let n := spectators M l
-  let b := oneHoleSmoothMask S n (cellPoint S c) (δ / (l : ℝ))
+  let b := oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ))
   have hw : StronglyMeasurable (fun x => b (E.chartColumn c x)) :=
     b.continuous.comp_stronglyMeasurable (E.chartColumn_stronglyMeasurable c)
   have hc := (continuous_oneHoleLowerCouplingRep E c η hη k a d i).stronglyMeasurable
   have hv := stronglyMeasurable_angCoeff ⟨d, i⟩ hw
   have hm := (isBoundedBilinearMap_columnMult (S := S) (n := n)).continuous.comp_stronglyMeasurable
     (hc.prodMk hv)
-  have hγ : Measurable (fun X : PartialWaveSpace k =>
-      Real.exp (oneHoleCuspRate Z k * ‖X‖) * (‖X‖ ^ k)⁻¹) := by fun_prop
+  have hγ : Measurable (fun X : MixedSobolev.PartialWaveSpace k =>
+      Real.exp (twoHoleKappa Z k * ‖X‖) * (‖X‖ ^ k)⁻¹) := by fun_prop
   have h := hγ.stronglyMeasurable.smul (hm.comp_measurable measurable_norm)
   exact h
 
 private theorem cuspGauge_mul_pow_le {Z r : ℝ} (hZ : 0 ≤ Z) (hr : 0 < r)
     {d k : ℕ} (hdk : d ≤ k) :
-    (Real.exp (oneHoleCuspRate Z k * r) * (r ^ k)⁻¹) * r ^ (k - d) ≤
-      Real.exp (oneHoleCuspRate Z d * r) * (r ^ d)⁻¹ := by
+    (Real.exp (twoHoleKappa Z k * r) * (r ^ k)⁻¹) * r ^ (k - d) ≤
+      Real.exp (twoHoleKappa Z d * r) * (r ^ d)⁻¹ := by
   have hcast : (d : ℝ) ≤ k := by exact_mod_cast hdk
-  have hrate : oneHoleCuspRate Z k ≤ oneHoleCuspRate Z d := by
-    unfold oneHoleCuspRate
+  have hrate : twoHoleKappa Z k ≤ twoHoleKappa Z d := by
+    unfold twoHoleKappa
     exact div_le_div_of_nonneg_left hZ (by positivity) (by linarith only [hcast])
   have hp : r ^ (k - d) * r ^ d = r ^ k := by rw [← pow_add, Nat.sub_add_cancel hdk]
   calc
-    _ = Real.exp (oneHoleCuspRate Z k * r) * (r ^ d)⁻¹ := by
+    _ = Real.exp (twoHoleKappa Z k * r) * (r ^ d)⁻¹ := by
       rw [← hp]
-      field_simp [hr.ne'] <;> ring
+      field_simp [hr.ne']
     _ ≤ _ := mul_le_mul_of_nonneg_right
       (Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_right hrate hr.le)) (by positivity)
 
 private theorem shell_mass_le_of_ae_norm_sq_le (k : ℕ) {ε D : ℝ} (hε : 0 < ε)
-    (hD : 0 ≤ D) {H : Type*} [NormedAddCommGroup H] {u : PartialWaveSpace k → H}
-    (h : ∀ᵐ X ∂(volume : Measure (PartialWaveSpace k)),
+    (hD : 0 ≤ D) {H : Type*} [NormedAddCommGroup H] {u : MixedSobolev.PartialWaveSpace k → H}
+    (h : ∀ᵐ X ∂(volume : Measure (MixedSobolev.PartialWaveSpace k)),
       X ∈ oneHoleAnnulus k ε → ‖u X‖ ^ 2 ≤ D) :
     (∫⁻ X in oneHoleAnnulus k ε, ‖u X‖ₑ ^ 2) ≤
-      ENNReal.ofReal (D * (volume : Measure (PartialWaveSpace k)).real (ball 0 1) *
+      ENNReal.ofReal (D * (volume : Measure (MixedSobolev.PartialWaveSpace k)).real (ball 0 1) *
         ε ^ (2 * k + 3)) := by
-  let μ : Measure (PartialWaveSpace k) := volume
+  let μ : Measure (MixedSobolev.PartialWaveSpace k) := volume
   have hsub : oneHoleAnnulus k ε ⊆ ball 0 ε := by
     intro X hX
     change (3 / 5 : ℝ) * ε ≤ ‖X‖ ∧ ‖X‖ ≤ (4 / 5 : ℝ) * ε at hX
@@ -120,12 +122,12 @@ private theorem shell_mass_le_of_ae_norm_sq_le (k : ℕ) {ε D : ℝ} (hε : 0 <
     filter_upwards [h] with X hX hx
     rw [← ofReal_norm, ← ENNReal.ofReal_pow (norm_nonneg _)]
     exact ENNReal.ofReal_le_ofReal (hX hx)
-  have hdim : Module.finrank ℝ (PartialWaveSpace k) = 2 * k + 3 := by simp
+  have hdim : Module.finrank ℝ (MixedSobolev.PartialWaveSpace k) = 2 * k + 3 := by simp
   have hunit : μ (ball 0 1) = ENNReal.ofReal (μ.real (ball 0 1)) :=
     (ENNReal.ofReal_toReal measure_ball_ne_top).symm
   have hball : μ (ball 0 ε) = ENNReal.ofReal (μ.real (ball 0 1)) *
       ENNReal.ofReal (ε ^ (2 * k + 3)) := by
-    rw [Measure.addHaar_ball_of_pos _ _ hε, hdim, hunit] <;> ac_rfl
+    rw [Measure.addHaar_ball_of_pos _ _ hε, hdim, hunit]; ac_rfl
   calc
     _ ≤ ∫⁻ _ in oneHoleAnnulus k ε, ENNReal.ofReal D ∂μ := lintegral_mono_ae hpoint
     _ = ENNReal.ofReal D * μ (oneHoleAnnulus k ε) := by
@@ -151,11 +153,11 @@ theorem oneHole_lower_piece_shell {Λ : Lattice} {M : NeutralMotif Λ} {c : Phys
       (E : GroundCell M l hl) (i : Fin (2 * d + 1)),
       let S := Λ.supercell l hl
       let n := spectators M l
-      let b := oneHoleSmoothMask S n (cellPoint S c) (δ / (l : ℝ))
+      let b := oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ))
       let W := E.oneHoleWeightRep η hη c r_obs 1 0
-      ∃ J : List (Fin (2 * d + 3)) → PartialWaveSpace d → ColumnSpace S n,
+      ∃ J : List (Fin (2 * d + 3)) → MixedSobolev.PartialWaveSpace d → ColumnSpace S n,
         IsHilbertSobolevJet (d + 2) J ∧ hilbertJetNormSq J (d + 2) ≤ C ∧
-        ∀ᵐ X ∂(volume : Measure (PartialWaveSpace d)), X ∈ ball 0 r_lift →
+        ∀ᵐ X ∂(volume : Measure (MixedSobolev.PartialWaveSpace d)), X ∈ ball 0 r_lift →
           J [] X = columnMult S W (b (oneHoleLiftedProfile E c Z d i X))) :
     ∃ (R B : ℝ) (L₀ : ℕ), 0 < R ∧ 0 ≤ B ∧
       ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l → ∀ (E : GroundCell M l hl)
@@ -163,7 +165,7 @@ theorem oneHole_lower_piece_shell {Λ : Lattice} {M : NeutralMotif Λ} {c : Phys
         (∫⁻ X in oneHoleAnnulus k ε, ‖oneHoleLowerGaugedCoupling E c Z δ η hη k a d i X‖ₑ ^ 2) ≤
           ENNReal.ofReal (B ^ 2 * ε ^ (2 * k + 3)) := by
   obtain ⟨L_cpl, hCpl⟩ :=
-    oneHoleIncrement_coupling_le sphereCouplingTaylorBound_holds M c hδ
+    oneHoleIncrement_coupling_le M c hδ
       hc.separated η hη hr hfit hclear
   obtain ⟨K, hK, hCouple⟩ := hCpl d k hdk
   obtain ⟨A, hA, hEmbed⟩ := jet_embedding (2 * d + 3) (d + 2) (by omega)
@@ -171,7 +173,7 @@ theorem oneHole_lower_piece_shell {Λ : Lattice} {M : NeutralMotif Λ} {c : Phys
   have hD : 0 ≤ D := mul_nonneg hA (add_nonneg hC hC)
   let R : ℝ := min r_lift (r_obs / 2)
   have hR : 0 < R := lt_min hr_lift (by positivity)
-  let V : ℝ := (volume : Measure (PartialWaveSpace k)).real (ball 0 1)
+  let V : ℝ := (volume : Measure (MixedSobolev.PartialWaveSpace k)).real (ball 0 1)
   have hV : 0 ≤ V := ENNReal.toReal_nonneg
   let B : ℝ := Real.sqrt ((K ^ 2 * D) * V)
   have hB : B ^ 2 = (K ^ 2 * D) * V :=
@@ -184,21 +186,21 @@ theorem oneHole_lower_piece_shell {Λ : Lattice} {M : NeutralMotif Λ} {c : Phys
   have hlChart : L_chart ≤ l := (le_max_right _ _).trans ((le_max_right _ _).trans hL)
   let S := Λ.supercell l hl
   let n := spectators M l
-  let b := oneHoleSmoothMask S n (cellPoint S c) (δ / (l : ℝ))
+  let b := oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ))
   let W := E.oneHoleWeightRep η hη c r_obs 1 0
-  let g := (green_local_regular green_euclidean_regularity E.cell.green_eq).some
-  let γ (j : ℕ) (r : ℝ) := Real.exp (oneHoleCuspRate Z j * r) * (r ^ j)⁻¹
+  let g := (green_local_regular E.cell.green_eq).some
+  let γ (j : ℕ) (r : ℝ) := Real.exp (twoHoleKappa Z j * r) * (r ^ j)⁻¹
   let v (r : ℝ) := oneHoleRadialMoment E c d i r
   let w (r : ℝ) := columnMult S W (b (γ d r • v r))
   obtain ⟨J, hJ, hnorm, hrep⟩ := hLift l hl hlLift E i
   obtain ⟨-, hAE, hbd⟩ := hEmbed (ColumnSpace S n) J hJ
-  have hbd' (X : PartialWaveSpace d) : ‖hilbertRep (J []) X‖ ^ 2 ≤ D := by
+  have hbd' (X : MixedSobolev.PartialWaveSpace d) : ‖hilbertRep (J []) X‖ ^ 2 ≤ D := by
     have h := hbd 1 one_pos X
     simp only [one_pow, one_mul, div_one] at h
     have h₀ := (hardyJetIntegral_le_hilbertJetNormSq J (Nat.zero_le (d + 2))).trans hnorm
     have hd := (hardyJetIntegral_le_hilbertJetNormSq J (le_refl (d + 2))).trans hnorm
     exact h.trans (mul_le_mul_of_nonneg_left (add_le_add h₀ hd) hA)
-  have hweighted : ∀ᵐ X ∂(volume : Measure (PartialWaveSpace d)),
+  have hweighted : ∀ᵐ X ∂(volume : Measure (MixedSobolev.PartialWaveSpace d)),
       ‖X‖ < r_lift → ‖w (‖X‖)‖ ^ 2 ≤ D := by
     filter_upwards [hrep, hAE] with X hX hJX hR'
     have heq : hilbertRep (J []) X = w ‖X‖ :=
@@ -251,7 +253,7 @@ theorem oneHole_lower_piece_shell {Λ : Lattice} {M : NeutralMotif Λ} {c : Phys
       _ = K ^ 2 * ‖w r‖ ^ 2 := mul_pow _ _ _
       _ ≤ K ^ 2 * D := mul_le_mul_of_nonneg_left (hwr (hrr.trans_le (min_le_left _ _))) (sq_nonneg _)
   have hLifted := ae_euclidean_norm_of_ae_radius (n := 2 * k + 3) (by omega) hRadius
-  have hSquared : ∀ᵐ X ∂(volume : Measure (PartialWaveSpace k)),
+  have hSquared : ∀ᵐ X ∂(volume : Measure (MixedSobolev.PartialWaveSpace k)),
       X ∈ oneHoleAnnulus k ε → ‖oneHoleLowerGaugedCoupling E c Z δ η hη k a d i X‖ ^ 2 ≤
         K ^ 2 * D := by
     filter_upwards [hLifted] with X hX hShell

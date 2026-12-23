@@ -1,8 +1,10 @@
-import ThermalCrystals.Ground.GaussianMassCalculus
-import ThermalCrystals.Uniqueness.FourierPhysical
-import ThermalCrystals.MollifierFloor
+module
 
-noncomputable section
+public import ThermalCrystals.Ground.GaussianMassCalculus
+public import ThermalCrystals.Uniqueness.FourierModesCartesian
+public import ThermalCrystals.LowerBoundOfAverages
+
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter Complex
 open scoped ENNReal Real InnerProductSpace
@@ -54,7 +56,6 @@ theorem integral_gauss_fourier {r : ℝ} (hr : 0 < r) (ξ : Phys) :
   field_simp
   ring
 
-
 theorem integrable_gaussKernel {r : ℝ} (hr : 0 < r) : Integrable (fun x : Phys => gaussKernel r x) := by
   have h := (integrable_gauss_fourier hr (0 : Phys)).norm
   refine h.congr (ae_of_all _ fun x => ?_)
@@ -100,7 +101,8 @@ theorem hasDerivAt_gauss_fourier {r : ℝ} (hr : 0 < r) (ξ : Phys) :
     ((integrable_gaussKernel (by positivity)).const_mul (8 / r)) hdiff
   exact hD.2
 
-/-- **Radial moment.** `∫ (|x|²/r³) k_r(x) e^{-i ξ·x} dx = (2π)^{3/2} (3r² - r⁴|ξ|²) e^{-r²|ξ|²/2}`. -/
+/-- **Radial moment.** `∫ (|x|²/r³) k_r(x) e^{-i ξ·x} dx = (2π)^{3/2} (3r² - r⁴|ξ|²) e^{-r²|ξ|²/2}`.
+-/
 theorem integral_moment_gauss_fourier {r : ℝ} (hr : 0 < r) (ξ : Phys) :
     ∫ x : Phys, ((‖x‖ ^ 2 / r ^ 3 * gaussKernel r x : ℝ) : ℂ) * cexp (-I * (⟪ξ, x⟫_ℝ : ℂ)) =
       ((gaussConst * (3 * r ^ 2 - r ^ 4 * ‖ξ‖ ^ 2) * Real.exp (-(r ^ 2 * ‖ξ‖ ^ 2) / 2) : ℝ) : ℂ) := by
@@ -211,7 +213,6 @@ theorem lintegral_gauss_lift_le (c : Phys) {r : ℝ} (hr : 0 < r) {F : Cell → 
 def gaussLiftConst (c : Phys) (r : ℝ) : ℝ :=
   (∑' m, gaussCellMajorant L c r m) * |L.A.det|
 
-
 private theorem lintegral_gauss_dom_le (c : Phys) {r B : ℝ} (hr : 0 < r) (hB : 0 ≤ B)
     {f : Phys → ℂ} (hb : ∀ y, ‖f y‖ ≤ B * gaussKernel r (y - c)) {h : Cell → ℂ}
     (hh : StronglyMeasurable h) :
@@ -306,6 +307,7 @@ private theorem integrable_mode_L1 (n : Fin 3 → ℤ) (u : Lp ℂ 1 μcell) :
   (L1.integrable_coeFn u).bdd_mul (UnitAddTorus.mFourier n).continuous.aestronglyMeasurable
     (ae_of_all _ (UnitAddTorus.mFourier n).norm_coe_le_norm)
 
+/-- The integral against a Fourier mode as a linear functional on cell L¹. -/
 private def modeLin (n : Fin 3 → ℤ) : Lp ℂ 1 μcell →ₗ[ℂ] ℂ where
   toFun u := ∫ θ, UnitAddTorus.mFourier n θ * u θ ∂μcell
   map_add' u v := by
@@ -337,6 +339,7 @@ private theorem modeCLM_apply (n : Fin 3 → ℤ) (u : Lp ℂ 1 μcell) :
 private theorem integrable_L1_μcell (u : Lp ℂ 1 μcell) : Integrable (⇑u) μcell :=
   L1.integrable_coeFn u
 
+/-- The integral against a physically lifted cell function, as a linear functional. -/
 private def liftLin (c : Phys) {r B : ℝ} (hr : 0 < r) (hB : 0 ≤ B) {f : Phys → ℂ}
     (hf : AEStronglyMeasurable f volume) (hb : ∀ y, ‖f y‖ ≤ B * gaussKernel r (y - c)) :
     Lp ℂ 1 μcell →ₗ[ℂ] ℂ where
@@ -357,6 +360,7 @@ private def liftLin (c : Phys) {r B : ℝ} (hr : 0 < r) (hB : 0 ≤ B) {f : Phys
     rw [smul_eq_mul]
     ring
 
+/-- The continuous form of the Gaussian-dominated lift functional on cell L¹. -/
 private def liftCLM (c : Phys) {r B : ℝ} (hr : 0 < r) (hB : 0 ≤ B) {f : Phys → ℂ}
     (hf : AEStronglyMeasurable f volume) (hb : ∀ y, ‖f y‖ ≤ B * gaussKernel r (y - c)) :
     Lp ℂ 1 μcell →L[ℂ] ℂ :=

@@ -1,0 +1,19 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Solution",
+  "theorem_names": [
+    "ThermalCrystals.Interacting.positive_temperature_representation",
+    "ThermalCrystals.Interacting.spin_density_representation",
+    "ThermalCrystals.Interacting.IsGibbsLimit.exists_spin_limits",
+    "ThermalCrystals.Ground.ground_state_representation",
+    "ThermalCrystals.one_body_inverse",
+    "ThermalCrystals.one_body_density_regularity",
+    "ThermalCrystals.density_limit_regularity",
+    "ThermalCrystals.Interacting.uniform_density_floor",
+    "ThermalCrystals.Ground.ground_density_floor",
+    "ThermalCrystals.crystal_potential",
+    "ThermalCrystals.potential_classes",
+    "ThermalCrystals.Interacting.hartree_continuous"
+  ],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

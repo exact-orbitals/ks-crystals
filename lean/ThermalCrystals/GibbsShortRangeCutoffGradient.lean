@@ -1,11 +1,15 @@
-import ThermalCrystals.WardAbsorptionPilot
-import ThermalCrystals.GibbsShortRangeSlices
+module
 
-/-! Classical physical gradients on frozen tagged Fourier slices. -/
-noncomputable section
+public import ThermalCrystals.WeightedDerivatives
+public import ThermalCrystals.GibbsShortRangeSlices
+
+/-! Classical derivatives of the Fourier truncations of an `N`-electron function, and their
+restriction to the coordinate of one electron. -/
+
+@[expose] public noncomputable section
 open MeasureTheory
 open scoped ContDiff
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
 private theorem continuousMode_smooth_displaced {N : ℕ} (S : Lattice) (s : SectorSpin N)
     (n : SectorFreq N) (q : SectorConfig N) :
@@ -25,14 +29,13 @@ private theorem continuousMode_smooth_displaced {N : ℕ} (S : Lattice) (s : Sec
   intro i _
   exact (contDiff_const.mul ((smooth i).mul contDiff_const)).mul contDiff_const
 
-/-- A finite Fourier vector and all its physical-sector gradients admit
-simultaneous continuous representatives. Each representative differentiates
-pointwise in physical length at every configuration, including cell seams. -/
-theorem cutoff_physical_gradient {N : ℕ} (S : Lattice) (k : ℕ) (u : SpaceSpinL2 S N) :
+/-- A Fourier truncation and its gradient have continuous representatives, and the first is smooth
+in Cartesian coordinates with the second as its classical gradient. -/
+theorem cutoff_gradient {N : ℕ} (S : Lattice) (k : ℕ) (u : SpaceSpinL2 S N) :
     let v := sectorTruncate S k u
     ∃ (p : C(SectorConfig N, ℂ)) (g : Fin N → Fin 3 → C(SectorConfig N, ℂ)),
       continuousSectorLp S p = v ∧ (∀ i j, continuousSectorLp S (g i j) = sectorGradient S v i j) ∧
-      HasSectorPhysicalGradient S p g ∧ ∀ q, ContDiff ℝ ∞ (fun h => p (sectorDisplace S h q)) := by
+      HasSectorGradient S p g ∧ ∀ q, ContDiff ℝ ∞ (fun h => p (sectorDisplace S h q)) := by
   classical
   intro v
   let poly (a : SectorFreq N → ℂ) : C(SectorConfig N, ℂ) :=
@@ -53,7 +56,7 @@ theorem cutoff_physical_gradient {N : ℕ} (S : Lattice) (k : ℕ) (u : SpaceSpi
   refine ⟨poly (fun _ => 1), fun i j => poly (ip i j), ?_, ?_, ?_, ?_⟩
   · simpa only [one_mul, v, sectorTruncate] using lp (fun _ => 1)
   · intro i j
-    rw [lp, ← WardPilot.first_eq_sectorGradient S v hv (sectorTruncate_smooth S k u) i j]
+    rw [lp, ← WeightedDerivatives.first_eq_sectorGradient S v hv (sectorTruncate_smooth S k u) i j]
     change _ = ∑ s, ∑' n, (ip i j n * sectorCoeff S v s n) • sectorMode S s n
     apply Finset.sum_congr rfl; intro s _
     rw [tsum_eq_sum (s := sectorCutoff N k) (fun n hn => by simp [v,sectorCoeff_truncate,hn])]
@@ -74,18 +77,17 @@ theorem cutoff_physical_gradient {N : ℕ} (S : Lattice) (k : ℕ) (u : SpaceSpi
     apply ContDiff.sum; intro n _
     exact contDiff_const.mul (continuousMode_smooth_displaced S s n q)
 
-/-- For almost every frozen spectator configuration the actual spin-position
-slice of the cutoff, and its three sector gradients, agree almost everywhere
-with representatives differentiating at every physical displacement. -/
-theorem cutoff_frozen_gradient {n : ℕ} (S : Lattice) (k : ℕ) (u : SpaceSpinL2 S (n+1)) (i : Fin (n+1)) :
+/-- For almost every position of the other electrons, the truncation as a function of electron `i`
+agrees almost everywhere with a smooth function, and its gradient with the classical one. -/
+theorem cutoff_fibre_gradient {n : ℕ} (S : Lattice) (k : ℕ) (u : SpaceSpinL2 S (n+1)) (i : Fin (n+1)) :
     let v := sectorTruncate S k u
     ∃ (p : C(SectorConfig (n+1), ℂ)) (g : Fin (n+1) → Fin 3 → C(SectorConfig (n+1), ℂ)),
-      HasSectorPhysicalGradient S p g ∧ (∀ q, ContDiff ℝ ∞ (fun h => p (sectorDisplace S h q))) ∧
+      HasSectorGradient S p g ∧ (∀ q, ContDiff ℝ ∞ (fun h => p (sectorDisplace S h q))) ∧
       ∀ᵐ y ∂fermionConfigMeasure S n, ∀ᵐ t ∂spaceSpinMeasure S,
-        v (frozenTag i y t) = p (frozenTag i y t) ∧
-        ∀ d, sectorGradient S v i d (frozenTag i y t) = g i d (frozenTag i y t) := by
+        v (placeTag i y t) = p (placeTag i y t) ∧
+        ∀ d, sectorGradient S v i d (placeTag i y t) = g i d (placeTag i y t) := by
   intro v
-  obtain ⟨p,g,hp,hg,hder,hsmooth⟩ := cutoff_physical_gradient S k u
+  obtain ⟨p,g,hp,hg,hder,hsmooth⟩ := cutoff_gradient S k u
   refine ⟨p,g,hder,hsmooth,?_⟩
   let μ := fermionConfigMeasure S (n+1)
   change continuousSectorLp S p = v at hp
@@ -102,4 +104,4 @@ theorem cutoff_frozen_gradient {n : ℕ} (S : Lattice) (k : ℕ) (u : SpaceSpinL
   have hall := he.quasiMeasurePreserving.ae (h₀.and (ae_all_iff.2 h₁))
   exact Measure.ae_ae_of_ae_prod (Measure.measurePreserving_swap.quasiMeasurePreserving.ae hall)
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

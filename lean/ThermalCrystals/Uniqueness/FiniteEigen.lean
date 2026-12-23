@@ -1,14 +1,19 @@
-import ThermalCrystals.Uniqueness.Forms
-import ThermalCrystals.Uniqueness.Inversion
-import ThermalCrystals.Uniqueness.Basis
+module
+
+public import ThermalCrystals.Uniqueness.Forms
+public import ThermalCrystals.Uniqueness.Inversion
+public import ThermalCrystals.Uniqueness.Basis
+
+/-! If two Bloch fibres have the same Fermi–Dirac operator, then each eigenfunction of one
+satisfies the weak eigenvalue equation of the other. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal InnerProductSpace ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- A finite L² basis expansion is an a.e. expansion of the original canonical
-orbital representatives. -/
-theorem finite_raw_expansion {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
+/-- A finite expansion in `L²` of an eigenfunction holds almost everywhere. -/
+theorem finite_eigen_expansion {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (F : Eigenbasis L w κ) (i : ℕ) (s : Finset ℕ) (z : ℕ → ℂ)
     (he : eigenvector E i = ∑ j ∈ s, z j • eigenvector F j) :
     E.φ i =ᵐ[μcell] fun x => ∑ j ∈ s, z j * F.φ j x := by
@@ -27,8 +32,8 @@ theorem finite_raw_expansion {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → 
   intro j _
   rw [hsmulx j, hFx j]
 
-/-- An actual finite combination of equal-energy canonical eigenfunctions has
-the same weak form equation, with every cross integral justified. -/
+/-- A finite combination of eigenfunctions with the same eigenvalue satisfies the weak eigenvalue
+equation. -/
 theorem finite_eigen_pairing {L : Lattice} {w : Cell → ℝ} {κ : Fin 3 → ℝ}
     (F : Eigenbasis L w κ) (hw : AEStronglyMeasurable w μcell)
     (s : Finset ℕ) (z : ℕ → ℂ) (level : ℝ) (hlevel : ∀ j ∈ s, F.ε j = level)
@@ -54,7 +59,7 @@ theorem finite_eigen_pairing {L : Lattice} {w : Cell → ℝ} {κ : Fin 3 → �
     hlevel j hj, inner2_smul_left]
   ring
 
-/-- A.e. replacement of the first argument of the canonical raw L² pairing. -/
+/-- The inner product does not change if the first function is changed on a null set. -/
 theorem inner2_ae_left {f f' : Cell → ℂ} (h : f =ᵐ[μcell] f') (g : Cell → ℂ) :
     inner2 f g = inner2 f' g := by
   unfold inner2
@@ -62,8 +67,28 @@ theorem inner2_ae_left {f f' : Cell → ℂ} (h : f =ᵐ[μcell] f') (g : Cell �
   filter_upwards [h] with x hx
   rw [hx]
 
-/-- Equal FD density operators give equal shifted weak equations on all common
-form-domain tests. Finite positive FD level sets justify the form transfer. -/
+/-- If the Fermi–Dirac operators agree, then each eigenfunction of one potential is almost
+everywhere a finite combination of eigenfunctions of the other. Their energies, measured from the
+chemical potentials, are equal. -/
+theorem fd_matching_expansion {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
+    (E : Eigenbasis L v κ) (F : Eigenbasis L w κ) {β μ μ' : ℝ} (hβ : 0 < β)
+    (hE : Summable fun i => fd β μ (E.ε i)) (hF : Summable fun j => fd β μ' (F.ε j))
+    (heq : occupationOperator (hilbertBasis E) (fun i => fd β μ (E.ε i)) hE =
+      occupationOperator (hilbertBasis F) (fun j => fd β μ' (F.ε j)) hF) (i : ℕ) :
+    ∃ (s : Finset ℕ) (z : ℕ → ℂ), (∀ j ∈ s, F.ε j - μ' = E.ε i - μ) ∧
+      E.φ i =ᵐ[μcell] fun x => ∑ j ∈ s, z j * F.φ j x := by
+  obtain ⟨s, hs, he⟩ := fd_finite_matching_expansion (hilbertBasis E) (hilbertBasis F)
+    hβ E.ε F.ε hE hF heq i
+  let z : ℕ → ℂ := fun j => inner ℂ (hilbertBasis F j) (hilbertBasis E i)
+  have hevec : eigenvector E i = ∑ j ∈ s, z j • eigenvector F j := by
+    calc
+      eigenvector E i = hilbertBasis E i := (hilbertBasis_apply E i).symm
+      _ = ∑ j ∈ s, z j • hilbertBasis F j := he
+      _ = _ := Finset.sum_congr rfl (fun j _ => by rw [hilbertBasis_apply])
+  exact ⟨s, z, hs, finite_eigen_expansion E F i s z hevec⟩
+
+/-- If the Fermi–Dirac operators of two fibres agree, then the shifted forms of the two potentials
+agree on each eigenfunction and every function in both form domains. -/
 theorem fd_operator_eq_shifted_pairing {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (F : Eigenbasis L w κ) (hw : AEStronglyMeasurable w μcell)
     {β μ μ' : ℝ} (hβ : 0 < β)
@@ -73,15 +98,7 @@ theorem fd_operator_eq_shifted_pairing {L : Lattice} {v w : Cell → ℝ} {κ : 
     (i : ℕ) {ψ : Cell → ℂ} (hψv : FormDom v ψ) (hψw : FormDom w ψ) :
     form L v κ (E.φ i) ψ - (μ : ℂ) * inner2 (E.φ i) ψ =
       form L w κ (E.φ i) ψ - (μ' : ℂ) * inner2 (E.φ i) ψ := by
-  obtain ⟨s, hs, he⟩ := fd_finite_matching_expansion (hilbertBasis E) (hilbertBasis F)
-    hβ E.ε F.ε hE hF heq i
-  let z : ℕ → ℂ := fun j => inner ℂ (hilbertBasis F j) (hilbertBasis E i)
-  have hevec : eigenvector E i = ∑ j ∈ s, z j • eigenvector F j := by
-    calc
-      eigenvector E i = hilbertBasis E i := (hilbertBasis_apply E i).symm
-      _ = ∑ j ∈ s, z j • hilbertBasis F j := he
-      _ = _ := Finset.sum_congr rfl (fun j _ => by rw [hilbertBasis_apply])
-  have hraw := finite_raw_expansion E F i s z hevec
+  obtain ⟨s, z, hs, hraw⟩ := fd_matching_expansion E F hβ hE hF heq i
   have hlevel : ∀ j ∈ s, F.ε j = E.ε i - μ + μ' := by
     intro j hj
     linarith [hs j hj]

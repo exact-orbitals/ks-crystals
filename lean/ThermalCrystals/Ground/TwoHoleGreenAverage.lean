@@ -1,22 +1,23 @@
-import ThermalCrystals.Ground.TwoHolePacketGeometry
-import ThermalCrystals.PhysicalSmearChoice
+module
+
+public import ThermalCrystals.Ground.TwoHoleOrbitalGeometry
+public import ThermalCrystals.SmearRadius
+public import ThermalCrystals.EuclideanCalculus
 
 /-! # Radial Coulomb averages in the smooth two-hole chart -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter
 open scoped Laplacian Topology Convolution
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
+open Interacting
 
-open private pointShort_weak_real from ThermalCrystals.GreenSmearing
-open private green_ball_offPole greenProjection_openQuotient from ThermalCrystals.GreenLocalRepresentative
 
 /-- In three physical dimensions the one-sided Ewald shift is `2π/3` times the second
 moment of the inserted probability. -/
 theorem twoHole_pointShortMass_moment {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) :
     pointShortMass ρ = (2*Real.pi/3) * ∫ x, ρ x * ‖x‖^2 := by
-  have h := pointShort_weak_real newtonEnclosedMassLaw euclidean_newton_poisson hρ
+  have h := pointShort_weak_real hρ
     (fun x : Phys => ‖x‖^2) (contDiff_norm_sq ℝ)
   simp only [laplacian_norm_sq_phys, norm_zero, ne_eq, OfNat.ofNat_ne_zero,
     not_false_eq_true, zero_pow, zero_sub, integral_mul_const] at h
@@ -63,8 +64,8 @@ theorem twoHole_pointSplitRep {S : Lattice} {G : Cell → ℝ} (hG : IsPeriodicG
     obtain ⟨r,hr,U,hU,hθ,hclear⟩ := tiny_smear_clearance S θ hne
     obtain ⟨ρ,hρ⟩ := small_green_smear hr
     let F (z : Cell) := smearPotential S G ρ.profile z - pointShortMass ρ.profile/S.vol
-    have hc : Continuous F := (greenPhysicalConvolution_continuous S hG.1
-      (greenPeriodize_continuous S hρ.smooth hρ.hasCompactSupport')).sub continuous_const
+    have hc : Continuous F := (greenConvolution_continuous S hG.1
+      (greenPeriodize_continuous S hρ.smooth hρ.hasCompactSupport)).sub continuous_const
     have he (z : Cell) (hz : z ∈ U) : H z = F z := by
       obtain ⟨hn,hd⟩ := hclear z hz
       rw [hH.2 _ _ hρ z hn, greenPeriodize_pointShort_eq_zero hρ hd, add_zero]
@@ -102,7 +103,7 @@ private theorem pointShort_in_chart {S : Lattice} {r : ℝ} {ρ : Phys → ℝ} 
       conv_rhs => lhs; rw [← fromCoord_toCoord S x]
       simp only [fromCoord, ← WithLp.toLp_add, Matrix.mulVec_add]
     by_contra! hn
-    have hv : ‖v‖ ≤ r := mem_closedBall_zero_iff.mp (pointShort_support newtonEnclosedMassLaw hρ hn)
+    have hv : ‖v‖ ≤ r := mem_closedBall_zero_iff.mp (pointShort_support hρ hn)
     have he : greenLatticeVector S m = v - x := by rw [eqv]; abel
     have hnorm := (greenInjectivityRadius_spec S).2.2 m hm
     rw [he] at hnorm
@@ -111,7 +112,7 @@ private theorem pointShort_in_chart {S : Lattice} {r : ℝ} {ρ : Phys → ℝ} 
 
 /-- Exact averaged own interaction throughout the displacement chart, including its centre.
 The residual Euclidean potential is the nonnegative convolution of the bare Coulomb kernel
-with the actual radial probability. -/
+with the radial probability. -/
 theorem twoHole_smearPotential_own {S : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (g : GreenLocalRepresentative S G) {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ)
     (hr : r < greenInjectivityRadius S) {x : Phys} (hx : x ∈ ball 0 (greenInjectivityRadius S)) :
@@ -121,8 +122,8 @@ theorem twoHole_smearPotential_own {S : Lattice} {G : Cell → ℝ} (hG : IsPeri
   let F (z : Phys) := smearPotential S G ρ (greenProjection S z)
   let H (z : Phys) := twoHoleOwnRegular g z +
     (greenBareCoulomb ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] ρ) z + pointShortMass ρ / S.vol
-  have hF : Continuous F := (greenPhysicalConvolution_continuous S hG.1
-    (greenPeriodize_continuous S hρ.smooth hρ.hasCompactSupport')).comp (greenProjection_openQuotient S).continuous
+  have hF : Continuous F := (greenConvolution_continuous S hG.1
+    (greenPeriodize_continuous S hρ.smooth hρ.hasCompactSupport)).comp (greenProjection_openQuotient S).continuous
   have hH : ContinuousOn H U := ((twoHoleOwnRegular_smooth g).continuousOn.add
     (bare_smear_smooth hρ).continuous.continuousOn).add continuousOn_const
   have eq : F =ᵐ[volume.restrict U] H := by

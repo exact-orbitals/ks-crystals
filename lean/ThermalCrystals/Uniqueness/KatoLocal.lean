@@ -1,34 +1,39 @@
-import ThermalCrystals.KatoLp
-import Common.Analysis.Defs
+module
+
+public import ThermalCrystals.KatoLp
+public import Common.Analysis.Defs
+
+/-! Kato potentials are locally integrable, and a periodic Kato potential is integrable on the
+cell. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- Local integrability follows directly from the exact Newton-kernel Kato
-condition. The centre point is discarded only as a null singleton. -/
-theorem euclidean_kato_locallyIntegrable {V : RealAnalysis.C2WeakGradient.R3 → ℝ} (hV : CoulombSystems.Kato V) :
-    LocallyIntegrable V RealAnalysis.C2WeakGradient.vol3 := by
+/-- A Kato potential on `ℝ³` is locally integrable. -/
+theorem euclidean_kato_locallyIntegrable {V : RealAnalysis.WeakGradient.R3 → ℝ} (hV : CoulombSystems.Kato V) :
+    LocallyIntegrable V RealAnalysis.WeakGradient.vol3 := by
   obtain ⟨r, hr, hbound⟩ := hV.2 1 zero_lt_one
   intro x
-  let k : RealAnalysis.C2WeakGradient.R3 → ℝ := fun y => |V y| / dist x y
+  let k : RealAnalysis.WeakGradient.R3 → ℝ := fun y => |V y| / dist x y
   have hk0 (y) : 0 ≤ k y := div_nonneg (abs_nonneg _) dist_nonneg
-  have hkm : AEStronglyMeasurable k RealAnalysis.C2WeakGradient.vol3 := by
+  have hkm : AEStronglyMeasurable k RealAnalysis.WeakGradient.vol3 := by
     have hnorm := hV.1.norm
-    have hd : Measurable (fun y : RealAnalysis.C2WeakGradient.R3 => dist x y) :=
-      (continuous_const.dist continuous_id : Continuous (fun y : RealAnalysis.C2WeakGradient.R3 => dist x y)).measurable
-    have hm : AEStronglyMeasurable ((fun y => ‖V y‖) / (fun y => dist x y)) RealAnalysis.C2WeakGradient.vol3 :=
+    have hd : Measurable (fun y : RealAnalysis.WeakGradient.R3 => dist x y) :=
+      (continuous_const.dist continuous_id : Continuous (fun y : RealAnalysis.WeakGradient.R3 => dist x y)).measurable
+    have hm : AEStronglyMeasurable ((fun y => ‖V y‖) / (fun y => dist x y)) RealAnalysis.WeakGradient.vol3 :=
       (hnorm.aemeasurable.div hd.aemeasurable).aestronglyMeasurable
     convert hm using 1
-  have hk : IntegrableOn k (Metric.ball x r) RealAnalysis.C2WeakGradient.vol3 := by
+  have hk : IntegrableOn k (Metric.ball x r) RealAnalysis.WeakGradient.vol3 := by
     refine ⟨hkm.restrict, ?_⟩
-    change (∫⁻ y in Metric.ball x r, ‖k y‖ₑ ∂RealAnalysis.C2WeakGradient.vol3) < ∞
+    change (∫⁻ y in Metric.ball x r, ‖k y‖ₑ ∂RealAnalysis.WeakGradient.vol3) < ∞
     simp_rw [Real.eNorm_of_nonneg (hk0 _)]
     exact (hbound x).trans_lt (by simp)
   refine ⟨Metric.ball x r, Metric.ball_mem_nhds x hr, ?_⟩
   refine (hk.const_mul r).mono' hV.1.restrict ?_
   filter_upwards [ae_restrict_mem measurableSet_ball,
-    ae_restrict_of_ae (RealAnalysis.C2WeakGradient.vol3.ae_ne x)] with y hy hne
+    ae_restrict_of_ae (RealAnalysis.WeakGradient.vol3.ae_ne x)] with y hy hne
   have hd : 0 < dist x y := dist_pos.mpr (Ne.symm hne)
   rw [Real.norm_eq_abs]
   change |V y| ≤ r * (|V y| / dist x y)
@@ -36,9 +41,8 @@ theorem euclidean_kato_locallyIntegrable {V : RealAnalysis.C2WeakGradient.R3 →
     |V y| = dist x y * (|V y| / dist x y) := by field_simp
     _ ≤ r * (|V y| / dist x y) :=
       mul_le_mul_of_nonneg_right (by simpa only [dist_comm] using (Metric.mem_ball.mp hy).le) (hk0 y)
-/-- The exact periodic Kato condition transfers to its physical-space lift,
-including the a.e. measurability part. -/
-theorem kato_physical_lift (L : Lattice) {v : Cell → ℝ} (hv : ThermalCrystals.Kato L v) :
+/-- The lift of a periodic Kato potential is a Kato potential on `ℝ³`. -/
+theorem kato_lift (L : Lattice) {v : Cell → ℝ} (hv : ThermalCrystals.Kato L v) :
     CoulombSystems.Kato (L.lift v) := by
   let v₀ : Cell → ℝ := hv.1.mk v
   have hvm : Measurable v₀ := hv.1.stronglyMeasurable_mk.measurable
@@ -46,14 +50,13 @@ theorem kato_physical_lift (L : Lattice) {v : Cell → ℝ} (hv : ThermalCrystal
   have he := ae_lift_eq_of_ae L hv.1.ae_eq_mk
   exact ⟨hm.aestronglyMeasurable.congr he.symm, hv.2⟩
 
-/-- A periodic Kato potential is genuinely integrable on the cell. The physical
-local estimate is transferred through the existing lattice cell measure identity. -/
+/-- A periodic Kato potential is integrable on the cell. -/
 theorem kato_integrable (L : Lattice) {v : Cell → ℝ} (hv : ThermalCrystals.Kato L v) :
     Integrable v μcell := by
   let v₀ : Cell → ℝ := hv.1.mk v
   have hvm : Measurable v₀ := hv.1.stronglyMeasurable_mk.measurable
   have he := ae_lift_eq_of_ae L hv.1.ae_eq_mk
-  have hloc := euclidean_kato_locallyIntegrable (kato_physical_lift L hv)
+  have hloc := euclidean_kato_locallyIntegrable (kato_lift L hv)
   let Q : Set (Fin 3 → ℝ) := Set.pi univ (fun _ => Icc (0 : ℝ) 1)
   have hQ : IsCompact Q := isCompact_univ_pi (fun _ => isCompact_Icc)
   have hK : IsCompact (fromCoord L '' Q) := hQ.image (continuous_fromCoord L)

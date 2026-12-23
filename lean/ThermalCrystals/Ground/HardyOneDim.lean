@@ -1,34 +1,23 @@
-import Mathlib.Analysis.InnerProductSpace.Calculus
-import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
-import Mathlib.Analysis.Calculus.ContDiff.Deriv
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
+module
+
+public import Mathlib.Analysis.InnerProductSpace.Calculus
+public import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
+public import Mathlib.Analysis.Calculus.ContDiff.Deriv
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
-# One-dimensional Hilbert-valued Hardy inequalities
+# A one-dimensional Hardy inequality for functions with values in a Hilbert space
 
-Two Hardy inequalities for functions of one real variable with values in a real inner product
-space `H` (completeness of `H` is not used).
+If `g : ℝ → H` is continuously differentiable and vanishes on `[R, ∞)`, then for `β > 1`, `∫₀^∞
+‖g‖² r^(β-2) ≤ (2 / (β - 1))² ∫₀^∞ ‖g'‖² r^β`. No condition is imposed at `0`. If the right side
+is finite, so is the left side.
 
-* `hardy_one_dim`: if `g` is continuous on `[0, R]`, vanishes at `0`, and has derivative `g'` on
-  `(0, R)` with `‖g'‖²` integrable, then `∫₀ᴿ ‖g‖² / r² ≤ 4 ∫₀ᴿ ‖g'‖²`.
-* `hardy_one_dim_weighted`: if `g` is `C¹` on `ℝ` and vanishes on `[R, ∞)`, then for `β > 1`
-  `∫₀^∞ ‖g‖² r^(β-2) ≤ (2 / (β - 1))² ∫₀^∞ ‖g'‖² r^β`. Nothing is asked of `g` at `0`.
-
-Both sides are lower Lebesgue integrals of `ENNReal.ofReal`, so the left side is not assumed
-finite: its finiteness is part of the conclusion of `hardy_one_dim`.
-
-Proof. On `[ε, R]` the real function `-‖g r‖² / r` (respectively `‖g r‖² r^(β-1)`) has a
-derivative bounded below by `‖g‖² / (2 r²) - 2 ‖g'‖²` (respectively
-`(β-1)/2 ‖g‖² r^(β-2) - 2/(β-1) ‖g'‖² r^β`); this is a completed square. The one-sided
-fundamental theorem of calculus for a real function with an integrable lower bound of its
-derivative (`intervalIntegral.integral_le_sub_of_hasDeriv_right_of_le`) integrates the bound; no
-measurability of `g'` is needed. In the first inequality the boundary term `‖g ε‖² / ε` is at
-most `∫₀^ε ‖g'‖²`, by the same theorem applied to `r ↦ ⟪g r, g ε⟫`, and is absorbed in the right
-side. In the second the boundary terms have the favourable sign. The sets `(ε, R)` exhaust
-`(0, R)`.
+On `[ε, R]` the derivative of `‖g r‖² r^(β-1)` is at least `(β-1)/2 ‖g‖² r^(β-2) - 2/(β-1) ‖g'‖²
+r^β`, by completing a square. Integration gives the bound, because the boundary terms have the
+right sign.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set
 open scoped ENNReal
@@ -68,141 +57,9 @@ private theorem hardyOneDim_lintegral_ofReal {f : ℝ → ℝ} {a b : ℝ} (hab 
   rw [intervalIntegral.integral_of_le hab, integral_Ioc_eq_integral_Ioo,
     ofReal_integral_eq_lintegral_ofReal hf (ae_restrict_of_forall_mem measurableSet_Ioo hf0)]
 
-section Boundary
-
-variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
-
-/-- If `g` is continuous on `[0, ε]`, vanishes at `0` and has derivative `g'` on `(0, ε)` with
-`‖g'‖²` integrable, then `‖g ε‖² ≤ ε ∫₀^ε ‖g'‖²`. -/
-private theorem hardyOneDim_norm_sq_le {g g' : ℝ → H} {ε : ℝ} (hε : 0 < ε)
-    (hcont : ContinuousOn g (Icc 0 ε)) (hg0 : g 0 = 0)
-    (hderiv : ∀ r ∈ Ioo 0 ε, HasDerivAt g (g' r) r)
-    (hg' : IntegrableOn (fun r => ‖g' r‖ ^ 2) (Icc 0 ε)) :
-    ‖g ε‖ ^ 2 ≤ ε * ∫ r in (0 : ℝ)..ε, ‖g' r‖ ^ 2 := by
-  have hcontφ : ContinuousOn (fun r => inner ℝ (g r) (g ε)) (Icc 0 ε) :=
-    hcont.inner continuousOn_const
-  have hderivφ : ∀ r ∈ Ioo 0 ε, HasDerivWithinAt (fun r => inner ℝ (g r) (g ε))
-      (inner ℝ (g' r) (g ε)) (Ioi r) r := by
-    intro r hr
-    have := (hderiv r hr).inner ℝ (hasDerivAt_const r (g ε))
-    simpa using this.hasDerivWithinAt
-  have hψint : IntegrableOn (fun r => ε / 2 * ‖g' r‖ ^ 2 + ‖g ε‖ ^ 2 / (2 * ε)) (Icc 0 ε) :=
-    (hg'.const_mul (ε / 2)).add (integrableOn_const (by simp))
-  have hle : ∀ r ∈ Ioo 0 ε,
-      inner ℝ (g' r) (g ε) ≤ ε / 2 * ‖g' r‖ ^ 2 + ‖g ε‖ ^ 2 / (2 * ε) := by
-    intro r _
-    have h1 := real_inner_le_norm (g' r) (g ε)
-    have h2 : ε / 2 * ‖g' r‖ ^ 2 + ‖g ε‖ ^ 2 / (2 * ε) - ‖g' r‖ * ‖g ε‖ =
-        (ε * ‖g' r‖ - ‖g ε‖) ^ 2 / (2 * ε) := by
-      field_simp
-      ring
-    have h3 : 0 ≤ (ε * ‖g' r‖ - ‖g ε‖) ^ 2 / (2 * ε) := by positivity
-    linarith
-  have key := intervalIntegral.sub_le_integral_of_hasDeriv_right_of_le hε.le hcontφ hderivφ
-    hψint hle
-  have hI : IntervalIntegrable (fun r => ‖g' r‖ ^ 2) volume 0 ε :=
-    (intervalIntegrable_iff_integrableOn_Icc_of_le hε.le).mpr hg'
-  have hcalc : ∫ r in (0 : ℝ)..ε, (ε / 2 * ‖g' r‖ ^ 2 + ‖g ε‖ ^ 2 / (2 * ε)) =
-      ε / 2 * (∫ r in (0 : ℝ)..ε, ‖g' r‖ ^ 2) + ‖g ε‖ ^ 2 / 2 := by
-    rw [intervalIntegral.integral_add (hI.const_mul _) intervalIntegrable_const,
-      intervalIntegral.integral_const_mul, intervalIntegral.integral_const, sub_zero,
-      smul_eq_mul]
-    field_simp
-  rw [hcalc, hg0, inner_zero_left, sub_zero, real_inner_self_eq_norm_sq] at key
-  linarith
-
-/-- The Hardy estimate on `[ε, R]` with its boundary term at `ε`. -/
-private theorem hardyOneDim_core {g g' : ℝ → H} {ε R : ℝ} (hε : 0 < ε) (hεR : ε ≤ R)
-    (hcont : ContinuousOn g (Icc ε R)) (hderiv : ∀ r ∈ Ioo ε R, HasDerivAt g (g' r) r)
-    (hg' : IntegrableOn (fun r => ‖g' r‖ ^ 2) (Icc ε R)) :
-    ∫ r in ε..R, ‖g r‖ ^ 2 / r ^ 2 ≤
-      4 * (∫ r in ε..R, ‖g' r‖ ^ 2) + 2 * (‖g ε‖ ^ 2 / ε) := by
-  have hpos : ∀ r ∈ Icc ε R, 0 < r := fun r hr => lt_of_lt_of_le hε hr.1
-  have hcontG : ContinuousOn (fun r => -(‖g r‖ ^ 2 / r)) (Icc ε R) :=
-    ((hcont.norm.pow 2).div continuousOn_id fun r hr => (hpos r hr).ne').neg
-  have hderivG : ∀ r ∈ Ioo ε R, HasDerivWithinAt (fun r => -(‖g r‖ ^ 2 / r))
-      (-((2 * inner ℝ (g r) (g' r) * r - ‖g r‖ ^ 2 * 1) / r ^ 2)) (Ioi r) r := by
-    intro r hr
-    have hr0 : r ≠ 0 := (hpos r (Ioo_subset_Icc_self hr)).ne'
-    exact (((hderiv r hr).norm_sq.div (hasDerivAt_id r) hr0).neg).hasDerivWithinAt
-  have hquot : IntegrableOn (fun r => ‖g r‖ ^ 2 / r ^ 2) (Icc ε R) :=
-    ((hcont.norm.pow 2).div (continuousOn_id.pow 2) fun r hr =>
-      pow_ne_zero 2 (hpos r hr).ne').integrableOn_Icc
-  have hφint : IntegrableOn (fun r => 1 / 2 * (‖g r‖ ^ 2 / r ^ 2) - 2 * ‖g' r‖ ^ 2) (Icc ε R) :=
-    (hquot.const_mul (1 / 2)).sub (hg'.const_mul 2)
-  have hle : ∀ r ∈ Ioo ε R, 1 / 2 * (‖g r‖ ^ 2 / r ^ 2) - 2 * ‖g' r‖ ^ 2 ≤
-      -((2 * inner ℝ (g r) (g' r) * r - ‖g r‖ ^ 2 * 1) / r ^ 2) := by
-    intro r hr
-    have hr0 : 0 < r := hpos r (Ioo_subset_Icc_self hr)
-    have h1 := real_inner_le_norm (g r) (g' r)
-    have h2 : -((2 * inner ℝ (g r) (g' r) * r - ‖g r‖ ^ 2 * 1) / r ^ 2) -
-        (1 / 2 * (‖g r‖ ^ 2 / r ^ 2) - 2 * ‖g' r‖ ^ 2) =
-        (1 / 2 * ‖g r‖ ^ 2 - 2 * inner ℝ (g r) (g' r) * r + 2 * r ^ 2 * ‖g' r‖ ^ 2) / r ^ 2 := by
-      field_simp
-      ring
-    have h3 : 0 ≤ 1 / 2 * ‖g r‖ ^ 2 - 2 * inner ℝ (g r) (g' r) * r + 2 * r ^ 2 * ‖g' r‖ ^ 2 := by
-      nlinarith [sq_nonneg (‖g r‖ - 2 * r * ‖g' r‖), mul_le_mul_of_nonneg_left h1 hr0.le]
-    have h4 : 0 ≤ (1 / 2 * ‖g r‖ ^ 2 - 2 * inner ℝ (g r) (g' r) * r + 2 * r ^ 2 * ‖g' r‖ ^ 2) /
-        r ^ 2 := div_nonneg h3 (by positivity)
-    linarith
-  have key := intervalIntegral.integral_le_sub_of_hasDeriv_right_of_le hεR hcontG hderivG
-    hφint hle
-  have hI1 : IntervalIntegrable (fun r => ‖g r‖ ^ 2 / r ^ 2) volume ε R :=
-    (intervalIntegrable_iff_integrableOn_Icc_of_le hεR).mpr hquot
-  have hI2 : IntervalIntegrable (fun r => ‖g' r‖ ^ 2) volume ε R :=
-    (intervalIntegrable_iff_integrableOn_Icc_of_le hεR).mpr hg'
-  rw [intervalIntegral.integral_sub (hI1.const_mul _) (hI2.const_mul _),
-    intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul] at key
-  have hRnn : 0 ≤ ‖g R‖ ^ 2 / R := div_nonneg (by positivity) (hε.le.trans hεR)
-  linarith
-
-end Boundary
-
-/-- **One-dimensional Hardy inequality.** Let `g : ℝ → H` be continuous on `[0, R]` with
-`g 0 = 0`, and have derivative `g'` on `(0, R)` with `‖g'‖²` integrable there. Then
-`∫₀ᴿ ‖g r‖² / r² dr ≤ 4 ∫₀ᴿ ‖g' r‖² dr`. -/
-theorem hardy_one_dim {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
-    {g g' : ℝ → H} {R : ℝ} (hR : 0 < R) (hcont : ContinuousOn g (Icc 0 R)) (hg0 : g 0 = 0)
-    (hderiv : ∀ r ∈ Ioo 0 R, HasDerivAt g (g' r) r)
-    (hg' : IntegrableOn (fun r => ‖g' r‖ ^ 2) (Ioo 0 R)) :
-    ∫⁻ r in Ioo 0 R, ENNReal.ofReal (‖g r‖ ^ 2 / r ^ 2) ≤
-      4 * ∫⁻ r in Ioo 0 R, ENNReal.ofReal (‖g' r‖ ^ 2) := by
-  have hg'Icc : IntegrableOn (fun r => ‖g' r‖ ^ 2) (Icc 0 R) :=
-    (integrableOn_Icc_iff_integrableOn_Ioo).mpr hg'
-  have hrhs : 4 * ∫⁻ r in Ioo 0 R, ENNReal.ofReal (‖g' r‖ ^ 2) =
-      ENNReal.ofReal (4 * ∫ r in (0 : ℝ)..R, ‖g' r‖ ^ 2) := by
-    rw [hardyOneDim_lintegral_ofReal hR.le hg' fun r _ => by positivity,
-      ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_ofNat]
-  rw [hrhs]
-  refine hardyOneDim_lintegral_Ioo_le hR fun ε hε hεR => ?_
-  have hsub : Icc ε R ⊆ Icc 0 R := Icc_subset_Icc_left hε.le
-  have hquot : IntegrableOn (fun r => ‖g r‖ ^ 2 / r ^ 2) (Icc ε R) :=
-    (((hcont.mono hsub).norm.pow 2).div (continuousOn_id.pow 2) fun r hr =>
-      pow_ne_zero 2 (lt_of_lt_of_le hε hr.1).ne').integrableOn_Icc
-  rw [hardyOneDim_lintegral_ofReal hεR.le (hquot.mono_set Ioo_subset_Icc_self)
-    fun r hr => div_nonneg (by positivity) (by positivity)]
-  apply ENNReal.ofReal_le_ofReal
-  have hcore := hardyOneDim_core hε hεR.le (hcont.mono hsub)
-    (fun r hr => hderiv r ⟨hε.trans hr.1, hr.2⟩) (hg'Icc.mono_set hsub)
-  have hbdry := hardyOneDim_norm_sq_le hε (hcont.mono (Icc_subset_Icc_right hεR.le)) hg0
-    (fun r hr => hderiv r ⟨hr.1, hr.2.trans hεR⟩)
-    (hg'Icc.mono_set (Icc_subset_Icc_right hεR.le))
-  have hI0 : IntervalIntegrable (fun r => ‖g' r‖ ^ 2) volume 0 ε :=
-    (intervalIntegrable_iff_integrableOn_Icc_of_le hε.le).mpr
-      (hg'Icc.mono_set (Icc_subset_Icc_right hεR.le))
-  have hI1 : IntervalIntegrable (fun r => ‖g' r‖ ^ 2) volume ε R :=
-    (intervalIntegrable_iff_integrableOn_Icc_of_le hεR.le).mpr (hg'Icc.mono_set hsub)
-  have hadd := intervalIntegral.integral_add_adjacent_intervals hI0 hI1
-  have hnn : 0 ≤ ∫ r in (0 : ℝ)..ε, ‖g' r‖ ^ 2 :=
-    intervalIntegral.integral_nonneg hε.le fun r _ => by positivity
-  have hdiv : ‖g ε‖ ^ 2 / ε ≤ ∫ r in (0 : ℝ)..ε, ‖g' r‖ ^ 2 := by
-    rw [div_le_iff₀ hε]
-    linarith
-  linarith
-
-/-- **Weighted (radial n-dimensional) Hardy inequality**, `β = n - 1 > 1`, no condition at `0`.
-Let `g : ℝ → H` be `C¹` and vanish on `[R, ∞)`. Then
-`∫₀^∞ ‖g r‖² r^(β-2) dr ≤ (2 / (β - 1))² ∫₀^∞ ‖g' r‖² r^β dr`. -/
+/-- **Weighted Hardy inequality** without a condition at `0`. If `g : ℝ → H` is continuously
+differentiable and vanishes on `[R, ∞)`, then `∫₀^∞ ‖g r‖² r^(β-2) dr ≤ (2 / (β - 1))² ∫₀^∞ ‖g'
+r‖² r^β dr`. With `β = n - 1` this is the radial part of Hardy's inequality in `n` dimensions. -/
 theorem hardy_one_dim_weighted {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
     {g : ℝ → H} {β R : ℝ} (hβ : 1 < β) (hR : 0 < R) (hg : ContDiff ℝ 1 g)
     (hsupp : ∀ r, R ≤ r → g r = 0) :

@@ -1,24 +1,21 @@
-import ThermalCrystals.LocalElliptic
+module
 
-/-!
-# Finite bare Coulomb multipliers for the scalar adjoint bootstrap
+public import ThermalCrystals.LocalElliptic
 
-All coefficients are arbitrary fixed real numbers and all centres are fixed
-physical points. Values at poles use real division's value zero; every
-multiplier and distributional statement is in an a.e. class.
--/
+/-! Finite sums of Coulomb potentials `Σⱼ aⱼ / |x - Rⱼ|` as multipliers from `H¹` to `L²`. The
+value at a pole is zero by convention, which does not matter almost everywhere. -/
 
 open MeasureTheory Filter Topology Set InnerProductSpace
 open scoped ContDiff ENNReal InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.AdjointCoulomb
-open RealAnalysis.C2WeakGradient
+open RealAnalysis.WeakGradient
 
-/-- A finite sum of bare Coulomb poles with real coefficients. -/
+/-- The potential `Σⱼ aⱼ / |x - Rⱼ|`. -/
 def finiteCoulomb {m : ℕ} (a : Fin m → ℝ) (R : Fin m → Phys) (x : Phys) : ℝ :=
   ∑ j, a j / ‖x - R j‖
 
-/-- A single pole is an L² multiplier on the existing genuine weak H¹ space. -/
+/-- For `f ∈ H¹`, the norm of `f / |x - R|` in `L²` is at most `2 ‖∇f‖₂`. -/
 theorem pole_h1_multiplier (R : Phys) {f : Phys → ℝ} {g : Phys → Phys}
     (h : RealAnalysis.H1.IsH1Gradient f g) :
     ∃ hp : MemLp (fun x => f x / ‖x - R‖) 2 volume,
@@ -39,7 +36,7 @@ theorem pole_h1_multiplier (R : Phys) {f : Phys → ℝ} {g : Phys → Phys}
   rw [he1, CoulombSystems.ProbeFree.integral_norm_sq_eq_norm_toLp h.2.1] at hh
   nlinarith [norm_nonneg (hp.toLp (fun x => f x / ‖x - R‖)), norm_nonneg (h.2.1.toLp g)]
 
-/-- Finite sums of actual L² functions satisfy the norm triangle inequality. -/
+/-- The triangle inequality for a finite sum in `L²`. -/
 theorem finite_l2_sum {ι E : Type*} [Fintype ι] [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] [CompleteSpace E] (f : ι → Phys → E)
     (hf : ∀ i, MemLp (f i) 2 volume) :
@@ -59,7 +56,7 @@ theorem finite_l2_sum {ι E : Type*} [Fintype ι] [NormedAddCommGroup E]
   rw [he]
   exact norm_sum_le _ _
 
-/-- A finite signed Coulomb sum multiplies H¹ into L². -/
+/-- For `f ∈ H¹`, the norm of `Σⱼ aⱼ f / |x - Rⱼ|` in `L²` is at most `2 (Σⱼ |aⱼ|) ‖∇f‖₂`. -/
 theorem finiteCoulomb_h1_multiplier {m : ℕ} (a : Fin m → ℝ) (R : Fin m → Phys)
     {f : Phys → ℝ} {g : Phys → Phys} (h : RealAnalysis.H1.IsH1Gradient f g) :
     ∃ hp : MemLp (fun x => finiteCoulomb a R x * f x) 2 volume,
@@ -86,7 +83,8 @@ theorem finiteCoulomb_h1_multiplier {m : ℕ} (a : Fin m → ℝ) (R : Fin m →
     _ ≤ ∑ j, |a j| * (2 * ‖h.2.1.toLp g‖) := Finset.sum_le_sum (fun j _ => htn j)
     _ = _ := by rw [← Finset.sum_mul]; ring
 
-/-- The finite Coulomb potential sends an L² function to an honest H⁻¹ test functional. -/
+/-- For `f ∈ L²` and a test function `φ`, the integral of `f φ Σⱼ aⱼ / |x - Rⱼ|` is at most `2 (Σⱼ
+|aⱼ|) ‖f‖₂ ‖∇φ‖₂`. -/
 theorem finiteCoulomb_test_duality {m : ℕ} (a : Fin m → ℝ) (R : Fin m → Phys)
     {f φ : Phys → ℝ} (hf : MemLp f 2 volume) (hφ : ContDiff ℝ ∞ φ)
     (hc : HasCompactSupport φ) :

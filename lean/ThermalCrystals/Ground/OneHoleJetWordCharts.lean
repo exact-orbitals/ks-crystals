@@ -1,34 +1,20 @@
-import ThermalCrystals.Ground.OneHoleJetRowInterior
-import ThermalCrystals.Ground.GenericConormalNestedPlateau
-import ThermalCrystals.Ground.GenericAngularExteriorPlateau
+module
 
-/-! # Nested one-hole interior steps (J3a)
+public import ThermalCrystals.Ground.OneHoleJetRowInterior
+public import ThermalCrystals.Ground.ConormalNestedPlateau
+public import ThermalCrystals.Ground.AngularExteriorPlateau
 
-The conormal words of the cut one-hole column come from a list of nested interior
-steps (`ConormalInteriorStep.advance_list`). This file provides the steps and their
-nesting.
+/-! Nested spectator masks and radial cutoffs preserve the interior one-tag equation and give the
+conormal derivatives of the cut column. -/
 
-* `ConormalChartForm.restrict` restricts a chart form to a smaller set. Its values are
-  unchanged.
-* `OneTagPhysicalRow.toInteriorStepOn` is the order-0 interior step of a physical row on
-  a smaller ball `ball 0 ρ'`.
-* `GroundCell.oneHoleRegularFormPair_squared_plateau` shows that the one-hole regular
-  pair against a squared inner gate does not see an outer gate equal to one on the
-  inner gate.
-* `oneHole_steps_nested`: two one-tag interior steps whose masks are gate masks with
-  nested gates, whose outer radial cutoff is one on the inner chart, and whose inner
-  chart form is twice the regular pair plus a multiple of the inner product, are
-  nested.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ContDiff InnerProductSpace ComplexConjugate
 namespace ThermalCrystals.Ground
 
 local notation "μ" => (volume : Measure Phys)
 
-namespace ColumnEngine
+namespace ColumnRegularity
 
 /-- Restrict a conormal chart form to a smaller set. The values are unchanged. -/
 def ConormalChartForm.restrict {Q : Type*} [NormedAddCommGroup Q] [NormedSpace ℂ Q]
@@ -39,26 +25,22 @@ def ConormalChartForm.restrict {Q : Type*} [NormedAddCommGroup Q] [NormedSpace �
     obtain ⟨C, hC, cap⟩ := F.bound m
     exact ⟨C, hC, fun j hj x hx f h => cap j hj x (hO hx) f h⟩
 
-@[simp] theorem ConormalChartForm.restrict_val {Q : Type*} [NormedAddCommGroup Q] [NormedSpace ℂ Q]
-    {U O : Set Phys} (F : ConormalChartForm Q U) (hO : O ⊆ U) :
-    (F.restrict hO).val = F.val := rfl
+end ColumnRegularity
 
-end ColumnEngine
+namespace OneTagRow
 
-namespace OneTagPhysicalRow
-
-open ColumnEngine
+open ColumnRegularity
 
 variable {Q H : Type*} [NormedAddCommGroup Q] [InnerProductSpace ℂ Q] [CompleteSpace Q]
   [TopologicalSpace.SeparableSpace Q]
   [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H] [TopologicalSpace.SeparableSpace H]
   {G : AngularChartDomain Q Q H 0} {k : ℕ} {ρ Z κ σ C₁ C₂ : ℝ} {u : Lp Q 2 μ}
 
-/-- **The order-0 interior step of a physical row on a smaller ball.** For radii
+/-- **The order-0 interior step of a row on a smaller ball.** For radii
 `0 ≤ r < b < R < ρ' ≤ ρ` and a radial cutoff supported in `closedBall 0 r`, the row on
 `ball 0 ρ` gives a conormal interior step with outer set `ball 0 ρ'`, chart set
 `ball 0 b`, no radial drift, and the row's chart form lowered to order 0. -/
-def toInteriorStepOn (Rw : OneTagPhysicalRow G k (isOpen_ball (x := (0 : Phys)) (ε := ρ)) Z κ σ C₁ C₂ u)
+def toInteriorStepOn (Rw : OneTagRow G k (isOpen_ball (x := (0 : Phys)) (ε := ρ)) Z κ σ C₁ C₂ u)
     (hZ : 0 ≤ Z) (hκ : 0 ≤ κ) (hσ : 0 ≤ σ) (h₁ : 0 ≤ C₁) (h₂ : 0 ≤ C₂)
     {ρ' r b R : ℝ} (hρ' : ρ' ≤ ρ) (hr : 0 ≤ r) (hrb : r < b) (hbR : b < R) (hRρ : R < ρ')
     (χ : ℝ → ℝ) (smooth : ContDiff ℝ ∞ (fun x : Phys => χ ‖x‖))
@@ -106,33 +88,33 @@ def toInteriorStepOn (Rw : OneTagPhysicalRow G k (isOpen_ball (x := (0 : Phys)) 
   outside := outside
   diff := diff
 
-variable (Rw : OneTagPhysicalRow G k (isOpen_ball (x := (0 : Phys)) (ε := ρ)) Z κ σ C₁ C₂ u)
+variable (Rw : OneTagRow G k (isOpen_ball (x := (0 : Phys)) (ε := ρ)) Z κ σ C₁ C₂ u)
   (hZ : 0 ≤ Z) (hκ : 0 ≤ κ) (hσ : 0 ≤ σ) (h₁ : 0 ≤ C₁) (h₂ : 0 ≤ C₂)
   {ρ' r b R : ℝ} (hρ' : ρ' ≤ ρ) (hr : 0 ≤ r) (hrb : r < b) (hbR : b < R) (hRρ : R < ρ')
   (χ : ℝ → ℝ) (smooth : ContDiff ℝ ∞ (fun x : Phys => χ ‖x‖))
   (compact : HasCompactSupport (fun x : Phys => χ ‖x‖))
   (outside : ∀ s > r, χ s = 0) (diff : ∀ s > 0, DifferentiableAt ℝ χ s)
 
-end OneTagPhysicalRow
+end OneTagRow
 
 namespace GroundCell
 
-open GateKinetic
+open SmoothMultiplier
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl)
 local notation "S" => Λ.supercell l hl
 local notation "n_spec" => spectators M l
 
 omit E in
-/-- An outer gate equal to one on an inner gate fixes the inner gated column. -/
+/-- An outer cutoff equal to one on an inner cutoff fixes the inner cut column. -/
 theorem columnMult_plateau {a b : Rep n_spec} (fix : ∀ q, a q * b q = b q)
     (v : ColumnSpace S n_spec) : columnMult S a (columnMult S b v) = columnMult S b v := by
   apply Lp.ext
   filter_upwards [columnMult_ae a (columnMult S b v), columnMult_ae b v] with p h e
   rw [h, e, ← mul_assoc, ← Complex.ofReal_mul, fix]
 
-/-- **Squared plateau of the one-hole regular pair.** Against a squared inner gate in the
-first slot, an outer gate equal to one on the inner gate does not change the regular pair.
+/-- **Squared plateau of the one-hole regular pair.** Against a squared inner cutoff in the
+first argument, an outer cutoff equal to one on the inner cutoff does not change the regular pair.
 Both columns need only `H¹` slices. -/
 theorem oneHoleRegularFormPair_squared_plateau (g : GreenLocalRepresentative S E.cell.green)
     (c_cell : Cell) (Z : ℝ) (x : Phys) {a b : Rep n_spec} (A : FirstDerivatives S a)
@@ -159,10 +141,10 @@ theorem oneHoleRegularFormPair_squared_plateau (g : GreenLocalRepresentative S E
 
 end GroundCell
 
-open ColumnEngine GateKinetic in
+open ColumnRegularity SmoothMultiplier in
 /-- **Nested one-hole interior steps.** Two one-tag interior steps over a one-hole
 realization are nested when:
-* their masks are the gate masks of gates `a` (outer) and `b` (inner) with `a * b = b`;
+* their masks are the cutoff masks of cutoffs `a` (outer) and `b` (inner) with `a * b = b`;
 * the outer radial cutoff is one on the inner outer set;
 * the inner chart form is twice the regular pair plus `κ` times the inner product on its
   outer set. -/
@@ -175,20 +157,20 @@ theorem oneHole_steps_nested {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl 
     (σa : ∀ (π : Equiv.Perm (Fin (spectators M l))) q, a (q ∘ π) = a q)
     (B : FirstDerivatives (Λ.supercell l hl) b)
     (σb : ∀ (π : Equiv.Perm (Fin (spectators M l))) q, b (q ∘ π) = b q)
-    (hs : s.J = gateMask Q inj A σa) (ht : t.J = gateMask Q inj B σb)
+    (hs : s.J = multMask Q inj A σa) (ht : t.J = multMask Q inj B σb)
     (fix : ∀ q, a q * b q = b q) (scalar : ∀ x ∈ t.U, s.χ ‖x‖ = 1) (Zc κ : ℝ)
     (formula : ∀ x ∈ t.U, ∀ p q, t.F₀.val x p q =
       2 * (E.oneHoleRegularFormPair g X Zc x (Q.evaluation p) (Q.evaluation q) +
         (κ : ℂ) * ⟪Q.evaluation p, Q.evaluation q⟫_ℂ)) :
     s.Nested t := by
-  have ea : ∀ f, Q.evaluation ((gateMask Q inj A σa).full f) =
-      columnMult (Λ.supercell l hl) a (Q.evaluation f) := fun f => gateMask_form Q inj A σa f
-  have eb : ∀ f, Q.evaluation ((gateMask Q inj B σb).full f) =
-      columnMult (Λ.supercell l hl) b (Q.evaluation f) := fun f => gateMask_form Q inj B σb f
+  have ea : ∀ f, Q.evaluation ((multMask Q inj A σa).full f) =
+      columnMult (Λ.supercell l hl) a (Q.evaluation f) := fun f => multMask_form Q inj A σa f
+  have eb : ∀ f, Q.evaluation ((multMask Q inj B σb).full f) =
+      columnMult (Λ.supercell l hl) b (Q.evaluation f) := fun f => multMask_form Q inj B σb f
   apply ConormalInteriorStep.nested_of_spectator
   · exact scalar
   · intro h
-    rw [hs, ht, gateMask_value, gateMask_value]
+    rw [hs, ht, multMask_value, multMask_value]
     exact GroundCell.columnMult_plateau fix h
   · intro i
     exact i.elim0
@@ -210,8 +192,8 @@ theorem oneHole_steps_nested {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl 
         columnMult (Λ.supercell l hl) a (Q.evaluation h)⟫_ℂ =
         ⟪columnMult (Λ.supercell l hl) b (columnMult (Λ.supercell l hl) b (Q.evaluation f)),
           Q.evaluation h⟫_ℂ := by
-      rw [← gateCLM_apply a (Q.evaluation h), ← ContinuousLinearMap.adjoint_inner_left,
-        gateCLM_adjoint, gateCLM_apply, GroundCell.columnMult_plateau fix]
+      rw [← columnMultCLM_apply a (Q.evaluation h), ← ContinuousLinearMap.adjoint_inner_left,
+        columnMultCLM_adjoint, columnMultCLM_apply, GroundCell.columnMult_plateau fix]
     rw [k1, k2, k3, k4]
 
 /-- Hole masks at two scales are nested once the inner hole is at least twice the outer
@@ -227,13 +209,13 @@ theorem oneHoleSmoothRep_mul_of_scale (c : Cell) {w w' : ℝ} (hw : 0 < w) (hww 
     rw [oneHoleSmoothSymbol_eq_one hw hp, one_mul]
   · rw [oneHoleSmoothSymbol_eq_zero hw' hm, mul_zero]
 
-open ColumnEngine GateKinetic in
-/-- **Conormal words of the cut one-hole column (J3a).** A finite family of one-tag
+open ColumnRegularity SmoothMultiplier in
+/-- **Conormal words of the cut one-hole column.** A finite family of one-tag
 interior steps over a one-hole realization gives conormal graph families of the column
 `u` through order `N`, whose root is the successively cropped column, when:
 * the column has a weak chart gradient and vanishes outside `closedBall 0 R₀`;
-* each step's tested row holds for `u` and its mask is the gate mask of a symmetric gate;
-* later gates sit inside the plateau of earlier ones;
+* each step's tested row holds for `u` and its mask is the cutoff mask of a symmetric cutoff;
+* later cutoffs sit inside the plateau of earlier ones;
 * earlier radial cutoffs are one on later outer sets;
 * the chart forms are twice the regular pair plus `κ` times the inner product. -/
 theorem oneHole_word_family {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
@@ -244,7 +226,7 @@ theorem oneHole_word_family {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl :
       (AngularChartDomain.oneTag ((Real.sqrt 2 : ℂ) • Q.evaluation) inj))
     (gate : Fin N → Rep (spectators M l)) (d : ∀ i, FirstDerivatives (Λ.supercell l hl) (gate i))
     (sym : ∀ i (π : Equiv.Perm (Fin (spectators M l))) q, gate i (q ∘ π) = gate i q)
-    (hJ : ∀ i, (steps i).J = gateMask Q inj (d i) (sym i))
+    (hJ : ∀ i, (steps i).J = multMask Q inj (d i) (sym i))
     (fix : ∀ i j, i < j → ∀ q, gate i q * gate j q = gate j q)
     (scalar : ∀ i j, i < j → ∀ x ∈ (steps j).U, (steps i).χ ‖x‖ = 1) (Zc κ : ℝ)
     (formula : ∀ i, ∀ x ∈ (steps i).U, ∀ p q, (steps i).F₀.val x p q =

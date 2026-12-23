@@ -1,18 +1,21 @@
-import ThermalCrystals.Ground.OneHoleResidualAssembly
-import ThermalCrystals.GibbsNonvacuity.KatoResolvent
+module
+
+public import ThermalCrystals.Ground.OneHoleFormTrace
+public import ThermalCrystals.GibbsNonvacuity.KatoResolvent
 
 /-! # The fixed-cell spectator operator graph -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Set
 open scoped InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary Transport GibbsNonvacuity
+open Interacting Transport GibbsNonvacuity
 
-private def spectatorKatoUnit {S : Lattice} {n : ℕ} {V : ConfigPot n}
+/-- The invertible bounded perturbation of the identity in the Kato resolvent factorization. -/
+def spectatorKatoUnit {S : Lattice} {n : ℕ} {V : ConfigPot n}
     (K : KatoQuarter S n V) : (SpaceSpinL2 S n →L[ℂ] SpaceSpinL2 S n)ˣ :=
   Units.oneSub (-K.pert) (by
     rw [ContinuousLinearMap.opNorm_neg]
@@ -24,7 +27,8 @@ private theorem spectatorKatoUnit_apply {S : Lattice} {n : ℕ} {V : ConfigPot n
   change (1 - -K.pert : SpaceSpinL2 S n →L[ℂ] SpaceSpinL2 S n) u = _
   simp
 
-private def spectatorKatoResolvent {S : Lattice} {n : ℕ} {V : ConfigPot n}
+/-- The spectator resolvent obtained by inverting the bounded perturbation. -/
+def spectatorKatoResolvent {S : Lattice} {n : ℕ} {V : ConfigPot n}
     (K : KatoQuarter S n V) : SpaceSpinL2 S n →L[ℂ] SpaceSpinL2 S n :=
   K.R0 ∘L ↑(spectatorKatoUnit K)⁻¹
 
@@ -61,7 +65,8 @@ private theorem eq_spectatorKatoResolvent {S : Lattice} {n : ℕ} {V : ConfigPot
   rw [Units.inv_mul]
   exact hy.symm
 
-private def spectatorGraphTest {S : Lattice} {n : ℕ} {V : ConfigPot n}
+/-- The continuous linear test of the graph equation on one ensemble and spin slice. -/
+def spectatorGraphTest {S : Lattice} {n : ℕ} {V : ConfigPot n}
     (K : KatoQuarter S n V) (e₀ : ℝ) (a : ℕ) (σ : Fin 2) :
     (ColumnSpace S n × ColumnSpace S n) →L[ℂ] SpaceSpinL2 S n :=
   let slice := oneHoleSliceCLM S n a σ
@@ -96,7 +101,7 @@ theorem oneHoleSpectatorColumnGraph_integral_mem {S : Lattice} {n : ℕ} {V : Co
   rw [← (spectatorGraphTest K e₀ a σ).integral_comp_comm (hu.prodMk hv)]
   exact integral_eq_zero_of_ae (h.mono fun x hx => hx a σ)
 
-/-- Graph membership is equivalent to the actual shifted operator identity on each slice. -/
+/-- Graph membership is equivalent to the shifted spectator operator identity on every slice. -/
 theorem mem_oneHoleSpectatorColumnGraph_iff {S : Lattice} {n : ℕ} {V : ConfigPot n}
     (K : KatoQuarter S n V) (e₀ : ℝ) (v w : ColumnSpace S n) :
     (v, w) ∈ oneHoleSpectatorColumnGraph K e₀ ↔
@@ -126,18 +131,19 @@ theorem mem_oneHoleSpectatorColumnGraph_iff {S : Lattice} {n : ℕ} {V : ConfigP
     refine (eq_spectatorKatoResolvent K _ h₂).trans (congrArg (spectatorKatoResolvent K) ?_)
     abel
 
-/-- The trace form-domain witness and graph membership supply the frozen slice residual relation. -/
+/-- If the trace is in the form domain and in the graph, its slices satisfy the equation with the
+residual as source. -/
 theorem isOneHoleSpectatorResidual_of_columnGraph {Λ : Lattice} {M : NeutralMotif Λ}
     {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl) (c : Phys)
     (K : KatoQuarter (Λ.supercell l hl) (spectators M l)
-      (holeCoulomb M l hl E.cell.green (cellPoint (Λ.supercell l hl) c)))
+      (holeCoulomb M l hl E.cell.green (reducePosition (Λ.supercell l hl) c)))
     {v w : ColumnSpace (Λ.supercell l hl) (spectators M l)}
-    (hv : SpectatorFormDomain E (cellPoint (Λ.supercell l hl) c) v)
+    (hv : SpectatorFormDomain E (reducePosition (Λ.supercell l hl) c) v)
     (hw : (v, w) ∈ oneHoleSpectatorColumnGraph K E.groundEnergy) :
     IsOneHoleSpectatorResidual E c v w := by
   have h := (mem_oneHoleSpectatorColumnGraph_iff K E.groundEnergy v w).1 hw
   let S := Λ.supercell l hl
-  let V := holeCoulomb M l hl E.cell.green (cellPoint S c)
+  let V := holeCoulomb M l hl E.cell.green (reducePosition S c)
   let h₂ (a : ℕ) (σ : Fin 2) := (h a σ).choose
   refine ⟨{ toSpectatorFormDomain := hv, memH2 := h₂ }, ?_⟩
   intro a σ

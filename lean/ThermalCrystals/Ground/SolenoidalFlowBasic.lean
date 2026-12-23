@@ -1,10 +1,11 @@
-import ThermalCrystals.Defs
+module
+
+public import ThermalCrystals.Defs
 
 /-!
 # Global flows of vector fields with bounded derivative: existence, uniqueness, group law
 
-This file is the first part of the general ODE layer. It works on a real Banach
-space `E`; every statement applies to `Phys = EuclideanSpace ℝ (Fin 3)`.
+Flows of vector fields on a real Banach space `E`, in particular on `Phys`.
 
 * `IsFlowOf v φ` says that `φ : ℝ → E → E` is the global autonomous flow of `v : E → E`.
 * `FlowField v K K₂` is the regularity class: `v` is `C²`, `‖Dv‖ ≤ K` and `‖D²v‖ ≤ K₂`.
@@ -12,13 +13,11 @@ space `E`; every statement applies to `Phys = EuclideanSpace ℝ (Fin 3)`.
   in space with one constant, and continuous in time, has a global solution through every point.
   The proof extends Mathlib's local Picard–Lindelöf solution by time steps of fixed length and
   glues the pieces.
-* `exists_isFlowOf`, `IsFlowOf.eq_of_curve`, `IsFlowOf.unique`, `IsFlowOf.add_apply`,
-  `IsFlowOf.neg_apply`, `IsFlowOf.bijective`, `IsFlowOf.norm_sub_le`,
-  `IsFlowOf.continuous_uncurry`: existence, uniqueness, group law, Lipschitz dependence on the
-  initial point, joint continuity.
-* `IsFlowOf.apply_of_eq_zero`, `IsFlowOf.apply_add_of_periodic`, `IsFlowOf.norm_apply_sub_le`,
-  `IsFlowOf.mapsTo_closedBall`: fixed points, equivariance under translations that leave `v`
-  invariant, displacement bound, invariance of a ball outside which `v` vanishes.
+* `IsFlowOf.eq_of_curve`, `IsFlowOf.unique`, `IsFlowOf.add_apply`, `IsFlowOf.neg_apply`,
+  `IsFlowOf.bijective`, `IsFlowOf.norm_sub_le`, `IsFlowOf.continuous_uncurry`: existence,
+  uniqueness, group law, Lipschitz dependence on the initial point, joint continuity.
+* `IsFlowOf.apply_of_eq_zero`, `IsFlowOf.mapsTo_closedBall`: the zeros of `v` are fixed points,
+  and a ball outside which `v` vanishes is invariant.
 * `FlowField.neg`, `IsFlowOf.neg`: time reversal.
 * `IsFlowOf.homeomorph`: the time-`t` map as a homeomorphism with inverse the time-`-t` map.
 -/
@@ -26,7 +25,7 @@ space `E`; every statement applies to `Phys = EuclideanSpace ℝ (Fin 3)`.
 open Set Filter Topology
 open scoped NNReal
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.Ground
 
@@ -335,13 +334,6 @@ end FlowField
 
 /-! ## Existence, uniqueness and the group law -/
 
-/-- **Existence of the global flow** of a flow field. -/
-theorem exists_isFlowOf [CompleteSpace E] (hv : FlowField v K K₂) : ∃ φ, IsFlowOf v φ := by
-  have h := fun x : E => exists_forall_hasDerivAt_of_lipschitzWith (f := fun _ => v)
-    (K := K.toNNReal) (fun _ => hv.lipschitzWith) (fun _ => continuous_const) 0 x
-  choose α hα0 hα using h
-  exact ⟨fun t x => α x t, hα0, fun t x => hα x t⟩
-
 namespace IsFlowOf
 
 variable {φ : ℝ → E → E}
@@ -364,14 +356,6 @@ theorem eq_of_curve (hφ : IsFlowOf v φ) (hv : FlowField v K K₂) {γ : ℝ �
     (fun _ => hv.lipschitzWith.lipschitzOnWith) (fun s => ⟨hγ s, mem_univ _⟩)
     (fun s => ⟨hφ.hasDerivAt s (γ 0), mem_univ _⟩) (hφ.zero _).symm
   exact congrFun h t
-
-/-- **Uniqueness of the flow.** -/
-theorem unique (hφ : IsFlowOf v φ) (hv : FlowField v K K₂) {ψ : ℝ → E → E}
-    (hψ : IsFlowOf v ψ) : φ = ψ := by
-  funext t x
-  have h := hφ.eq_of_curve hv (γ := fun s => ψ s x) (fun s => hψ.hasDerivAt s x) t
-  rw [hψ.zero] at h
-  exact h.symm
 
 /-- **Group law.** -/
 theorem add_apply (hφ : IsFlowOf v φ) (hv : FlowField v K K₂) (s t : ℝ) (x : E) :
@@ -460,7 +444,7 @@ theorem continuous_uncurry (hφ : IsFlowOf v φ) (hv : FlowField v K K₂) :
   have hK := hv.nonneg
   gcongr
 
-/-! ## Fixed points, translation equivariance, displacement -/
+/-! ## Fixed points and invariant balls -/
 
 /-- Zeros of the field are fixed by the flow. -/
 theorem apply_of_eq_zero (hφ : IsFlowOf v φ) (hv : FlowField v K K₂) {x : E} (hx : v x = 0)
@@ -468,21 +452,6 @@ theorem apply_of_eq_zero (hφ : IsFlowOf v φ) (hv : FlowField v K K₂) {x : E}
   have h := hφ.eq_of_curve hv (γ := fun _ => x)
     (fun s => by rw [hx]; exact hasDerivAt_const s x) t
   exact h.symm
-
-/-- The flow commutes with every translation that leaves the field invariant. -/
-theorem apply_add_of_periodic (hφ : IsFlowOf v φ) (hv : FlowField v K K₂) {τ : E}
-    (hτ : ∀ y, v (y + τ) = v y) (t : ℝ) (x : E) : φ t (x + τ) = φ t x + τ := by
-  have h := hφ.eq_of_curve hv (γ := fun s => φ s x + τ)
-    (fun s => by rw [hτ]; exact (hφ.hasDerivAt s x).add_const τ) t
-  simpa [hφ.zero] using h.symm
-
-/-- A field bounded by `V` displaces points by at most `V |t|`. -/
-theorem norm_apply_sub_le (hφ : IsFlowOf v φ) {V : ℝ} (hV : ∀ y, ‖v y‖ ≤ V) (t : ℝ) (x : E) :
-    ‖φ t x - x‖ ≤ V * |t| := by
-  have h := (convex_univ : Convex ℝ (univ : Set ℝ)).norm_image_sub_le_of_norm_hasDerivWithin_le
-    (f := fun s => φ s x) (f' := fun s => v (φ s x)) (C := V) (x := 0) (y := t)
-    (fun s _ => (hφ.hasDerivAt s x).hasDerivWithinAt) (fun s _ => hV _) (mem_univ _) (mem_univ _)
-  simpa [hφ.zero] using h
 
 /-- If the field vanishes outside a closed ball, the flow maps the ball into itself. -/
 theorem mapsTo_closedBall (hφ : IsFlowOf v φ) (hv : FlowField v K K₂) {c : E} {R : ℝ}

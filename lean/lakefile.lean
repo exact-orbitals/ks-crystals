@@ -15,4 +15,6 @@ lean_lib ThermalCrystals where
   globs := #[.submodules `ThermalCrystals]
 
 @[default_target]
-lean_lib AxiomCheck
+lean_lib Solution
+
+lean_lib Challenge

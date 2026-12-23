@@ -1,10 +1,11 @@
-import ThermalCrystals.Ground.SolenoidalFlowBasic
+module
+
+public import ThermalCrystals.Ground.SolenoidalFlowBasic
 
 /-!
 # Differentiability of a flow in the initial point
 
-Second part of the general ODE layer. For the flow `φ` of a field `v` in the class
-`FlowField v K K₂` on a real Banach space `E`:
+For the flow `φ` of a field `v` in the class `FlowField v K K₂` on a real Banach space `E`:
 
 * `IsFlowOf.exists_variational`: the variational equation `Y' = Dv(φ t x) ∘ Y`, `Y 0 = id` has a
   global solution.
@@ -20,9 +21,8 @@ Second part of the general ODE layer. For the flow `φ` of a field `v` in the cl
 * `IsFlowOf.continuous_fderiv_uncurry`, `IsFlowOf.contDiff_one`: joint continuity of the
   derivative and `C¹` regularity of each `φ t`.
 * `IsFlowOf.fderiv_add_apply`: chain rule along the group law.
-* `IsFlowOf.fderiv_add_of_periodic`, `IsFlowOf.fderiv_of_eventually_eq_zero`: the derivative is
-  invariant under translations that leave `v` invariant, and is the identity where `v` vanishes
-  on a neighbourhood.
+* `IsFlowOf.fderiv_of_eventually_eq_zero`: the derivative is the identity where `v` vanishes on a
+  neighbourhood.
 
 Estimates are proved for nonnegative times first; negative times follow from the reversed flow
 `IsFlowOf.neg` of the reversed field `FlowField.neg`.
@@ -31,7 +31,7 @@ Estimates are proved for nonnegative times first; negative times follow from the
 open Set Filter Topology
 open scoped NNReal
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.Ground
 
@@ -180,15 +180,6 @@ theorem hasFDerivAt_of_variational (hφ : IsFlowOf v φ) (hv : FlowField v K K�
     have h := hφ.neg.hasFDerivAt_of_variational_of_nonneg hv.neg x (Y := fun s => Y (-s))
       (by simpa using hY0) hZ (T := -t) (by linarith)
     simpa using h
-
-/-- The derivative of the flow is invariant under every translation that leaves the field
-invariant. -/
-theorem fderiv_add_of_periodic (hφ : IsFlowOf v φ) (hv : FlowField v K K₂) {τ : E}
-    (hτ : ∀ y, v (y + τ) = v y) (t : ℝ) (x : E) :
-    fderiv ℝ (φ t) (x + τ) = fderiv ℝ (φ t) x := by
-  have h : (fun y => φ t (y + τ)) = fun y => φ t y + τ :=
-    funext fun y => hφ.apply_add_of_periodic hv hτ t y
-  rw [← fderiv_comp_add_right (f := φ t) τ, h, fderiv_add_const]
 
 /-- Where the field vanishes on a neighbourhood, the derivative of the flow is the identity. -/
 theorem fderiv_of_eventually_eq_zero (hφ : IsFlowOf v φ) (hv : FlowField v K K₂) {x : E}

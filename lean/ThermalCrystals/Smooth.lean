@@ -1,16 +1,17 @@
-import ThermalCrystals.Probes
+module
+
+public import ThermalCrystals.BasicFacts
 
 /-!
-# Thermal crystals: smooth functions on the cell
+# Smooth functions on the cell
 
-Smooth cell functions form an algebra and contain the Fourier modes. Their periodic lifts descend
-to continuous functions on the cell, and compactness gives a uniform norm bound.
--/
+Sums and products of smooth functions are smooth. A smooth function on the cell is continuous and
+bounded. -/
 
 open Topology
 open scoped ContDiff
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
@@ -35,33 +36,7 @@ theorem isSmoothCell_smul {β : Type*} [NormedAddCommGroup β] [NormedSpace ℝ 
   unfold IsSmoothCell at *
   exact hc.smul hf
 
-/-- Every multivariate Fourier mode is a smooth cell function. -/
-theorem isSmoothCell_mFourier (n : Fin 3 → ℤ) :
-    IsSmoothCell (fun θ => UnitAddTorus.mFourier n θ) := by
-  unfold IsSmoothCell
-  change ContDiff ℝ ∞ (fun y : Fin 3 → ℝ =>
-    ∏ i, fourier (n i) ((y i : ℝ) : UnitAddCircle))
-  simp_rw [fourier_coe_apply]
-  apply contDiff_prod
-  intro i hi
-  have hcoord : ContDiff ℝ ∞ (fun y : Fin 3 → ℝ => ((y i : ℝ) : ℂ)) :=
-    Complex.ofRealCLM.contDiff.comp (contDiff_apply ℝ (fun _ : Fin 3 => ℝ) i)
-  have hsmooth := (contDiff_const
-    (c := 2 * (Real.pi : ℂ) * Complex.I * (n i : ℂ)).mul hcoord).cexp
-  convert hsmooth using 1
-  funext y
-  congr 1
-  push_cast
-  ring
-
-/-- The real part of every multivariate Fourier mode is a smooth cell function. -/
-theorem isSmoothCell_mFourier_re (n : Fin 3 → ℤ) :
-    IsSmoothCell (fun θ => (UnitAddTorus.mFourier n θ).re) := by
-  unfold IsSmoothCell
-  exact Complex.reCLM.contDiff.comp (isSmoothCell_mFourier n)
-
-/-- A smooth cell function is continuous: continuity of its lift descends through the coordinate
-quotient map from `ℝ³` to the cell. -/
+/-- A smooth function on the cell is continuous, because its lift to `ℝ³` is. -/
 theorem continuous_of_isSmoothCell {β : Type*} [NormedAddCommGroup β] [NormedSpace ℝ β]
     {f : Cell → β} (hf : IsSmoothCell f) : Continuous f := by
   let q : (Fin 3 → ℝ) → Cell := fun y i => (y i : UnitAddCircle)
@@ -71,7 +46,7 @@ theorem continuous_of_isSmoothCell {β : Type*} [NormedAddCommGroup β] [NormedS
   apply hq.isQuotientMap.continuous_iff.mpr
   exact hf.continuous
 
-/-- A smooth cell function has a uniform norm bound because the cell is compact. -/
+/-- A smooth function on the cell is bounded, because the cell is compact. -/
 theorem bounded_of_isSmoothCell {β : Type*} [NormedAddCommGroup β] [NormedSpace ℝ β]
     {f : Cell → β} (hf : IsSmoothCell f) : ∃ M, ∀ θ, ‖f θ‖ ≤ M := by
   obtain ⟨M, hM⟩ := isCompact_univ.exists_bound_of_continuousOn

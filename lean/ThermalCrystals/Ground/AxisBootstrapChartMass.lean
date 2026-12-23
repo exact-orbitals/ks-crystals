@@ -1,17 +1,25 @@
-import ThermalCrystals.Ground.AxisBootstrapPoleMass
+module
 
-/-! # Local source mass on the joint tag-receiver chart -/
+public import ThermalCrystals.Ground.AxisBootstrapPoleMass
 
-noncomputable section
+/-! # Local source mass on the joint tag-spectator chart -/
+
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 namespace ThermalCrystals.Ground.AxisBootstrap
 
+/-- The lifted tag space and three-dimensional spectator space. -/
 abbrev Chart (d : ℕ) := Dim (2*d+1) × Dim 1
+/-- The total Euclidean dimension of the chart. -/
 def dimension (d : ℕ) := 2*d+6
+/-- The Euclidean radius in the joint coordinates. -/
 def radius {d : ℕ} (z : Chart d) := Real.sqrt (‖z.1‖^2+‖z.2‖^2)
+/-- The sum of the two inverse-distance potentials. -/
 def poles {d : ℕ} (z : Chart d) := pole (2*d+1) z.1 + pole 1 z.2
 
+/-- The volume of the product of the two unit balls. -/
 def volumeConstant (d : ℕ) := unitVolume (2*d+1)*unitVolume 1
+/-- The constant in the translated-ball estimate for the two pole integrals. -/
 def chartPoleConstant (d : ℕ) := poleConstant (2*d+1)*unitVolume 1 +
   unitVolume (2*d+1)*poleConstant 1
 
@@ -66,6 +74,8 @@ private theorem mass_snd {k m : ℕ} (w : Dim k × Dim m) {r : ℝ} (hr : 0<r) :
     (show 0≤r^(k+2)*unitVolume k by positivity) using 1
   ring
 
+/-- The pole integral over a translated ball is bounded by a constant times its radius to the
+dimension minus one. -/
 theorem chart_pole_mass {d : ℕ} (w : Chart d) {r : ℝ} (hr : 0<r) :
     (∫ z in ball w r, poles z) ≤ chartPoleConstant d * r^(2*d+5) := by
   rw [show (fun z : Chart d => poles z) =

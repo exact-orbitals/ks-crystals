@@ -1,28 +1,29 @@
-import ThermalCrystals.Ground.ColumnPeriodic
-import ThermalCrystals.Ground.TorusFold
+module
+
+public import ThermalCrystals.Ground.ColumnPeriodic
+public import ThermalCrystals.Ground.TorusFold
 
 /-!
-# The tagged column represents the physical density
+# The squared norm of the column is the density
 
-The physical-volume normalization of `cellMeasure` and the number of sheets in the torus covering
-cancel.  Thus the squared tagged-column norm agrees almost everywhere with the continuous physical
-density, with no additional constant.
+The squared norm of the column of a ground state at the position `x` of the tag is the continuous
+density at `x`, for almost every `x`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 namespace GroundCell
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-/-- The squared tagged-column norm is the folded physical density, almost everywhere. -/
+/-- The squared norm of the column is the density, almost everywhere. -/
 theorem IsDensity.column_ae {E : GroundCell M l hl} {u : Cell → ℝ} (h : E.IsDensity u) :
     ∀ᵐ x ∂cellMeasure (Λ.supercell l hl), ‖E.column x‖ ^ 2 = u (l • x) := by
   have hl0 : (0 : ℝ) < l := by exact_mod_cast (show 0 < l by omega)

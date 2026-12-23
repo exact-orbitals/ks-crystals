@@ -1,33 +1,34 @@
-import ThermalCrystals.Ground.OneHoleJetLiftLocalFivePole
-import ThermalCrystals.Ground.AngularHardySharp
+module
 
-/-! # Angular Hardy step at an arbitrary previously paid pole
+public import ThermalCrystals.Ground.OneHoleJetLiftModeOrder
+public import ThermalCrystals.Ground.AngularHardy
 
-Use the weak rotation identity on each sphere of positive radius.
-The radial weight is constant there. This avoids differentiating a
-singular multiplier or assuming its product already has a gradient.
--/
+/-! Weak rotation identities on spheres give an angular Hardy inequality for each inverse-radius
+weighted column. -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 open scoped ENNReal InnerProductSpace
 namespace ThermalCrystals.Ground.LiftRegularity
-open ColumnEngine
+open ColumnRegularity
 attribute [local instance] InnerProductSpace.complexToReal
 
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
     [TopologicalSpace.SeparableSpace H]
 
+/-- A column multiplied by the p-th inverse power of the radius. -/
 private def weighted (p : ℕ) (u : Column 3 H) (x : Phys) := (‖x‖⁻¹ ^ p) • u x
 
+omit [CompleteSpace H] [TopologicalSpace.SeparableSpace H] in
 private theorem weighted_meas (p : ℕ) (u : Column 3 H) : StronglyMeasurable (weighted p u) :=
   (measurable_norm.inv.pow_const p).stronglyMeasurable.smul (Lp.stronglyMeasurable u)
 
+omit [TopologicalSpace.SeparableSpace H] in
 private theorem weighted_low {k : ℕ} (p : ℕ) (u : Column 3 H) (high : angularTail k u = u)
     (hf : MemLp (weighted p u) 2 volume) : ∀ d < k, angularProj d (hf.toLp _) = 0 := by
   intro d hd
   have hz : angularProj d u = 0 := by
-    rw [← high,angularProj_angularTail,if_pos hd]
+    rw [← high,angularProj_angularTail,ite_eq_left hd]
   let φ := fun r : ℝ => ((r⁻¹ ^ p : ℝ) : ℂ)
   have zero : (fun x : Phys => φ ‖x‖ • (angularProj d u x)) =ᵐ[volume] 0 := by
     rw [hz]
@@ -42,6 +43,7 @@ private theorem weighted_low {k : ℕ} (p : ℕ) (u : Column 3 H) (high : angula
   rw [← MemLp.toLp_congr mem hf eq,angularProj_radial_smul d φ u mem low]
   exact Lp.ext (low.coeFn_toLp.trans (zero.trans (Lp.coeFn_zero H 2 (volume : Measure Phys)).symm))
 
+omit [CompleteSpace H] [TopologicalSpace.SeparableSpace H] in
 private theorem weighted_sphere (p : ℕ) (u : Column 3 H) {r : ℝ} (hr : 0 < r)
     (ω : sphere (0:Phys) 1) :
     weighted p u (r • (ω:Phys)) = (r⁻¹ ^ p) • u (r • (ω:Phys)) := by
@@ -77,12 +79,10 @@ private theorem weighted_energy (p k : ℕ) (u : Column 3 H) (g : Fin 3 → Colu
       peval (angL j (Ypoly a)) ω • rotationGradientField G j (r • (ω:Phys)) =
         w • (peval (angL j (Ypoly a)) ω • rotationGradientField (fun i => g i) j (r • (ω:Phys))) := by
     rw [rot,smul_comm w]
-  simp only [left,right,integral_smul,h j a,smul_neg]
-  <;> rw [smul_comm w]
+  simp only [left,right,integral_smul,h j a,smul_neg]; rw [smul_comm w]
 
-/-- The constant is deliberately uniform in all positive angular
-thresholds. Every pole after the ordinary three-dimensional Hardy
-step uses only the previously weighted value and gradient. -/
+/-- The angular Hardy constant is uniform over positive angular thresholds and bounds the next
+inverse-radius power using the preceding weighted derivative. -/
 theorem oneHole_tail_pole_step {p k : ℕ} (pos : 0 < k) (u : Column 3 H) (g : Fin 3 → Column 3 H)
     (weak : HasHilbertWeakGradientN u (fun j => g j)) (high : angularTail k u = u)
     {B T : ℝ} (value : OneHoleLocalPole p u T) (grad : ∀ i, OneHoleLocalPole p (g i) B) :
@@ -110,7 +110,7 @@ theorem oneHole_tail_pole_step {p k : ℕ} (pos : 0 < k) (u : Column 3 H) (g : F
       rw [shift,norm_smul,Real.norm_of_nonneg (by positivity : 0 ≤ ‖x‖⁻¹),
         mul_pow,inv_pow,div_eq_mul_inv,mul_comm]
     simp_rw [eq]
-    refine le_trans (le_mul_of_one_le_left zero_le' own) ((weighted_energy p k u g weak high hf hg).trans ?_)
+    refine le_trans (le_mul_of_one_le_left zero_le own) ((weighted_energy p k u g weak high hf hg).trans ?_)
     rw [lintegral_finsetSum' _ (fun i _ => (hg i).aestronglyMeasurable.eNorm.pow_const 2)]
     refine (Finset.sum_le_sum (fun i _ => price i)).trans ?_
     rw [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul,

@@ -1,12 +1,14 @@
-import ThermalCrystals.Ground.TwoHoleInsertionForm
+module
+
+public import ThermalCrystals.Ground.TwoHoleInsertionForm
 
 /-! # Fourier form closure of the vacant-hole creation identity -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Filter Set
 open scoped InnerProductSpace ComplexConjugate Topology
 namespace ThermalCrystals.Ground
-open PhysicalBoundary PhysicalSpectator
+open Interacting Spectator
 
 variable {S : Lattice} {n : ℕ}
 
@@ -39,6 +41,7 @@ private theorem kin_sum_right {ι : Type*} (I : Finset ι) (a : SpaceSpinL2 S n)
     simp only [Finset.sum_insert hi]
     exact ⟨sectorMemH1_add' one tH, (sectorKin_add_right S a _ _ ha one tH).trans (by rw [tK])⟩
 
+/-- A Fourier truncation projected to the antisymmetric sector. -/
 private def truncFermion (m : ℕ) (u : FermionSpace S n) : FermionSpace S n :=
   ⟨sectorTruncate S m u.val, (mem_fermionSpace _).mpr fun σ => by
     rw [sectorTruncate_perm, (mem_fermionSpace _).mp u.2 σ]
@@ -61,7 +64,7 @@ private theorem perm_insert_cutoff_limit (σ : Equiv.Perm (Fin (n+1))) (a : Spac
     · simp
       positivity
 
-private theorem kin_create_slots (a : SpaceSpinL2 S (n+1)) (ha : sectorMemH1 S a)
+private theorem kin_create_pair (a : SpaceSpinL2 S (n+1)) (ha : sectorMemH1 S a)
     (f : OneMode S) (hf : sectorMemH1 S (oneElectron S f)) (z : FermionSpace S n)
     (hz : sectorMemH1 S z.val) :
     sectorKin S a (createMode f z).val =
@@ -71,9 +74,9 @@ private theorem kin_create_slots (a : SpaceSpinL2 S (n+1)) (ha : sectorMemH1 S a
   classical
   change sectorKin S a ((Real.sqrt ((n:ℝ)+1) : ℂ) •
     ((FermionSpace S (n+1)).orthogonalProjectionOnto (insertMode S n f z.val)).val) = _
-  rw [insertion_projection_slots, sectorKin_smul_right, sectorKin_smul_right,
+  rw [insertion_projection_sum, sectorKin_smul_right, sectorKin_smul_right,
     (kin_sum_right Finset.univ a ha (fun i => signedRelabel S (Equiv.swap 0 i) (insertMode S n f z.val))
-      (fun i _ => PhysicalSpectator.sectorMemH1_smul _ (sectorMemH1_perm S (Equiv.swap 0 i) (memH1_insertMode f hf z.val hz)))).2]
+      (fun i _ => Spectator.sectorMemH1_smul _ (sectorMemH1_perm S (Equiv.swap 0 i) (memH1_insertMode f hf z.val hz)))).2]
   simp only [signedRelabel, sectorKin_smul_right]
 
 private theorem kin_create_trunc_limit (a : SpaceSpinL2 S (n+1)) (ha : sectorMemH1 S a)
@@ -82,23 +85,23 @@ private theorem kin_create_trunc_limit (a : SpaceSpinL2 S (n+1)) (ha : sectorMem
     Tendsto (fun m => sectorKin S a (createMode f (truncFermion m u)).val) atTop
       (𝓝 (sectorKin S a (createMode f u).val)) := by
   classical
-  simp_rw [kin_create_slots a ha f hf (truncFermion _ u)
-    (sectorTruncate_smooth S _ u.val).memH1, kin_create_slots a ha f hf u hu]
+  simp_rw [kin_create_pair a ha f hf (truncFermion _ u)
+    (sectorTruncate_smooth S _ u.val).memH1, kin_create_pair a ha f hf u hu]
   apply tendsto_const_nhds.mul
   apply tendsto_const_nhds.mul
   apply tendsto_finsetSum
   intro i _
   exact tendsto_const_nhds.mul (perm_insert_cutoff_limit (Equiv.swap 0 i) a ha f hf u.val hu)
 
-/-- Exact H¹ kinetic pairing for one physical creator in an empty hole. The first ket has
+/-- Exact H¹ kinetic pairing for one creator in an empty hole. The first ket has
 exterior support. The second spectator test ranges over the full antisymmetric H¹ domain. -/
 theorem kinetic_create_of_vacancy {C : Set (Cell × Fin 2)} (f : OneMode S)
     (hf : sectorMemH2 S (oneElectron S f)) (u z : FermionSpace S n)
     (hu : sectorMemH1 S u.val) (hz : sectorMemH1 S z.val) (vac : VacantSpinHole C u)
     (supp : ∀ᵐ p ∂spaceSpinMeasure S, p ∉ C → f p = 0)
-    (ksupp : ∀ᵐ p ∂spaceSpinMeasure S, p ∉ C → probeKinOp S f hf p = 0) :
+    (ksupp : ∀ᵐ p ∂spaceSpinMeasure S, p ∉ C → kineticOrbital S f hf p = 0) :
     sectorKin S (createMode f u).val (createMode f z).val =
-      inner ℂ f (probeKinOp S f hf) * inner ℂ u.val z.val +
+      inner ℂ f (kineticOrbital S f hf) * inner ℂ u.val z.val +
       (‖f‖^2 : ℝ) * sectorKin S u.val z.val := by
   have hf' := hf.memH1
   have ha := memH1_createMode f hf' u hu
@@ -109,7 +112,7 @@ theorem kinetic_create_of_vacancy {C : Set (Cell × Fin 2)} (f : OneMode S)
     intro m s k
     rw [sectorCoeff_truncate]
     split_ifs <;> simp
-  have lim := ((tendsto_const_nhds (x := inner ℂ f (probeKinOp S f hf))).mul
+  have lim := ((tendsto_const_nhds (x := inner ℂ f (kineticOrbital S f hf))).mul
     ((tendsto_const_nhds (x := u.val)).inner (sectorTruncate_tendsto_L2 S z.val))).add
     ((tendsto_const_nhds (x := ((‖f‖^2:ℝ):ℂ))).mul R)
   apply tendsto_nhds_unique L (lim.congr fun m => ?_)

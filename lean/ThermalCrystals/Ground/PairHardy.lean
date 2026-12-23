@@ -1,47 +1,23 @@
-import ThermalCrystals.Ground.TwoTagCount
-import ThermalCrystals.GreenSmearing
-import ThermalCrystals.SharedWardPairHardyDomain
-import ThermalCrystals.SharedCountCalibratedPoleCore
+module
 
-/-!
-# Pair Hardy at fixed volume
+public import ThermalCrystals.Ground.TwoTagCount
+public import ThermalCrystals.GreenSmearing
+public import ThermalCrystals.ForceBalancePairHardyDomain
+public import ThermalCrystals.CountCalibratedNuclearField
+public import ThermalCrystals.CellCoordinates
 
-The tag–spectator inverse-square pole is integrable against the density of the tagged column of
-a ground ensemble, at fixed supercell size and with no constant:
+/-! The periodized inverse-square tag–spectator pole is integrable against the tagged column density
+in every fixed supercell by the two-particle Hardy inequality. -/
 
-  `∫⁻ z, ∫⁻ p, Σ_k torusInvSq S ρ (z - y_k) ‖F(z) p‖² < ⊤`  (`pair_hardy`).
-
-`torusInvSq S ρ` is the lattice periodization of `1_{|w| < ρ} / |w|²`; `ρ > 0` is arbitrary.
-
-* `GroundCell.lintegral_column_tagJoin`, `GroundCell.lintegral_column_spectators`: the column
-  law for functions of the tag and the spectators,
-  `∫⁻ z, ∫⁻ p, g z p.2.2 ‖F(z) p‖² = N ∫⁻ g(x_tag, spectators) dP_Γ`. They extend
-  `GroundCell.lintegral_column`, whose weight depends on the tag only.
-* Route of `pair_hardy`. Every lattice image of `z - y` with norm below a chart radius `δ` is
-  the difference of the positions of `z` and `y` in one chart of a fixed finite cover
-  (`short_lift_chart`). Longer images contribute at most `1/δ²` each, and only a fixed finite
-  number of tiles meet the ball of radius `ρ` (`greenPeriodize_ball`). So the pole is bounded
-  by finitely many chart pair poles plus a constant (`abs_greenPeriodize_le`). The column law
-  moves the bound to the configuration law; on each level the chart pair pole is integrable by
-  the library's two-particle Hardy bound `SharedWard.pair_hardy_domain` (the levels are in
-  `H²`, hence in `H¹`), and only finitely many levels carry weight.
-* The bound holds for every kernel dominated by `C (1 + 1/|w|²)` on the ball of radius `ρ`
-  (`pair_hardy_of_abs_le`).
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric Filter Topology Function
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
-open private greenTileRep greenTileRep_measurable greenTileRep_mem greenPeriodize_finset from
-  ThermalCrystals.GreenSmearing
-open private hardyChartPosition_lift from ThermalCrystals.GibbsPairsHardy
-open private eNorm_sq_columnFun from ThermalCrystals.Ground.TaggedColumn
 
 variable {Λ : Lattice}
 
@@ -59,17 +35,9 @@ private theorem lift_greenTileRep (S : Lattice) (j : Fin 3 → ℤ) (θ : Cell) 
   rw [toCoord_fromCoord]
   exact (UnitAddTorus.coe_symm_measurableEquivPiIoc_apply _ _).symm.trans (e.symm_apply_apply θ)
 
-private theorem lift_id_sub (S : Lattice) (x y : Phys) :
-    S.lift id (x - y) = S.lift id x - S.lift id y := by
-  funext i
-  simp only [Lattice.lift, id, Pi.sub_apply]
-  rw [← AddCircle.coe_sub]
-  congr 1
-  simp [Matrix.mulVec, dotProduct, Finset.sum_sub_distrib, mul_sub]
-
 /-- One finite set of tiles serves every kernel that vanishes outside the open ball of
 radius `ρ`. -/
-private theorem greenPeriodize_ball (S : Lattice) (ρ : ℝ) :
+theorem greenPeriodize_ball (S : Lattice) (ρ : ℝ) :
     ∃ K : Finset (Fin 3 → ℤ), ∀ f : Phys → ℝ, (∀ w, ρ ≤ ‖w‖ → f w = 0) →
       ∀ θ, greenPeriodize S f θ = ∑ j ∈ K, f (greenTileRep S j θ) := by
   classical
@@ -110,9 +78,9 @@ theorem torusInvSq_nonneg (S : Lattice) (ρ : ℝ) (θ : Cell) : 0 ≤ torusInvS
 /-- A finite chart cover of the supercell at a scale `δ`: every cell point has its standard
 chart position within `δ` of a centre `a ∈ A`, and the ball of radius `4δ` about every centre
 lies in one fundamental chart. -/
-private theorem pairChart_cover (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) :
+theorem pairChart_cover (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) :
     ∃ δ : ℝ, 0 < δ ∧ ∃ (A : Finset Phys) (b : Phys → Fin 3 → ℝ),
-      (∀ θ : Cell, ∃ a ∈ A, hardyChartPosition (Λ.supercell l hl) 0 θ ∈ ball a δ) ∧
+      (∀ θ : Cell, ∃ a ∈ A, chartLift (Λ.supercell l hl) 0 θ ∈ ball a δ) ∧
       ∀ a, ball a (4 * δ) ⊆ hardyChartRegion (Λ.supercell l hl) (b a) := by
   obtain ⟨ρ₀, hρ₀, hch⟩ := supercell_chart_radius Λ
   choose b hb using hch l hl
@@ -122,7 +90,7 @@ private theorem pairChart_cover (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) :
     (isCompact_univ_pi fun _ => isCompact_Icc).image (continuous_fromCoord S)
   obtain ⟨t, -, ht, hcov⟩ := finite_cover_balls_of_compact hQ (show 0 < ρ₀ / 4 by positivity)
   refine ⟨ρ₀ / 4, by positivity, ht.toFinset, b, fun θ => ?_, fun a => ?_⟩
-  · have hmem : hardyChartPosition S 0 θ ∈ Q := by
+  · have hmem : chartLift S 0 θ ∈ Q := by
       obtain ⟨x, hx, hxe⟩ := hardyChartPosition_mem S 0 θ
       refine ⟨x, fun i _ => ?_, hxe⟩
       have hi : x i ∈ Ioc ((0 : Fin 3 → ℝ) i) ((0 : Fin 3 → ℝ) i + 1) := hx i
@@ -136,18 +104,18 @@ private theorem pairChart_cover (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) :
 /-- A short lattice image `w` of `z - y` is, up to sign, the difference of the chart positions
 of `z` and `y` in one chart of the cover, and both positions lie within `2δ` of its centre. -/
 private theorem short_lift_chart (S : Lattice) {δ : ℝ} {A : Finset Phys} {b : Phys → Fin 3 → ℝ}
-    (hcov : ∀ θ : Cell, ∃ a ∈ A, hardyChartPosition S 0 θ ∈ ball a δ)
+    (hcov : ∀ θ : Cell, ∃ a ∈ A, chartLift S 0 θ ∈ ball a δ)
     (hreg : ∀ a, ball a (4 * δ) ⊆ hardyChartRegion S (b a))
     {z y : Cell} {w : Phys} (hw : S.lift id w = z - y) (hδ : ‖w‖ < δ) :
-    ∃ a ∈ A, hardyChartPosition S (b a) z ∈ ball a (2 * δ) ∧
-      hardyChartPosition S (b a) y ∈ ball a (2 * δ) ∧
-      ‖hardyChartPosition S (b a) y - hardyChartPosition S (b a) z‖ = ‖w‖ := by
+    ∃ a ∈ A, chartLift S (b a) z ∈ ball a (2 * δ) ∧
+      chartLift S (b a) y ∈ ball a (2 * δ) ∧
+      ‖chartLift S (b a) y - chartLift S (b a) z‖ = ‖w‖ := by
   obtain ⟨a, ha, hx⟩ := hcov z
-  set x := hardyChartPosition S 0 z
+  set x := chartLift S 0 z
   have hδ0 : 0 < δ := (norm_nonneg w).trans_lt hδ
   have hxz : S.lift id x = z := lift_hardyChartPosition S 0 z
   have hx2 : x ∈ ball a (2 * δ) := ball_subset_ball (by linarith) hx
-  have hPz : hardyChartPosition S (b a) z = x := by
+  have hPz : chartLift S (b a) z = x := by
     rw [← hxz]
     exact hardyChartPosition_lift S (b a) (hreg a (ball_subset_ball (by linarith) hx))
   have hxw : x - w ∈ ball a (2 * δ) := by
@@ -158,7 +126,7 @@ private theorem short_lift_chart (S : Lattice) {δ : ℝ} {A : Finset Phys} {b :
   have hyl : S.lift id (x - w) = y := by
     rw [lift_id_sub, hxz, hw]
     abel
-  have hPy : hardyChartPosition S (b a) y = x - w := by
+  have hPy : chartLift S (b a) y = x - w := by
     rw [← hyl]
     exact hardyChartPosition_lift S (b a) (hreg a (ball_subset_ball (by linarith) hxw))
   refine ⟨a, ha, by rw [hPz]; exact hx2, by rw [hPy]; exact hxw, ?_⟩
@@ -167,15 +135,15 @@ private theorem short_lift_chart (S : Lattice) {δ : ℝ} {A : Finset Phys} {b :
 open Classical in
 /-- The chart pair pole `1/|P y - P z|²` when the chart positions `P z`, `P y` both lie in `U`,
 and `0` otherwise. -/
-private def chartPole (S : Lattice) (b : Fin 3 → ℝ) (U : Set Phys) (z y : Cell) : ℝ≥0∞ :=
-  if hardyChartPosition S b z ∈ U ∧ hardyChartPosition S b y ∈ U then
-    ENNReal.ofReal (‖hardyChartPosition S b y - hardyChartPosition S b z‖ ^ 2)⁻¹ else 0
+def chartPole (S : Lattice) (b : Fin 3 → ℝ) (U : Set Phys) (z y : Cell) : ℝ≥0∞ :=
+  if chartLift S b z ∈ U ∧ chartLift S b y ∈ U then
+    ENNReal.ofReal (‖chartLift S b y - chartLift S b z‖ ^ 2)⁻¹ else 0
 
-private theorem measurable_chartPole (S : Lattice) (b : Fin 3 → ℝ) {U : Set Phys}
+theorem measurable_chartPole (S : Lattice) (b : Fin 3 → ℝ) {U : Set Phys}
     (hU : MeasurableSet U) {α : Type*} [MeasurableSpace α] {z y : α → Cell} (hz : Measurable z)
     (hy : Measurable y) : Measurable fun x => chartPole S b U (z x) (y x) := by
   classical
-  have hP : Measurable (hardyChartPosition S b) :=
+  have hP : Measurable (chartLift S b) :=
     (measurePreserving_hardyChartPosition S b).measurable
   unfold chartPole
   refine Measurable.ite ?_ ?_ measurable_const
@@ -193,12 +161,12 @@ private theorem vanish_of_dominated {f : Phys → ℝ} {ρ C : ℝ}
 /-- **Pointwise pole bound.** The periodization of a kernel dominated by `C (1 + 1/|w|²)` on
 the ball of radius `ρ` is at most `#K · C` times a constant plus the chart pair poles of the
 cover. -/
-private theorem abs_greenPeriodize_le (S : Lattice) {δ ρ C : ℝ} (hδ : 0 < δ)
+theorem abs_greenPeriodize_le (S : Lattice) {δ ρ C : ℝ} (hδ : 0 < δ)
     {K : Finset (Fin 3 → ℤ)}
     (hK : ∀ f : Phys → ℝ, (∀ w, ρ ≤ ‖w‖ → f w = 0) →
       ∀ θ, greenPeriodize S f θ = ∑ j ∈ K, f (greenTileRep S j θ))
     {A : Finset Phys} {b : Phys → Fin 3 → ℝ}
-    (hcov : ∀ θ : Cell, ∃ a ∈ A, hardyChartPosition S 0 θ ∈ ball a δ)
+    (hcov : ∀ θ : Cell, ∃ a ∈ A, chartLift S 0 θ ∈ ball a δ)
     (hreg : ∀ a, ball a (4 * δ) ⊆ hardyChartRegion S (b a))
     {f : Phys → ℝ} (hf : ∀ w, |f w| ≤ if ‖w‖ < ρ then C * (1 + 1 / ‖w‖ ^ 2) else 0)
     (z y : Cell) :
@@ -248,16 +216,16 @@ private theorem abs_greenPeriodize_le (S : Lattice) {δ ρ C : ℝ} (hδ : 0 < �
 
 /-! ## The column law for functions of the tag and the spectators -/
 
-/-- The inverse of `tagJoin`: the tag slot and the spectator slots. -/
+/-- The inverse of `tagJoin`: the tag and the spectators. -/
 theorem tagJoin_symm_apply {N n : ℕ} (hN : N = n + 1) (c : Fin N → Cell × Fin 2) :
-    (tagJoin hN).symm c = (c (tagSlot hN), fun k => c (Fin.cast hN.symm k.succ)) := by
+    (tagJoin hN).symm c = (c (tagIndex hN), fun k => c (Fin.cast hN.symm k.succ)) := by
   subst hN
   apply (tagJoin rfl).injective
   rw [MeasurableEquiv.apply_symm_apply]
   funext i
   rw [tagJoin_apply]
   refine Fin.cases ?_ (fun k => ?_) i
-  · simp [tagSlot]
+  · simp [tagIndex]
   · simp
 
 section ColumnLaw
@@ -296,7 +264,7 @@ private theorem inner_columnFun_tagJoin (E : GroundCell M l hl)
           ((measurable_const.prodMk measurable_fst).prodMk measurable_snd))
   rw [← lintegral_const_mul _ hk]
   refine lintegral_congr fun s => ?_
-  rw [eNorm_sq_columnFun]
+  rw [GroundCell.eNorm_sq_columnFun]
   ring
 
 private theorem lintegral_level_tagJoin (E : GroundCell M l hl)
@@ -353,7 +321,7 @@ theorem GroundCell.lintegral_columnFun_tagJoin (E : GroundCell M l hl)
   simp_rw [inner_columnFun_tagJoin E hg]
   rw [lintegral_tsum (fun k => ((hI k).const_mul _).aemeasurable)]
   simp_rw [lintegral_const_mul _ (hI _), lintegral_level_tagJoin E hg]
-  rw [E.lintegral_configurationLaw (G := fun c => g ((tagJoin hN).symm c))
+  rw [E.lintegral_observable (fun c => g ((tagJoin hN).symm c))
     (hg.comp (tagJoin hN).symm.measurable), ← ENNReal.tsum_mul_left]
   refine tsum_congr fun k => ?_
   have hc (c : Fin (M.q * l ^ 3) → Cell × Fin 2) :
@@ -384,7 +352,7 @@ theorem GroundCell.lintegral_columnFun_spectators (E : GroundCell M l hl)
     {g : Cell → (Fin (spectators M l) → Cell × Fin 2) → ℝ≥0∞} (hg : Measurable (uncurry g)) :
     ∫⁻ z, ∫⁻ p, g z p.2.2 * ‖E.columnFun z p‖ₑ ^ 2
         ∂columnMeasure (Λ.supercell l hl) (spectators M l) ∂cellMeasure (Λ.supercell l hl) =
-      (M.q * l ^ 3 : ℕ) * ∫⁻ c, g (c (tagSlot (particles_succ M hl))).1
+      (M.q * l ^ 3 : ℕ) * ∫⁻ c, g (c (tagIndex (particles_succ M hl))).1
         (fun k => c (Fin.cast (particles_succ M hl).symm k.succ)) ∂E.configurationLaw := by
   have h := E.lintegral_columnFun_tagJoin (g := fun w => g w.1.1 w.2)
     (hg.comp ((measurable_fst.comp measurable_fst).prodMk measurable_snd))
@@ -394,12 +362,12 @@ theorem GroundCell.lintegral_columnFun_spectators (E : GroundCell M l hl)
 /-- **Column law for functions of the tag and the spectators.** For jointly measurable `g ≥ 0`,
 `∫⁻ z, ∫⁻ p, g z q ‖F(z) p‖² = N ∫⁻ g(x_tag, spectators) dP_Γ`, where `q = p.2.2` is the
 spectator configuration of the column index and the spectators of an `N`-electron
-configuration `c` are its slots other than `tagSlot`, in order. -/
+configuration `c` are its electrons other than `tagIndex`, in order. -/
 theorem GroundCell.lintegral_column_spectators (E : GroundCell M l hl)
     {g : Cell → (Fin (spectators M l) → Cell × Fin 2) → ℝ≥0∞} (hg : Measurable (uncurry g)) :
     ∫⁻ z, ∫⁻ p, g z p.2.2 * ‖E.column z p‖ₑ ^ 2
         ∂columnMeasure (Λ.supercell l hl) (spectators M l) ∂cellMeasure (Λ.supercell l hl) =
-      (M.q * l ^ 3 : ℕ) * ∫⁻ c, g (c (tagSlot (particles_succ M hl))).1
+      (M.q * l ^ 3 : ℕ) * ∫⁻ c, g (c (tagIndex (particles_succ M hl))).1
         (fun k => c (Fin.cast (particles_succ M hl).symm k.succ)) ∂E.configurationLaw := by
   have h := E.lintegral_column_tagJoin (g := fun w => g w.1.1 w.2)
     (hg.comp ((measurable_fst.comp measurable_fst).prodMk measurable_snd))
@@ -410,8 +378,8 @@ end ColumnLaw
 
 /-! ## Per-level Hardy step and the majorant -/
 
-/-- The chart pair pole between two distinct electrons is integrable against `|u|²` for every
-`H¹` sector vector: `SharedWard.pair_hardy_domain`. -/
+/-- The inverse-square chart pair pole between two distinct electrons is integrable against the
+squared modulus of each H¹ sector vector. -/
 private theorem level_chartPole_lt_top {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ) {a : Phys}
     {δ : ℝ} (hδ : 0 < δ) (hreg : ball a (4 * δ) ⊆ hardyChartRegion S b)
     (u : SpaceSpinL2 S N) (hu : sectorMemH1 S u) {i j : Fin N} (hij : j ≠ i) :
@@ -426,9 +394,9 @@ private theorem level_chartPole_lt_top {N : ℕ} (S : Lattice) (b : Fin 3 → �
     (ball_subset_ball (by linarith)).trans hreg
   have hone : ∀ y ∈ ball a (2 * δ), χ y = 1 := fun y hy =>
     χ.one_of_mem_closedBall (ball_subset_closedBall hy)
-  have h := SharedWard.pair_hardy_domain S b measurableSet_ball hUD χ.contDiff
+  have h := ForceBalance.pair_hardy_domain S b measurableSet_ball hUD χ.contDiff
     χ.hasCompactSupport hχD hone u hu i j hij
-  set P := fun q : Fin N → Cell × Fin 2 => fun k => hardyChartPosition S b (q k).1
+  set P := fun q : Fin N → Cell × Fin 2 => fun k => chartLift S b (q k).1
   set W := {q : Fin N → Cell × Fin 2 | P q i ∈ ball a (2 * δ) ∧ P q j ∈ ball a (2 * δ)}
   rw [memLp_two_iff_lintegral h.aestronglyMeasurable] at h
   refine lt_of_le_of_lt (lintegral_mono fun c => ?_) h
@@ -448,8 +416,8 @@ private theorem law_chartPole_lt_top {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤
     {i j : Fin (M.q * l ^ 3)} (hij : j ≠ i) :
     ∫⁻ c, chartPole (Λ.supercell l hl) b (ball a (2 * δ)) (c i).1 (c j).1
       ∂E.configurationLaw < ⊤ := by
-  rw [E.lintegral_configurationLaw
-    (G := fun c => chartPole (Λ.supercell l hl) b (ball a (2 * δ)) (c i).1 (c j).1)
+  rw [E.lintegral_observable
+    (fun c => chartPole (Λ.supercell l hl) b (ball a (2 * δ)) (c i).1 (c j).1)
     (measurable_chartPole _ b measurableSet_ball
       (measurable_fst.comp (measurable_pi_apply i)) (measurable_fst.comp (measurable_pi_apply j)))]
   exact E.tsum_weight_lt_top fun m =>
@@ -463,7 +431,7 @@ private theorem pair_majorant {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     ∃ g : Cell → (Fin (spectators M l) → Cell × Fin 2) → ℝ≥0∞, Measurable (uncurry g) ∧
       (∀ z q, ENNReal.ofReal (∑ k, |greenPeriodize (Λ.supercell l hl) f (z - (q k).1)|) ≤
         g z q) ∧
-      ∫⁻ c, g (c (tagSlot (particles_succ M hl))).1
+      ∫⁻ c, g (c (tagIndex (particles_succ M hl))).1
         (fun k => c (Fin.cast (particles_succ M hl).symm k.succ)) ∂E.configurationLaw < ⊤ := by
   set S := Λ.supercell l hl
   set hN := particles_succ M hl
@@ -480,16 +448,16 @@ private theorem pair_majorant {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
       measurable_fst (measurable_fst.comp ((measurable_pi_apply k).comp measurable_snd))
   · rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => abs_nonneg _]
     exact Finset.sum_le_sum fun k _ => abs_greenPeriodize_le S hδ hK hcov hreg hf z (q k).1
-  · have hj (k : Fin (spectators M l)) : Fin.cast hN.symm k.succ ≠ tagSlot hN := fun h =>
+  · have hj (k : Fin (spectators M l)) : Fin.cast hN.symm k.succ ≠ tagIndex hN := fun h =>
       Fin.succ_ne_zero k (Fin.cast_injective _ h)
     have hmeasP (a : Phys) (k : Fin (spectators M l)) :
         Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
-          chartPole S (b a) (ball a (2 * δ)) (c (tagSlot hN)).1 (c (Fin.cast hN.symm k.succ)).1 :=
+          chartPole S (b a) (ball a (2 * δ)) (c (tagIndex hN)).1 (c (Fin.cast hN.symm k.succ)).1 :=
       measurable_chartPole S (b a) measurableSet_ball
         (measurable_fst.comp (measurable_pi_apply _)) (measurable_fst.comp (measurable_pi_apply _))
     have hmeasA (k : Fin (spectators M l)) :
         Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
-          ∑ a ∈ A, chartPole S (b a) (ball a (2 * δ)) (c (tagSlot hN)).1
+          ∑ a ∈ A, chartPole S (b a) (ball a (2 * δ)) (c (tagIndex hN)).1
             (c (Fin.cast hN.symm k.succ)).1 :=
       Finset.measurable_fun_sum _ fun a _ => hmeasP a k
     have hC : ENNReal.ofReal C ≠ ⊤ := ENNReal.ofReal_ne_top
@@ -522,7 +490,7 @@ theorem pair_hardy_of_abs_le {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E :
     _ = _ := E.lintegral_column_spectators hg
     _ < ⊤ := ENNReal.mul_lt_top (ENNReal.natCast_lt_top _) hfin
 
-private theorem invSq_dominated (ρ : ℝ) (w : Phys) :
+theorem invSq_dominated (ρ : ℝ) (w : Phys) :
     |(if ‖w‖ < ρ then 1 / ‖w‖ ^ 2 else 0 : ℝ)| ≤
       if ‖w‖ < ρ then (1 : ℝ) * (1 + 1 / ‖w‖ ^ 2) else 0 := by
   split_ifs
@@ -533,11 +501,10 @@ private theorem invSq_dominated (ρ : ℝ) (w : Phys) :
 /-- **Pair Hardy at fixed volume**: the
 tag–spectator inverse-square pole is integrable against the column density. -/
 theorem pair_hardy {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl) (ρ : ℝ) :
-    0 < ρ →
     let S := Λ.supercell l hl
     ∫⁻ z, ∫⁻ p, ENNReal.ofReal (∑ k, torusInvSq S ρ (z - (p.2.2 k).1)) * ‖E.column z p‖ₑ ^ 2
       ∂columnMeasure S (spectators M l) ∂cellMeasure S < ⊤ := by
-  intro _ S
+  intro S
   refine lt_of_le_of_lt (lintegral_mono fun z => lintegral_mono fun p => ?_)
     (pair_hardy_of_abs_le E (invSq_dominated ρ))
   exact mul_le_mul_left (ENNReal.ofReal_le_ofReal

@@ -1,50 +1,45 @@
-import ThermalCrystals.Ground.TransportChart
+module
+
+public import ThermalCrystals.Ground.TransportChart
+public import ThermalCrystals.CellCoordinates
 
 /-!
-# Local neutrality: Gauss' law against a cutoff (configuration level)
+# Gauss' law with a cutoff
 
-For a supercell lattice `S`, a periodic Green function `G`, a smear `η` and a signed charge list
-`X`, the chart potential `φ = smearChart S G η X (toCoord S c)` is smooth, its gradient is minus
-the library field (`smeared_chart_gradient`) and its Laplacian is `-4π` times the smeared charge
-with the constant background removed (`smearedPoisson_centered`). A cutoff `ψ : Phys → ℝ` is a
-function of the displacement from the centre `c`, as the set `O` of `fieldBudget`.
-
-* `gauss_cutoff_identity`, `gauss_cutoff`: integration by parts on `ℝ³` and Cauchy–Schwarz bound
-  the cutoff-weighted smeared charge by `(4π)⁻¹ ‖∇ψ‖₂` times the square root of the chart field
-  energy on any bounded set that contains the support of `∇ψ`.
-* `smear_cutoff_point`, `smear_cutoff_list`: when the support ball of `ψ`, enlarged by the smear
-  radius, fits in the chart, replacing a smeared unit charge by a point charge changes its
-  cutoff weight by at most the smear radius times a Lipschitz constant of `ψ`, and only for
-  charges within the enlarged ball.
-* `cutoffCharge_gauss`, `cutoffCharge_gauss_ball`: the resulting bound for the cutoff-weighted
-  point charge `cutoffCharge` of an arbitrary signed charge list.
+For a list of charges on the torus, each smeared with the density `η`, the potential `φ` about a
+point `c` is smooth, and its Laplacian is `-4π` times the smeared charge density minus its mean.
+Integration by parts against a cutoff `ψ` of the displacement from `c` and the Cauchy–Schwarz
+inequality bound the smeared charge weighted with `ψ` by `(4π)⁻¹ ‖∇ψ‖₂` times the square root of
+the field energy on a bounded set that contains the support of `∇ψ`. If the support of `ψ`,
+enlarged by the radius of `η`, embeds in the torus, then replacing a smeared unit charge by a
+point charge changes its weight by at most the radius times a Lipschitz constant of `ψ`, and only
+for charges in the enlarged ball. Together these bound the point charge weighted with `ψ`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ENNReal ContDiff Laplacian InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 namespace Transport
 
 /-! ## Definitions -/
 
-/-- The cutoff-weighted point charge `∑ q ψ(y - c)` of a signed charge list, where `y` is the
-representative of the charge position in the chart centred at `c`. The cutoff `ψ` is a function
-of the displacement from `c`. -/
+/-- The point charge `∑ q ψ(y - c)` weighted with a cutoff `ψ` of the displacement from `c`, where
+`y` is the representative of the position nearest to `c` in reduced coordinates. -/
 def cutoffCharge (S : Lattice) (c : Phys) (ψ : Phys → ℝ) (X : List (ℝ × Cell)) : ℝ :=
   (X.map fun q => q.1 * ψ (chartPoint S c q.2 - c)).sum
 
-/-- The number of charges of a list in the projected closed ball of radius `R` about `c`, each
+/-- The number of charges of a list in the closed ball of radius `R` about `c` in the torus, each
 weighted by the absolute value of its charge. -/
 def chargeCount (S : Lattice) (c : Phys) (R : ℝ) (X : List (ℝ × Cell)) : ℝ :=
-  (X.map fun q => |q.1| * (radialCoreBall S c R).indicator (fun _ => (1 : ℝ)) q.2).sum
+  (X.map fun q => |q.1| * (torusBall S c R).indicator (fun _ => (1 : ℝ)) q.2).sum
 
-/-- The cutoff-weighted point charge is additive under concatenation. -/
+/-- The weighted point charge is additive under concatenation. -/
 theorem cutoffCharge_append (S : Lattice) (c : Phys) (ψ : Phys → ℝ) (X Y : List (ℝ × Cell)) :
     cutoffCharge S c ψ (X ++ Y) = cutoffCharge S c ψ X + cutoffCharge S c ψ Y := by
   simp [cutoffCharge]
@@ -60,52 +55,33 @@ theorem chargeCount_nonneg (S : Lattice) (c : Phys) (R : ℝ) (X : List (ℝ × 
   obtain ⟨q, -, rfl⟩ := List.mem_map.mp hy
   exact mul_nonneg (abs_nonneg _) (indicator_nonneg (fun _ _ => zero_le_one) _)
 
-/-- For the electrons of a configuration the cutoff-weighted point charge is minus the sum of
-the cutoff over the chart representatives of the electrons. -/
+/-- For the electrons of a configuration the weighted point charge is minus the sum of the cutoff
+over the electrons. -/
 theorem cutoffCharge_electronCharges {n : ℕ} (S : Lattice) (c : Phys) (ψ : Phys → ℝ)
     (x : Fin n → Cell × Fin 2) :
     cutoffCharge S c ψ (electronCharges x) = -∑ i, ψ (chartPoint S c (x i).1 - c) := by
   simp [cutoffCharge, electronCharges, List.map_ofFn, List.sum_ofFn, Function.comp_def]
 
-/-- For the electrons of a configuration the weighted count is the library count of the
-projected ball. -/
+/-- For the electrons of a configuration the weighted count is the number of electrons in the
+ball. -/
 theorem chargeCount_electronCharges {n : ℕ} (S : Lattice) (c : Phys) (R : ℝ)
     (x : Fin n → Cell × Fin 2) :
-    chargeCount S c R (electronCharges x) = taggedCount (radialCoreBall S c R) x := by
+    chargeCount S c R (electronCharges x) = electronCount (torusBall S c R) x := by
   classical
   simp [chargeCount, electronCharges, List.map_ofFn, List.sum_ofFn, Function.comp_def,
-    taggedCount, regionTagCount, Set.indicator, Finset.sum_boole]
+    electronCount, Set.indicator, Finset.sum_boole]
 
-/-! ## Chart helpers -/
+/-! ## The potential about a point -/
 
-private theorem toCoord_add_neu (S : Lattice) (x y : Phys) :
-    toCoord S (x + y) = toCoord S x + toCoord S y :=
-  Matrix.mulVec_add _ _ _
-
-private theorem toCoord_sub_neu (S : Lattice) (x y : Phys) :
-    toCoord S (x - y) = toCoord S x - toCoord S y :=
-  Matrix.mulVec_sub _ _ _
-
-private theorem continuous_cellPoint (S : Lattice) : Continuous (cellPoint S) := by
-  have red : Continuous (toCoord S) := (Matrix.toLin' S.A⁻¹).continuous_of_finiteDimensional.comp
-    (PiLp.continuousLinearEquiv 2 ℝ (fun _ : Fin 3 => ℝ)).continuous
-  exact (continuous_pi fun i => (AddCircle.continuous_mk' (1 : ℝ)).comp (continuous_apply i)).comp
-    red
-
-private theorem cellPoint_sub_neu (S : Lattice) (x y : Phys) :
-    cellPoint S (x - y) = cellPoint S x - cellPoint S y := by
-  have h := cellPoint_add S (x - y) y
-  rw [sub_add_cancel] at h
-  rw [h, add_sub_cancel_right]
-
-/-- The chart of the smeared potential centred at `c` is the potential at the projected point. -/
+/-- The potential about `c` as a function of the displacement is the potential at the projected
+point. -/
 private theorem smearChart_apply (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear)
     (X : List (ℝ × Cell)) (c v : Phys) :
-    smearChart S G η X (toCoord S c) v = smearedPotential S G η X (cellPoint S (c + v)) := by
-  unfold smearChart cellPoint
-  rw [toCoord_add_neu]
+    smearChart S G η X (toCoord S c) v = smearedPotential S G η X (reducePosition S (c + v)) := by
+  unfold smearChart reducePosition
+  rw [toCoord_add]
 
-/-! ## Gauss' law against a cutoff -/
+/-! ## Gauss' law with a cutoff -/
 
 private theorem laplacian_comp_add_left (f : Phys → ℝ) (c v : Phys) :
     Δ (fun z => f (c + z)) v = Δ f (c + v) := by
@@ -113,19 +89,19 @@ private theorem laplacian_comp_add_left (f : Phys → ℝ) (c v : Phys) :
     iteratedFDeriv_comp_add_left]
 
 /-- The mean of the smeared charge over the torus is the total charge per volume. -/
-private theorem smearedCharge_mean (S : Lattice) (η : NeutralSmear) (X : List (ℝ × Cell)) :
+theorem smearedCharge_average (S : Lattice) (η : NeutralSmear) (X : List (ℝ × Cell)) :
     (∫ θ, smearedCharge S η X θ ∂μcell) = (X.map Prod.fst).sum / S.vol := by
   have h := smearedCharge_integral S η X
   rw [cellMeasure, integral_smul_measure, ENNReal.toReal_ofReal (vol_pos S).le, smul_eq_mul] at h
   rw [eq_div_iff (vol_pos S).ne', mul_comm]
   exact h
 
-/-- **Poisson's equation in the chart.** The Laplacian of the chart potential is `-4π` times the
-smeared charge at the projected point with the constant background removed. -/
+/-- **Poisson's equation.** The Laplacian of the potential about `c` is `-4π` times the smeared
+charge density minus its mean. -/
 private theorem smearChart_laplacian (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X : List (ℝ × Cell)) (c v : Phys) :
     Δ (smearChart S G η X (toCoord S c)) v =
-      -(4 * Real.pi * (smearedCharge S η X (cellPoint S (c + v)) -
+      -(4 * Real.pi * (smearedCharge S η X (reducePosition S (c + v)) -
         (X.map Prod.fst).sum / S.vol)) := by
   have hfun : smearChart S G η X (toCoord S c) =
       fun z => S.lift (smearedPotential S G η X) (c + z) := by
@@ -133,8 +109,8 @@ private theorem smearChart_laplacian (S : Lattice) {G : Cell → ℝ} (hG : IsPe
     exact smearChart_apply S G η X c z
   rw [hfun, laplacian_comp_add_left]
   have hp := smearedPoisson_centered hG η X (c + v)
-  rw [smearedCharge_mean] at hp
-  have hl : S.lift (smearedCharge S η X) (c + v) = smearedCharge S η X (cellPoint S (c + v)) :=
+  rw [smearedCharge_average] at hp
+  have hl : S.lift (smearedCharge S η X) (c + v) = smearedCharge S η X (reducePosition S (c + v)) :=
     rfl
   rw [hl] at hp
   linarith
@@ -168,14 +144,13 @@ private theorem integral_mul_laplacian {ψ φ : Phys → ℝ} (hψ : ContDiff �
     ← Finset.sum_neg_distrib]
   exact Finset.sum_congr rfl fun i _ => parts i
 
-/-- **Gauss' law against a cutoff, identity form.** For a compactly supported `C¹` cutoff `ψ` of
-the displacement from `c`, `4π` times the cutoff-weighted smeared charge, with the constant
-background `Q/|Ω|` removed, is the pairing of `∇ψ` with the gradient of the chart potential.
-No relation between the support of `ψ` and the supercell is needed. -/
+/-- **Gauss' law with a cutoff.** For a `C¹` cutoff `ψ` of compact support, `4π` times the
+integral of `ψ` against the smeared charge density minus its mean `Q/|Ω|` is the integral of `∇ψ ·
+∇φ`. No relation between the support of `ψ` and the supercell is needed. -/
 theorem gauss_cutoff_identity (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X : List (ℝ × Cell)) (c : Phys) {ψ : Phys → ℝ} (hψ : ContDiff ℝ 1 ψ)
     (hc : HasCompactSupport ψ) :
-    4 * Real.pi * ∫ v, ψ v * (smearedCharge S η X (cellPoint S (c + v)) -
+    4 * Real.pi * ∫ v, ψ v * (smearedCharge S η X (reducePosition S (c + v)) -
         (X.map Prod.fst).sum / S.vol) =
       ∫ v, ⟪gradient ψ v, gradient (smearChart S G η X (toCoord S c)) v⟫_ℝ := by
   have h := integral_mul_laplacian hψ hc (smearChart_contDiff S hG η X (toCoord S c))
@@ -185,17 +160,16 @@ theorem gauss_cutoff_identity (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicG
   funext v
   ring
 
-/-- **Gauss' law against a cutoff.** The cutoff-weighted smeared charge of a signed charge list,
-with the constant background removed, is at most `(4π)⁻¹ ‖∇ψ‖₂` times the square root of the
-chart field energy on `O`, for every bounded set `O` of displacements outside which `∇ψ`
-vanishes. -/
+/-- The integral of a cutoff `ψ` against the smeared charge density minus its mean is at most
+`(4π)⁻¹ ‖∇ψ‖₂` times the square root of the field energy on `O`, for every bounded set `O` outside
+which `∇ψ` vanishes. -/
 theorem gauss_cutoff (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G) (η : NeutralSmear)
     (X : List (ℝ × Cell)) (c : Phys) {ψ : Phys → ℝ} (hψ : ContDiff ℝ 1 ψ)
     (hc : HasCompactSupport ψ) {O : Set Phys} (hOb : Bornology.IsBounded O)
     (hgrad : ∀ v, v ∉ O → gradient ψ v = 0) :
-    |∫ v, ψ v * (smearedCharge S η X (cellPoint S (c + v)) - (X.map Prod.fst).sum / S.vol)| ≤
+    |∫ v, ψ v * (smearedCharge S η X (reducePosition S (c + v)) - (X.map Prod.fst).sum / S.vol)| ≤
       (4 * Real.pi)⁻¹ * Real.sqrt (∫ v, ‖gradient ψ v‖ ^ 2) *
-        Real.sqrt (WardShell.fieldEnergy O (smearChart S G η X (toCoord S c))) := by
+        Real.sqrt (CubePartition.fieldEnergy O (smearChart S G η X (toCoord S c))) := by
   set φ := smearChart S G η X (toCoord S c) with hφdef
   have hφ : ContDiff ℝ ∞ φ := smearChart_contDiff S hG η X _
   have hid := gauss_cutoff_identity S hG η X c hψ hc
@@ -233,7 +207,7 @@ theorem gauss_cutoff (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
   have hsq : Real.sqrt (∫ v in O, ‖gradient ψ v‖ ^ 2) ≤ Real.sqrt (∫ v, ‖gradient ψ v‖ ^ 2) :=
     Real.sqrt_le_sqrt (setIntegral_le_integral isq (ae_of_all _ fun v => sq_nonneg _))
   have hpi : 0 < 4 * Real.pi := by positivity
-  have hval : (∫ v, ψ v * (smearedCharge S η X (cellPoint S (c + v)) -
+  have hval : (∫ v, ψ v * (smearedCharge S η X (reducePosition S (c + v)) -
       (X.map Prod.fst).sum / S.vol)) =
         (4 * Real.pi)⁻¹ * ∫ v in O, ⟪gradient ψ v, gradient φ v⟫_ℝ := by
     rw [← hrestrict, ← hid, ← mul_assoc, inv_mul_cancel₀ hpi.ne', one_mul]
@@ -243,12 +217,12 @@ theorem gauss_cutoff (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
       ≤ ∫ v in O, ‖gradient ψ v‖ * ‖gradient φ v‖ := hcs
     _ ≤ Real.sqrt (∫ v in O, ‖gradient ψ v‖ ^ 2) * Real.sqrt (∫ v in O, ‖gradient φ v‖ ^ 2) :=
       holder
-    _ ≤ Real.sqrt (∫ v, ‖gradient ψ v‖ ^ 2) * Real.sqrt (WardShell.fieldEnergy O φ) :=
+    _ ≤ Real.sqrt (∫ v, ‖gradient ψ v‖ ^ 2) * Real.sqrt (CubePartition.fieldEnergy O φ) :=
       mul_le_mul_of_nonneg_right hsq (Real.sqrt_nonneg _)
 
-/-! ## Smeared against point charges -/
+/-! ## Smeared charges and point charges -/
 
-/-- A Lipschitz bound in the form used for cutoffs has a nonnegative constant. -/
+/-- The constant of a Lipschitz bound is nonnegative. -/
 theorem cutoffLipschitz_nonneg {ψ : Phys → ℝ} {K : ℝ}
     (hK : ∀ u v, |ψ u - ψ v| ≤ K * ‖u - v‖) : 0 ≤ K := by
   have h := hK (EuclideanSpace.single 0 1) 0
@@ -273,8 +247,8 @@ theorem cutoffSupport_compact {ψ : Phys → ℝ} {R : ℝ}
 
 private theorem integrable_cutoff_cell (S : Lattice) (c : Phys) {ψ : Phys → ℝ}
     (hψ : Continuous ψ) (hc : HasCompactSupport ψ) {f : Cell → ℝ} (hf : Continuous f) :
-    Integrable (fun v => ψ v * f (cellPoint S (c + v))) volume :=
-  (hψ.mul (hf.comp ((continuous_cellPoint S).comp
+    Integrable (fun v => ψ v * f (reducePosition S (c + v))) volume :=
+  (hψ.mul (hf.comp ((continuous_reducePosition S).comp
     (continuous_const.add continuous_id)))).integrable_of_hasCompactSupport hc.mul_right
 
 private theorem continuous_periodizedSmear_sub (S : Lattice) (η : NeutralSmear) (θ : Cell) :
@@ -288,14 +262,13 @@ representative of the charge. -/
 private theorem periodizedSmear_chart (S : Lattice) (η : NeutralSmear) {a : ℝ}
     (hη : GreenSmear a η.profile) {ρ R : ℝ} (hfit : ChartFits S ρ) (hR : R + a ≤ 2 * ρ)
     (c : Phys) (θ : Cell) {v : Phys} (hv : ‖v‖ ≤ R) :
-    periodizedSmear S η.profile (cellPoint S (c + v) - θ) =
+    periodizedSmear S η.profile (reducePosition S (c + v) - θ) =
       η.profile (v - (chartPoint S c θ - c)) := by
   set z := chartPoint S c θ - c with hz
-  have hθ : θ = cellPoint S (c + z) := by
-    rw [hz, add_sub_cancel, cellPoint_chartPoint]
-  have hdiff : cellPoint S (c + v) - θ = toCell (toCoord S (v - z)) := by
-    rw [hθ, ← cellPoint_sub_neu, add_sub_add_left_eq_sub]
-    rfl
+  have hθ : θ = reducePosition S (c + z) := by
+    rw [hz, add_sub_cancel, reducePosition_chartPoint]
+  have hdiff : reducePosition S (c + v) - θ = toCell (toCoord S (v - z)) := by
+    rw [hθ, ← reducePosition_sub, add_sub_add_left_eq_sub]
   have hper : periodizedSmear S η.profile (toCell (toCoord S (v - z))) =
       ∑' m : Fin 3 → ℤ, η.profile (fromCoord S (toCoord S (v - z) + fun i => (m i : ℝ))) :=
     periodizedSmear_toCell S η.profile _
@@ -314,7 +287,7 @@ private theorem periodizedSmear_chart (S : Lattice) (η : NeutralSmear) {a : ℝ
       have := norm_sub_le v w
       linarith
     have hcoord (d : Fin 3) : toCoord S (v - w) d = toCoord S z d - (m d : ℝ) := by
-      rw [toCoord_sub_neu, hw, toCoord_fromCoord, toCoord_sub_neu]
+      rw [toCoord_sub, hw, toCoord_fromCoord, toCoord_sub]
       simp only [Pi.sub_apply, Pi.add_apply]
       ring
     have hreg := (mem_chartRegion_iff S c (chartPoint S c θ)).mp
@@ -340,13 +313,13 @@ theorem smear_cutoff_point (S : Lattice) (η : NeutralSmear) {a : ℝ}
     (hη : GreenSmear a η.profile) {ρ R K : ℝ} (hfit : ChartFits S ρ) (hR : R + a ≤ 2 * ρ)
     (c : Phys) {ψ : Phys → ℝ} (hsupp : ∀ v, R < ‖v‖ → ψ v = 0)
     (hK : ∀ u v, |ψ u - ψ v| ≤ K * ‖u - v‖) (θ : Cell) :
-    |(∫ v, ψ v * periodizedSmear S η.profile (cellPoint S (c + v) - θ)) -
+    |(∫ v, ψ v * periodizedSmear S η.profile (reducePosition S (c + v) - θ)) -
         ψ (chartPoint S c θ - c)| ≤
-      a * K * (radialCoreBall S c (R + a)).indicator (fun _ => (1 : ℝ)) θ := by
+      a * K * (torusBall S c (R + a)).indicator (fun _ => (1 : ℝ)) θ := by
   have hK0 := cutoffLipschitz_nonneg hK
   have hψc : Continuous ψ := (lipschitzWith_of_bound hK).continuous
   set z := chartPoint S c θ - c with hz
-  have hpt (v : Phys) : ψ v * periodizedSmear S η.profile (cellPoint S (c + v) - θ) =
+  have hpt (v : Phys) : ψ v * periodizedSmear S η.profile (reducePosition S (c + v) - θ) =
       ψ v * η.profile (v - z) := by
     by_cases hv : ‖v‖ ≤ R
     · rw [periodizedSmear_chart S η hη hfit hR c θ hv]
@@ -375,8 +348,8 @@ theorem smear_cutoff_point (S : Lattice) (η : NeutralSmear) {a : ℝ}
     simp_rw [hzero, integral_zero, hz0, sub_zero, abs_zero]
     exact mul_nonneg (mul_nonneg hη.radius_pos.le hK0)
       (indicator_nonneg (fun _ _ => zero_le_one) _)
-  · have hmem : θ ∈ radialCoreBall S c (R + a) := by
-      refine ⟨chartPoint S c θ, ?_, cellPoint_chartPoint S c θ⟩
+  · have hmem : θ ∈ torusBall S c (R + a) := by
+      refine ⟨chartPoint S c θ, ?_, reducePosition_chartPoint S c θ⟩
       rw [mem_closedBall, dist_eq_norm]
       exact not_lt.mp hfar
     have hprod : Integrable (fun v => ψ v * η.profile (v - z)) volume :=
@@ -405,58 +378,56 @@ theorem smear_cutoff_point (S : Lattice) (η : NeutralSmear) {a : ℝ}
         norm_integral_le_of_norm_le (hηi.const_mul _) (ae_of_all _ hbound)
       _ = a * K := by rw [integral_const_mul, hmass, mul_one]
 
-/-- **Smeared against point charges, for a list.** Under the hypotheses of
-`smear_cutoff_point`, the cutoff-weighted smeared charge of a signed charge list differs from
-its cutoff-weighted point charge by at most `a K` times the weighted number of charges in the
-projected ball of radius `R + a`. -/
+/-- For a list of charges the integral of the cutoff against the smeared charge density differs
+from the weighted point charge by at most `a K` times the weighted number of charges in the ball
+of radius `R + a`. -/
 theorem smear_cutoff_list (S : Lattice) (η : NeutralSmear) {a : ℝ}
     (hη : GreenSmear a η.profile) {ρ R K : ℝ} (hfit : ChartFits S ρ) (hR : R + a ≤ 2 * ρ)
     (c : Phys) {ψ : Phys → ℝ} (hsupp : ∀ v, R < ‖v‖ → ψ v = 0)
     (hK : ∀ u v, |ψ u - ψ v| ≤ K * ‖u - v‖) (X : List (ℝ × Cell)) :
-    |(∫ v, ψ v * smearedCharge S η X (cellPoint S (c + v))) - cutoffCharge S c ψ X| ≤
+    |(∫ v, ψ v * smearedCharge S η X (reducePosition S (c + v))) - cutoffCharge S c ψ X| ≤
       a * K * chargeCount S c (R + a) X := by
   have hψc : Continuous ψ := (lipschitzWith_of_bound hK).continuous
   have hc := cutoffSupport_compact hsupp
   induction X with
   | nil => simp [smearedCharge, cutoffCharge, chargeCount]
   | cons q X ih =>
-    have hsplit : (∫ v, ψ v * smearedCharge S η (q :: X) (cellPoint S (c + v))) =
-        q.1 * (∫ v, ψ v * periodizedSmear S η.profile (cellPoint S (c + v) - q.2)) +
-          ∫ v, ψ v * smearedCharge S η X (cellPoint S (c + v)) := by
+    have hsplit : (∫ v, ψ v * smearedCharge S η (q :: X) (reducePosition S (c + v))) =
+        q.1 * (∫ v, ψ v * periodizedSmear S η.profile (reducePosition S (c + v) - q.2)) +
+          ∫ v, ψ v * smearedCharge S η X (reducePosition S (c + v)) := by
       rw [← integral_const_mul, ← integral_add
         ((integrable_cutoff_cell S c hψc hc (continuous_periodizedSmear_sub S η q.2)).const_mul _)
         (integrable_cutoff_cell S c hψc hc
           (continuous_of_isSmoothCell (smearedCharge_smooth S η X)))]
       congr 1
       funext v
-      change ψ v * (q.1 * periodizedSmear S η.profile (cellPoint S (c + v) - q.2) +
-        smearedCharge S η X (cellPoint S (c + v))) = _
+      change ψ v * (q.1 * periodizedSmear S η.profile (reducePosition S (c + v) - q.2) +
+        smearedCharge S η X (reducePosition S (c + v))) = _
       ring
     have hpoint := smear_cutoff_point S η hη hfit hR c hsupp hK q.2
     have hcut : cutoffCharge S c ψ (q :: X) =
         q.1 * ψ (chartPoint S c q.2 - c) + cutoffCharge S c ψ X := rfl
     have hcount : chargeCount S c (R + a) (q :: X) =
-        |q.1| * (radialCoreBall S c (R + a)).indicator (fun _ => (1 : ℝ)) q.2 +
+        |q.1| * (torusBall S c (R + a)).indicator (fun _ => (1 : ℝ)) q.2 +
           chargeCount S c (R + a) X := rfl
     rw [hsplit, hcut, hcount, add_sub_add_comm, ← mul_sub]
     refine (abs_add_le _ _).trans ?_
     rw [abs_mul, mul_add]
     refine add_le_add ?_ ih
-    calc |q.1| * |(∫ v, ψ v * periodizedSmear S η.profile (cellPoint S (c + v) - q.2)) -
+    calc |q.1| * |(∫ v, ψ v * periodizedSmear S η.profile (reducePosition S (c + v) - q.2)) -
           ψ (chartPoint S c q.2 - c)|
-        ≤ |q.1| * (a * K * (radialCoreBall S c (R + a)).indicator (fun _ => (1 : ℝ)) q.2) :=
+        ≤ |q.1| * (a * K * (torusBall S c (R + a)).indicator (fun _ => (1 : ℝ)) q.2) :=
           mul_le_mul_of_nonneg_left hpoint (abs_nonneg _)
       _ = _ := by ring
 
-/-! ## The configuration form -/
+/-! ## Local neutrality for one configuration -/
 
-/-- **Configuration form of local neutrality (C3).** For every signed charge list `X`, the
-cutoff-weighted point charge differs from the cutoff integral of the uniform background
-`Q/|Ω|` by at most the Gauss term, `(4π)⁻¹ ‖∇ψ‖₂` times the square root of the chart field
-energy on `O`, plus `a K` times the weighted number of charges in the projected ball of radius
-`R + a`. Here `ψ` is `C¹`, `K`-Lipschitz and vanishes outside the closed ball of radius `R`,
-the ball of radius `R + a` fits in the chart, and `O` is any bounded set outside which `∇ψ`
-vanishes. For a neutral list the background term is zero. -/
+/-- **Local neutrality for one configuration.** For every list of charges, the point charge
+weighted with `ψ` differs from the integral of `ψ` against the uniform density `Q/|Ω|` by at most
+`(4π)⁻¹ ‖∇ψ‖₂` times the square root of the field energy on `O`, plus `a K` times the weighted
+number of charges in the ball of radius `R + a`. Here `ψ` is `C¹`, `K`-Lipschitz and vanishes
+outside the closed ball of radius `R`, the ball of radius `R + a` embeds in the torus, and `O` is
+any bounded set outside which `∇ψ` vanishes. For a neutral list the uniform density is zero. -/
 theorem cutoffCharge_gauss (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) {a : ℝ} (hη : GreenSmear a η.profile) {ρ R K : ℝ}
     (hfit : ChartFits S ρ) (hR : R + a ≤ 2 * ρ) (X : List (ℝ × Cell)) (c : Phys)
@@ -465,14 +436,14 @@ theorem cutoffCharge_gauss (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGree
     (hgrad : ∀ v, v ∉ O → gradient ψ v = 0) :
     |cutoffCharge S c ψ X - (X.map Prod.fst).sum / S.vol * ∫ v, ψ v| ≤
       (4 * Real.pi)⁻¹ * Real.sqrt (∫ v, ‖gradient ψ v‖ ^ 2) *
-          Real.sqrt (WardShell.fieldEnergy O (smearChart S G η X (toCoord S c))) +
+          Real.sqrt (CubePartition.fieldEnergy O (smearChart S G η X (toCoord S c))) +
         a * K * chargeCount S c (R + a) X := by
   have hc := cutoffSupport_compact hsupp
   have hgauss := gauss_cutoff S hG η X c hψ hc hOb hgrad
   have hlist := smear_cutoff_list S η hη hfit hR c hsupp hK X
-  have hsplit : (∫ v, ψ v * (smearedCharge S η X (cellPoint S (c + v)) -
+  have hsplit : (∫ v, ψ v * (smearedCharge S η X (reducePosition S (c + v)) -
         (X.map Prod.fst).sum / S.vol)) =
-      (∫ v, ψ v * smearedCharge S η X (cellPoint S (c + v))) -
+      (∫ v, ψ v * smearedCharge S η X (reducePosition S (c + v))) -
         (X.map Prod.fst).sum / S.vol * ∫ v, ψ v := by
     rw [← integral_const_mul, ← integral_sub
       (integrable_cutoff_cell S c hψ.continuous hc
@@ -483,9 +454,9 @@ theorem cutoffCharge_gauss (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGree
     ring
   rw [hsplit] at hgauss
   have e : cutoffCharge S c ψ X - (X.map Prod.fst).sum / S.vol * ∫ v, ψ v =
-      ((∫ v, ψ v * smearedCharge S η X (cellPoint S (c + v))) -
+      ((∫ v, ψ v * smearedCharge S η X (reducePosition S (c + v))) -
           (X.map Prod.fst).sum / S.vol * ∫ v, ψ v) -
-        ((∫ v, ψ v * smearedCharge S η X (cellPoint S (c + v))) - cutoffCharge S c ψ X) := by
+        ((∫ v, ψ v * smearedCharge S η X (reducePosition S (c + v))) - cutoffCharge S c ψ X) := by
     ring
   rw [e]
   exact (abs_sub _ _).trans (add_le_add hgauss hlist)
@@ -522,9 +493,8 @@ private theorem gradient_sq_integral_le {ψ : Phys → ℝ} {R K : ℝ}
     _ = K ^ 2 * volume.real (closedBall (0 : Phys) R) := by
         rw [setIntegral_const, smul_eq_mul, mul_comm]
 
-/-- **Configuration form on the support ball.** The bound of `cutoffCharge_gauss` with
-`O = closedBall 0 R` and `‖∇ψ‖₂ ≤ K |B_R|^{1/2}`: everything is a multiple of the Lipschitz
-constant `K` of the cutoff. -/
+/-- Local neutrality for one configuration with `O = closedBall 0 R` and `‖∇ψ‖₂ ≤ K |B_R|^{1/2}`:
+every term is a multiple of the Lipschitz constant `K`. -/
 theorem cutoffCharge_gauss_ball (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) {a : ℝ} (hη : GreenSmear a η.profile) {ρ R K : ℝ}
     (hfit : ChartFits S ρ) (hR : R + a ≤ 2 * ρ) (X : List (ℝ × Cell)) (c : Phys)
@@ -532,7 +502,7 @@ theorem cutoffCharge_gauss_ball (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodi
     (hK : ∀ u v, |ψ u - ψ v| ≤ K * ‖u - v‖) :
     |cutoffCharge S c ψ X - (X.map Prod.fst).sum / S.vol * ∫ v, ψ v| ≤
       K * ((4 * Real.pi)⁻¹ * Real.sqrt (volume.real (closedBall (0 : Phys) R) *
-          WardShell.fieldEnergy (closedBall 0 R) (smearChart S G η X (toCoord S c))) +
+          CubePartition.fieldEnergy (closedBall 0 R) (smearChart S G η X (toCoord S c))) +
         a * chargeCount S c (R + a) X) := by
   have hK0 := cutoffLipschitz_nonneg hK
   have h := cutoffCharge_gauss S hG η hη hfit hR X c hψ hsupp hK
@@ -551,9 +521,9 @@ theorem cutoffCharge_gauss_ball (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodi
   rw [Real.sqrt_mul hV, mul_add]
   refine add_le_add ?_ (le_of_eq (by ring))
   calc (4 * Real.pi)⁻¹ * Real.sqrt (∫ v, ‖gradient ψ v‖ ^ 2) *
-        Real.sqrt (WardShell.fieldEnergy (closedBall 0 R) (smearChart S G η X (toCoord S c)))
+        Real.sqrt (CubePartition.fieldEnergy (closedBall 0 R) (smearChart S G η X (toCoord S c)))
       ≤ (4 * Real.pi)⁻¹ * (K * Real.sqrt (volume.real (closedBall (0 : Phys) R))) *
-        Real.sqrt (WardShell.fieldEnergy (closedBall 0 R)
+        Real.sqrt (CubePartition.fieldEnergy (closedBall 0 R)
           (smearChart S G η X (toCoord S c))) :=
         mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hsq hpi) (Real.sqrt_nonneg _)
     _ = _ := by ring

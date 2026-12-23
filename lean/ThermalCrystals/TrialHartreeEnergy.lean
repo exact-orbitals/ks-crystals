@@ -1,19 +1,16 @@
-import ThermalCrystals.ClampedCoulombEnergy
-import ThermalCrystals.OrientedWardIncrement
+module
 
-/-! # Bare Ewald pairings of a periodic trial charge density -/
-noncomputable section
+public import ThermalCrystals.ClampedCoulombEnergy
+public import ThermalCrystals.OrientedWardIncrement
+
+/-! # The Coulomb energy of a periodic trial density -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ENNReal ComplexConjugate
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-private instance : μcell.IsAddHaarMeasure := by unfold μcell; infer_instance
-private instance : μcell.IsNegInvariant := ⟨(measurePreserving_pi (fun _ : Fin 3 => AddCircle.haarAddCircle)
-  (fun _ => AddCircle.haarAddCircle) (fun _ => Measure.measurePreserving_neg
-    (AddCircle.haarAddCircle : Measure UnitAddCircle))).map_eq⟩
-
-/-- Reflection pairs identically with every continuous test even when the chosen
-Green representative takes arbitrary values on a null set. -/
+/-- The periodic Green function is even, as a distribution. -/
 private theorem green_reflect_test {S : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     {f : Cell → ℝ} (hf : Continuous f) :
     (∫ θ, G θ*f (-θ) ∂cellMeasure S) = ∫ θ, G θ*f θ ∂cellMeasure S := by
@@ -28,8 +25,8 @@ private theorem green_reflect_test {S : Lattice} {G : Cell → ℝ} (hG : IsPeri
   apply integral_congr_ae
   exact he.mono fun x hx => congrArg (· * f x) hx
 
-/-- Evaluating the bare electronic density against a fixed point charge gives
-the smooth potential of the density at that point for every allowed kernel. -/
+/-- The integral of the Green function with pole `a` against a density of smeared charges is the
+potential of these charges at `a`. -/
 theorem bare_trial_pair_value {S : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X : List (ℝ × Cell)) (a : Cell) :
     (∫ θ, G (θ-a)*smearedCharge S η X θ ∂cellMeasure S) = smearedPotential S G η X a := by
@@ -46,8 +43,8 @@ theorem bare_trial_pair_value {S : Lattice} {G : Cell → ℝ} (hG : IsPeriodicG
       simpa only [sub_neg_eq_add] using ref
     _ = _ := rfl
 
-/-- The electron–nucleus expectation of the same charge density is controlled
-uniformly, including when a trial cloud contains the clamped nucleus. -/
+/-- The energy of attraction between the nuclei and a periodic density of smeared charges is at
+most a constant times the number of primitive cells. -/
 theorem trial_attraction_bound {Λ : Lattice} (M T : NeutralMotif Λ) (η : NeutralSmear)
     {G₁ : Cell → ℝ} (h₁ : IsPeriodicGreen Λ G₁) :
     ∃ C : ℝ, ∀ l (hl : 1 ≤ l) (G : Cell → ℝ) (_ : IsPeriodicGreen (Λ.supercell l hl) G),
@@ -82,8 +79,7 @@ theorem trial_attraction_bound {Λ : Lattice} (M T : NeutralMotif Λ) (η : Neut
       rw [← Finset.sum_mul, ← M.charge_sum]
       simp [nsmul_eq_mul,mul_comm]
 
-/-- The self-pairing to be removed from the direct term is nonnegative for the
-mean-zero Ewald kernel. This uses the signed kernel through its Fourier multiplier. -/
+/-- The Coulomb energy of a density of smeared charges is nonnegative. -/
 theorem smooth_trial_pair_nonneg {S : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X : List (ℝ × Cell)) :
     0 ≤ ∫ θ, smearedCharge S η X θ * smearedPotential S G η X θ ∂cellMeasure S := by
@@ -130,4 +126,4 @@ theorem smooth_trial_pair_nonneg {S : Lattice} {G : Cell → ℝ} (hG : IsPeriod
   rw [cellMeasure,integral_smul_measure]
   exact mul_nonneg ENNReal.toReal_nonneg base
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

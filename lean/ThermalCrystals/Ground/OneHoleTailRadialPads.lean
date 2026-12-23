@@ -1,19 +1,21 @@
-import ThermalCrystals.Ground.PhysicalConormalFlexibleCut
-import ThermalCrystals.Ground.TwoHoleTailPads
+module
+
+public import ThermalCrystals.Ground.ConormalFlexibleCutoff
+public import ThermalCrystals.Ground.TwoHoleTailPads
 
 /-! # Nested radial cutoffs for the one-hole masked tail
 
-The innermost energy cutoff is the square of the cutoff in the physical
+The innermost energy cutoff is the square of the cutoff in the
 statement, since that cutoff occurs in both its input and output.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set
 open scoped ContDiff
 
 namespace ThermalCrystals.Ground
 
-open ColumnEngine ColumnEngine.ConormalInteriorStep
+open ColumnRegularity ColumnRegularity.ConormalInteriorStep
 open GroundCell
 
 /-- Nested radial cutoffs with a prescribed squared innermost cutoff. -/

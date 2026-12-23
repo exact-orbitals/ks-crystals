@@ -1,15 +1,19 @@
-import ThermalCrystals.Ground.AxisBootstrapWeakPoisson
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapWeakPoisson
 
 /-! # All spatial derivatives of the scaled kernel -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
 
+/-- The multilinear spatial derivative of the scaled kernel. -/
 def kernelJet {d : ℕ} (φ : Chart d → ℝ) (a : ℝ) (k : ℕ) (w z : Chart d) :=
   a^(dimension d+k) • iteratedFDeriv ℝ k φ (a•(w-z))
 
+/-- A nonnegative uniform bound for the norm of the k-th kernel derivative. -/
 def jetBound {d : ℕ} (φ : Chart d → ℝ) (k : ℕ) :=
   max 0 (⨆ w, ‖iteratedFDeriv ℝ k φ w‖)
 
@@ -20,6 +24,7 @@ theorem iteratedFDeriv_le_jetBound {d : ℕ} {φ : Chart d → ℝ} (hφ : ContD
   (le_ciSup (((hφ.continuous_iteratedFDeriv (m := k) (by simp)).norm).bddAbove_range_of_hasCompactSupport
     (hc.iteratedFDeriv (𝕜 := ℝ) k).norm) w).trans (le_max_right ..)
 
+/-- The k-th derivative of the translated scaled test is the kernel jet. -/
 theorem scaledTest_iteratedFDeriv {d : ℕ} {φ : Chart d → ℝ} (hφ : ContDiff ℝ ∞ φ)
     (a : ℝ) (k : ℕ) (w z : Chart d) :
     iteratedFDeriv ℝ k (fun y => scaledTest φ a y z) w = kernelJet φ a k w z := by
@@ -61,6 +66,8 @@ theorem kernelJet_zero {d : ℕ} {φ : Chart d → ℝ} (hzero : ∀ x, 1≤‖x
     exact hd.not_ge (mem_closedBall_zero_iff.mp (hs (tsupport_iteratedFDeriv_subset k hx)))
   simp [kernelJet,image_eq_zero_of_notMem_tsupport hz']
 
+/-- The derivative of a scaled scalar test times a fixed vector is the corresponding vector-valued
+kernel jet. -/
 theorem scaledTest_smul_iteratedFDeriv {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {φ : Chart d → ℝ} (hφ : ContDiff ℝ ∞ φ) (a : ℝ) (k : ℕ) (w z : Chart d) (v : E) :
     iteratedFDeriv ℝ k (fun y => scaledTest φ a y z • v) w = (kernelJet φ a k w z).smulRight v := by

@@ -1,28 +1,28 @@
-import ThermalCrystals.Ground.TwoHoleAmplitudeField
-import ThermalCrystals.Ground.TwoHoleGreenAverage
-import ThermalCrystals.LocalBlobGatedWindow
+module
 
-/-! # Physical Coulomb Hessians under supercell scaling -/
+public import ThermalCrystals.Ground.TwoHoleAmplitudeField
+public import ThermalCrystals.Ground.TwoHoleGreenAverage
+public import ThermalCrystals.SupercellInjectivityRadius
+public import ThermalCrystals.EuclideanCalculus
 
-noncomputable section
+/-! # Coulomb Hessians under supercell scaling -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter
 open scoped ContDiff Topology Convolution
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
-open private GreenLocalRepresentative.pointwise_scale greenProjection_supercell isOpen_greenOffPole
-  green_ball_offPole greenProjection_openQuotient greenProjection_sub greenProjection_zero
-  from ThermalCrystals.GreenLocalRepresentative
 
-/-- The physical (bilinear) Hessian, viewed as an operator into the physical dual. -/
+/-- The (bilinear) Hessian, viewed as an operator into the dual. -/
 def twoHoleHessian (f : Phys → ℝ) (x : Phys) := fderiv ℝ (fderiv ℝ f) x
 
-private theorem hessian_congr {f g : Phys → ℝ} {x : Phys} (h : f =ᶠ[𝓝 x] g) :
+theorem hessian_congr {f g : Phys → ℝ} {x : Phys} (h : f =ᶠ[𝓝 x] g) :
     twoHoleHessian f x = twoHoleHessian g x := (h.fderiv (𝕜 := ℝ)).fderiv_eq
 
-private theorem hessian_scale (a : ℝ) (f : Phys → ℝ) (x : Phys) :
+theorem hessian_scale (a : ℝ) (f : Phys → ℝ) (x : Phys) :
     twoHoleHessian (fun z => a * f (a • z)) x = (a^3) • twoHoleHessian f (a • x) := by
   let F (z : Phys) := f (a • z)
   have e₁ : fderiv ℝ (fun z => a * f (a • z)) =
@@ -37,7 +37,7 @@ private theorem hessian_scale (a : ℝ) (f : Phys → ℝ) (x : Phys) :
   change fderiv ℝ ((a^2) • (fun y => fderiv ℝ f (a • y))) x = _
   rw [fderiv_const_smul_field (𝕜 := ℝ) (f := fun y : Phys => fderiv ℝ f (a • y)) (a^2), Pi.smul_apply, fderiv_comp_smul, smul_smul, pow_succ a 2]
 
-private theorem hessian_continuousOn {f : Phys → ℝ} {U : Set Phys}
+theorem hessian_continuousOn {f : Phys → ℝ} {U : Set Phys}
     (hf : ContDiffOn ℝ ∞ f U) (hU : IsOpen U) : ContinuousOn (twoHoleHessian f) U :=
   (hf.fderiv_of_isOpen hU (m := ∞) (by simp)).continuousOn_fderiv_of_isOpen hU (by simp)
 
@@ -103,7 +103,7 @@ theorem twoHole_euclideanSmear_hessian {r : ℝ} {ρ : Phys → ℝ} (hρ : Gree
     have hxr : r < ‖x‖ := (le_max_left r 1).trans_lt (lt_of_not_ge hx)
     have eqn : F =ᶠ[𝓝 x] greenBareCoulomb := by
       filter_upwards [isOpen_lt continuous_const continuous_norm |>.mem_nhds hxr] with z hz
-      exact (sub_eq_zero.mp (pointShort_zero_outside newtonEnclosedMassLaw hρ hz.le)).symm
+      exact (sub_eq_zero.mp (pointShort_zero_outside hρ hz.le)).symm
     rw [hessian_congr eqn]
     have h₁ := pow_le_pow_left₀ (norm_nonneg (twoHoleHessian greenBareCoulomb x)) (hc x (norm_pos_iff.mp hx0)) 2
     have h₂ : 1+‖x‖^2 ≤ 2*‖x‖^2 := by nlinarith [one_le_pow₀ hx1 (n := 2)]
@@ -112,6 +112,5 @@ theorem twoHole_euclideanSmear_hessian {r : ℝ} {ρ : Phys → ℝ} (hρ : Gree
         mul_le_mul h₁ (pow_le_pow_left₀ (by positivity) h₂ _) (by positivity) (by positivity)
       _ = 8*C^2 := by field_simp; ring
       _ ≤ _ := le_max_right _ _
-
 
 end ThermalCrystals.Ground

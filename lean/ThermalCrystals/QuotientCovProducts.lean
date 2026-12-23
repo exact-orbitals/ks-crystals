@@ -1,16 +1,19 @@
-import ThermalCrystals.QuotientProducts
-import ThermalCrystals.QuotientCovGradient
+module
+
+public import ThermalCrystals.QuotientProducts
+public import ThermalCrystals.QuotientCovGradient
+public import ThermalCrystals.FourierCoefficients
+public import ThermalCrystals.PeriodicGreenSymbol
 
 /-!
-# Covariant weak derivatives of bounded periodic H¹ products
+# The covariant derivative of products
 
-The factors may belong to different Bloch fibres. Their momenta add, and complex
-conjugation reverses the momentum. Equalities are on the normalized cell a.e.
--/
+The factors may have different quasi-momenta. The quasi-momenta add, and complex conjugation
+changes the sign. The functions are bounded and in H¹. -/
 
 open MeasureTheory Filter
 open scoped ENNReal ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Quotient
 
 private theorem momentum_add (L : Lattice) (κ θ : Fin 3 → ℝ) (n k : Fin 3 → ℤ) :
@@ -32,15 +35,7 @@ private theorem momentum_neg (L : Lattice) (κ : Fin 3 → ℝ) (n : Fin 3 → �
   unfold Lattice.momentum
   rw [h, Matrix.mulVec_neg, smul_neg]
 
-private theorem ae_of_coeff {f g : Cell → ℂ} (hf : MemLp f 2 μcell) (hg : MemLp g 2 μcell)
-    (hc : ∀ n, coeff f n = coeff g n) : f =ᵐ[μcell] g := by
-  have heq : cellToLp hf = cellToLp hg := by
-    apply (UnitAddTorus.mFourierBasis (d := Fin 3)).repr.injective
-    ext n
-    simpa only [← coeff_eq_repr] using hc n
-  exact hf.coeFn_toLp.symm.trans (heq ▸ hg.coeFn_toLp : (cellToLp hf : Cell → ℂ) =ᵐ[μcell] g)
-
-/-- Weak Leibniz rule on the two Bloch fibres, with their momenta added. -/
+/-- The Leibniz rule for a product of functions with quasi-momenta `κ` and `θ`. -/
 theorem covGrad_mul_add (L : Lattice) (κ θ : Fin 3 → ℝ) {f g : Cell → ℂ}
     (hf : MemH1 f) (hg : MemH1 g) (hfB : MemLp f ∞ μcell) (hgB : MemLp g ∞ μcell) (i : Fin 3) :
     (covGrad L (κ+θ) (memH1_mul hf hg hfB hgB) i : Cell → ℂ) =ᵐ[μcell]
@@ -49,7 +44,7 @@ theorem covGrad_mul_add (L : Lattice) (κ θ : Fin 3 → ℝ) {f g : Cell → �
   have hdg := Lp.memLp (covGrad L θ hg i)
   have hr : MemLp (fun x => covGrad L κ hf i x * g x + f x * covGrad L θ hg i x) 2 μcell :=
     (hdf.fun_mul (r := 2) hgB).add (hfB.fun_mul (r := 2) hdg)
-  apply ae_of_coeff (Lp.memLp (covGrad L (κ+θ) (memH1_mul hf hg hfB hgB) i)) hr
+  apply eq_ae_of_coeff (Lp.memLp (covGrad L (κ+θ) (memH1_mul hf hg hfB hgB) i)) hr
   intro n
   rw [coeff_covGrad]
   symm
@@ -59,22 +54,22 @@ theorem covGrad_mul_add (L : Lattice) (κ θ : Fin 3 → ℝ) {f g : Cell → �
   rw [momentum_add L κ θ m k]
   simp [mul_add]
 
-/-- A periodic multiplier times an orbital in the κ fibre. -/
+/-- The Leibniz rule for a periodic function times a function with quasi-momentum `κ`. -/
 theorem covGrad_mul (L : Lattice) (κ : Fin 3 → ℝ) {f g : Cell → ℂ}
     (hf : MemH1 f) (hg : MemH1 g) (hfB : MemLp f ∞ μcell) (hgB : MemLp g ∞ μcell) (i : Fin 3) :
     (covGrad L κ (memH1_mul hf hg hfB hgB) i : Cell → ℂ) =ᵐ[μcell]
       fun x => covGrad L 0 hf i x * g x + f x * covGrad L κ hg i x := by
   simpa only [zero_add] using covGrad_mul_add L 0 κ hf hg hfB hgB i
 
-/-- Conjugation reverses the fibre in the physical weak covariant gradient. -/
+/-- The covariant derivative of the complex conjugate. -/
 theorem covGrad_conj (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ}
     (hf : MemH1 f) (i : Fin 3) :
     (covGrad L (-κ) (memH1_conj hf) i : Cell → ℂ) =ᵐ[μcell]
       fun x => conj (covGrad L κ hf i x) := by
   have hc : MemLp (fun x => conj (covGrad L κ hf i x)) 2 μcell := (Lp.memLp (covGrad L κ hf i)).star
-  apply ae_of_coeff (Lp.memLp (covGrad L (-κ) (memH1_conj hf) i)) hc
+  apply eq_ae_of_coeff (Lp.memLp (covGrad L (-κ) (memH1_conj hf) i)) hc
   intro n
-  rw [coeff_conjugate,coeff_covGrad,coeff_covGrad,coeff_conjugate,momentum_neg]
+  rw [coeff_conj,coeff_covGrad,coeff_covGrad,coeff_conj,momentum_neg]
   simp
 
 end ThermalCrystals.Quotient

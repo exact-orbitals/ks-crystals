@@ -1,81 +1,46 @@
-import ThermalCrystals.FermionSector
-import ThermalCrystals.Uniqueness.FourierPhysical
+module
 
-/-! # Fourier kinetic form on the physical many-electron supercell
+public import ThermalCrystals.FermionSector
+public import ThermalCrystals.Uniqueness.FourierModesCartesian
+public import ThermalCrystals.FourierCoefficients
 
-Throughout, `S` is the physical lattice (in applications `Λ.supercell L hL`).
-The configuration measure is the ordered physical space–spin measure.
--/
+/-!
+# The kinetic energy of `N` electrons in a periodic cell
 
-noncomputable section
+The states are functions in `L²` of the positions and spins of `N` electrons on the torus `ℝ³/S`,
+where `S` is a lattice, later `Λ.supercell L hL`. The kinetic energy and the spaces H¹ and H² are
+defined by the Fourier coefficients. -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Filter Topology Complex
 open scoped ComplexConjugate ENNReal
 
 namespace ThermalCrystals
 
-abbrev SectorFreq (N : ℕ) := Fin N → Fin 3 → ℤ
-abbrev SectorSpin (N : ℕ) := Fin N → Fin 2
-
 variable {N : ℕ}
 
-/-- Normalized one-particle wave with spin label `s`. -/
-private def spinWave (S : Lattice) (s : Fin 2) (n : Fin 3 → ℤ) (q : Cell × Fin 2) : ℂ :=
-  (constantOrbitalValue S * UnitAddTorus.mFourier n q.1) * (if q.2 = s then 1 else 0)
-
-private lemma continuous_spinWave (S : Lattice) (s : Fin 2) (n : Fin 3 → ℤ) :
-    Continuous (spinWave S s n) :=
-  (continuous_const.mul ((UnitAddTorus.mFourier n).continuous.comp continuous_fst)).mul
-    ((continuous_of_discreteTopology (f := fun t : Fin 2 => if t = s then (1 : ℂ) else 0)).comp
-      continuous_snd)
-
-/-- The tensor mode on ordered configurations. The factor per electron is `V^(-1/2)`. -/
-def sectorModeValue (S : Lattice) (s : SectorSpin N) (n : SectorFreq N)
-    (q : Fin N → Cell × Fin 2) : ℂ := ∏ i, spinWave S (s i) (n i) (q i)
-
-private theorem sectorMode_memLp (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) :
-    MemLp (sectorModeValue S s n) 2 (fermionConfigMeasure S N) := by
-  have h : Continuous (sectorModeValue S s n) :=
-    continuous_finsetProd _ fun i _ => (continuous_spinWave _ _ _).comp (continuous_apply i)
-  exact h.memLp_of_hasCompactSupport (HasCompactSupport.of_compactSpace _)
-
-/-- Plane wave in physical configuration L², including the spin Kronecker factors. -/
-def sectorMode (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) : SpaceSpinL2 S N :=
-  (sectorMode_memLp S s n).toLp _
+theorem sectorModeValue_eq (S : Lattice) (s : SectorSpin N) (n : SectorFreq N)
+    (x : SectorConfig N) : sectorModeValue S s n x =
+      ∏ i, (constantOrbitalValue S * UnitAddTorus.mFourier (n i) (x i).1) *
+        (if (x i).2 = s i then 1 else 0) := rfl
 
 theorem sectorMode_apply_ae (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) :
     ⇑(sectorMode S s n) =ᵐ[fermionConfigMeasure S N] sectorModeValue S s n :=
   (sectorMode_memLp S s n).coeFn_toLp
 
-/-- Physical Fourier coefficient. Integration against the normalized mode in physical
-volume supplies `V^N · V^(-N/2) = V^(N/2)` against reduced Haar probability. -/
-def sectorCoeff (S : Lattice) (f : SpaceSpinL2 S N) (s : SectorSpin N) (n : SectorFreq N) : ℂ :=
-  inner ℂ (sectorMode S s n) f
-
-/-- Half the sum of squared physical momenta. -/
-def sectorSymbol (S : Lattice) (n : SectorFreq N) : ℝ := ∑ i, S.kin 0 (n i)
-
 theorem sectorSymbol_nonneg (S : Lattice) (n : SectorFreq N) : 0 ≤ sectorSymbol S n := by
   unfold sectorSymbol Lattice.kin
   positivity
 
-/-- Physical H¹ form domain, in the orthonormal physical-volume basis. -/
+/-- The space H¹. -/
 def sectorMemH1 (S : Lattice) (f : SpaceSpinL2 S N) : Prop :=
   ∀ s, Summable fun n => (1 + 2 * sectorSymbol S n) * ‖sectorCoeff S f s n‖ ^ 2
 
-/-- Physical H² domain of the free kinetic multiplier. -/
-def sectorMemH2 (S : Lattice) (f : SpaceSpinL2 S N) : Prop :=
-  ∀ s, Summable fun n => (1 + 2 * sectorSymbol S n) ^ 2 * ‖sectorCoeff S f s n‖ ^ 2
-
-/-- The sesquilinear kinetic form on H¹. -/
+/-- The kinetic form on H¹. -/
 def sectorKin (S : Lattice) (f g : SpaceSpinL2 S N) : ℂ :=
   ∑ s : SectorSpin N, ∑' n : SectorFreq N,
     (sectorSymbol S n : ℂ) * (conj (sectorCoeff S f s n) * sectorCoeff S g s n)
-
-/-- The free kinetic operator, with its H² domain witness. -/
-def sectorKinOp (S : Lattice) (f : SpaceSpinL2 S N) (_hf : sectorMemH2 S f) : SpaceSpinL2 S N :=
-  ∑ s : SectorSpin N, ∑' n : SectorFreq N,
-    ((sectorSymbol S n : ℂ) * sectorCoeff S f s n) • sectorMode S s n
 
 private lemma spinWave_inner (S : Lattice) (s t : Fin 2) (n m : Fin 3 → ℤ) :
     ∫ q, conj (spinWave S s n q) * spinWave S t m q ∂spaceSpinMeasure S =
@@ -128,7 +93,7 @@ theorem sectorCoeff_mode (S : Lattice) (s t : SectorSpin N) (n m : SectorFreq N)
       (if s = t then 1 else 0) * (if n = m then 1 else 0) :=
   sectorMode_inner S s t n m
 
-/-- Reindex a particle-labelled tuple by a permutation. -/
+/-- A permutation acting on tuples labelled by the electrons. -/
 def sectorRelabel {α : Type*} (σ : Equiv.Perm (Fin N)) : (Fin N → α) ≃ (Fin N → α) :=
   Equiv.arrowCongr σ (Equiv.refl α)
 
@@ -148,7 +113,7 @@ theorem sectorMode_perm (S : Lattice) (σ : Equiv.Perm (Fin N)) (s : SectorSpin 
     ∏ i, spinWave S (s (σ.symm i)) (n (σ.symm i)) (x i)
   exact Fintype.prod_equiv σ _ _ (by simp)
 
-lemma coeff_relabel (S : Lattice) (σ : Equiv.Perm (Fin N)) (f : SpaceSpinL2 S N)
+lemma sectorCoeff_perm (S : Lattice) (σ : Equiv.Perm (Fin N)) (f : SpaceSpinL2 S N)
     (s : SectorSpin N) (n : SectorFreq N) :
     sectorCoeff S (fermionPerm S σ f) (sectorRelabel σ s) (sectorRelabel σ n) = sectorCoeff S f s n := by
   unfold sectorCoeff
@@ -158,7 +123,7 @@ lemma symbol_relabel (S : Lattice) (σ : Equiv.Perm (Fin N)) (n : SectorFreq N) 
     sectorSymbol S (sectorRelabel σ n) = sectorSymbol S n :=
   Fintype.sum_equiv σ.symm _ _ (by simp [sectorRelabel])
 
-/-- Reindexing particle labels preserves the physical Sobolev domains. -/
+/-- Permutations of the electrons preserve H¹. -/
 theorem sectorMemH1_perm (S : Lattice) (σ : Equiv.Perm (Fin N)) {f : SpaceSpinL2 S N}
     (hf : sectorMemH1 S f) : sectorMemH1 S (fermionPerm S σ f) := by
   intro s
@@ -169,9 +134,9 @@ theorem sectorMemH1_perm (S : Lattice) (σ : Equiv.Perm (Fin N)) {f : SpaceSpinL
   change Summable F
   apply (e.summable_iff (f := F)).mp
   change Summable (fun n : SectorFreq N => F (e n))
-  simpa only [F, e, symbol_relabel, coeff_relabel] using hf s
+  simpa only [F, e, symbol_relabel, sectorCoeff_perm] using hf s
 
-/-- Each of the 3N reduced indices lies in the same interval [-M,M]. -/
+/-- The frequencies with all `3N` components in `[-M,M]`. -/
 def sectorCutoff (N M : ℕ) : Finset (SectorFreq N) :=
   Finset.Icc (fun _ _ => -(M : ℤ)) (fun _ _ => (M : ℤ))
 
@@ -180,7 +145,7 @@ theorem mem_sectorCutoff {M : ℕ} {n : SectorFreq N} :
   simp only [sectorCutoff, Finset.mem_Icc, Pi.le_def, abs_le]
   aesop
 
-/-- Symmetric finite Fourier projection in ordered configuration L². -/
+/-- The part of a state with frequencies in `sectorCutoff N M`. -/
 def sectorTruncate (S : Lattice) (M : ℕ) (f : SpaceSpinL2 S N) : SpaceSpinL2 S N :=
   ∑ s : SectorSpin N, ∑ n ∈ sectorCutoff N M, sectorCoeff S f s n • sectorMode S s n
 
@@ -192,7 +157,14 @@ theorem sectorCoeff_truncate (S : Lattice) (M : ℕ) (f : SpaceSpinL2 S N)
   simp [sectorCoeff, sectorTruncate, inner_sum, inner_smul_right, sectorMode_inner,
     mul_ite, Finset.sum_ite_eq]
 
-private lemma modeValue_eq_zero (S : Lattice) (s : SectorSpin N) (n : SectorFreq N)
+/-- A finite Fourier sum has two derivatives in `L²`. -/
+theorem sectorTruncate_memH2 (S : Lattice) (M : ℕ) (f : SpaceSpinL2 S N) :
+    sectorMemH2 S (sectorTruncate S M f) := by
+  intro s
+  refine summable_of_ne_finset_zero (s := sectorCutoff N M) fun n hn => ?_
+  simp [sectorCoeff_truncate, hn]
+
+lemma modeValue_eq_zero (S : Lattice) (s : SectorSpin N) (n : SectorFreq N)
     (x : Fin N → Cell × Fin 2) (h : (fun i => (x i).2) ≠ s) : sectorModeValue S s n x = 0 := by
   obtain ⟨i,hi⟩ := Function.ne_iff.mp h
   exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp [spinWave, hi])
@@ -215,7 +187,7 @@ theorem sectorTruncate_perm (S : Lattice) (M : ℕ) (σ : Equiv.Perm (Fin N)) (f
   apply Finset.sum_equiv (sectorRelabel σ)
   · exact fun n => (cutoff_relabel σ M n).symm
   · intro n _
-    rw [coeff_relabel]
+    rw [sectorCoeff_perm]
 
 theorem sectorKin_summable (S : Lattice) {f g : SpaceSpinL2 S N}
     (hf : sectorMemH1 S f) (hg : sectorMemH1 S g) (s : SectorSpin N) :
@@ -243,7 +215,7 @@ theorem sectorCutoff_tendsto (N : ℕ) : Tendsto (sectorCutoff N) atTop atTop :=
     rw [← Int.natCast_natAbs]
     exact_mod_cast h
 
-/-- Convergence of the projections in the squared physical H¹ form norm. -/
+/-- The truncations of an H¹ state converge to it in H¹. -/
 theorem sectorTruncate_tendsto (S : Lattice) (f : SpaceSpinL2 S N) (hf : sectorMemH1 S f) :
     Tendsto (fun M => ∑ s : SectorSpin N, ∑' n : SectorFreq N,
       (1 + 2 * sectorSymbol S n) * ‖sectorCoeff S (f - sectorTruncate S M f) s n‖ ^ 2)
@@ -294,14 +266,16 @@ theorem sectorKinOp_summable (S : Lattice) (f : SpaceSpinL2 S N) (hf : sectorMem
   gcongr
   linarith
 
-/-! ## Completeness of the space–spin Fourier basis -/
+/-! ## Completeness of the plane waves -/
 
-private abbrev SectorIndex (N : ℕ) := SectorSpin N × SectorFreq N
-abbrev SectorConfig (N : ℕ) := Fin N → Cell × Fin 2
+/-- The spins and the frequencies that label a mode of `N` electrons. -/
+abbrev SectorIndex (N : ℕ) := SectorSpin N × SectorFreq N
+/-- The torus of dimension `3N`. -/
 private abbrev Flat (N : ℕ) := UnitAddTorus (Fin N × Fin 3)
 
-/-- Collect the reduced spatial coordinates into the standard 3N-torus. -/
+/-- The spatial coordinates of all electrons as a point of a torus of dimension `3N`. -/
 private def flatten (q : SectorConfig N) : Flat N := fun ij => (q ij.1).1 ij.2
+/-- The configuration with spins `s` and spatial coordinates `θ`. -/
 private def pack (s : SectorSpin N) (θ : Flat N) : SectorConfig N :=
   fun i => (fun j => θ (i,j), s i)
 
@@ -312,8 +286,11 @@ private lemma pack_continuous (s : SectorSpin N) : Continuous (pack s) := by
   unfold pack
   fun_prop
 
+/-- Frequencies of `N` electrons as frequencies on this torus. -/
 private abbrev flatFreq : SectorFreq N ≃ ((Fin N × Fin 3) → ℤ) := Equiv.curry _ _ _ |>.symm
 
+/-- A function of the spatial coordinates as a function of the configuration that vanishes unless
+the spins are `s`. -/
 private def extendSpin (s : SectorSpin N) (u : C(Flat N, ℂ)) : C(SectorConfig N, ℂ) :=
   { toFun := fun q => (if (fun i => (q i).2) = s then 1 else 0) * u (flatten q)
     continuous_toFun := ((continuous_of_discreteTopology (f := fun t : SectorSpin N =>
@@ -328,10 +305,10 @@ private lemma extendSpin_continuous (s : SectorSpin N) : Continuous (extendSpin 
   rw [h]
   exact continuous_const.mul (ContinuousMap.continuous_precomp π)
 
-/-- The normalized Fourier mode as a continuous periodic representative. -/
+/-- The product of plane waves as a continuous function. -/
 def sectorModeContinuous (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) : C(SectorConfig N, ℂ) :=
-  ⟨sectorModeValue S s n, continuous_finsetProd _ fun i _ =>
-    (continuous_spinWave _ _ _).comp (continuous_apply i)⟩
+  ⟨sectorModeValue S s n, by
+    exact continuous_finsetProd _ fun i _ => (continuous_spinWave _ _ _).comp (continuous_apply i)⟩
 
 private lemma modeC_eq_extend (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) :
     sectorModeContinuous S s n = (constantOrbitalValue S ^ N) • extendSpin s (UnitAddTorus.mFourier (flatFreq n)) := by
@@ -382,13 +359,14 @@ private theorem modeC_dense (S : Lattice) :
   rw [hsum]
   exact U.sum_mem fun s _ => hall s _
 
-private instance : BorelSpace (SectorConfig N) := by
+instance : BorelSpace (SectorConfig N) := by
   change BorelSpace (Fin N → Cell × Fin 2)
   let : BorelSpace (Fin 2) := ⟨by rw [borel_eq_top_of_discrete]; rfl⟩
   let : BorelSpace Cell := by unfold Cell UnitAddTorus; infer_instance
   let : BorelSpace (Cell × Fin 2) := by infer_instance
   exact Pi.borelSpace
 
+/-- The products of plane waves as a Hilbert basis. -/
 private def sectorBasis (S : Lattice) (N : ℕ) :
     HilbertBasis (SectorIndex N) ℂ (SpaceSpinL2 S N) := by
   classical
@@ -419,7 +397,7 @@ theorem sector_parseval (S : Lattice) (f g : SpaceSpinL2 S N) :
   simpa only [sectorCoeff, inner_conj_symm, sectorBasis_apply] using
     (sectorBasis S N).hasSum_inner_mul_inner f g
 
-/-- On the H² domain the operator synthesized in L² has precisely the physical multiplier. -/
+/-- The Fourier coefficients of the kinetic operator applied to a state. -/
 theorem sectorCoeff_kinOp (S : Lattice) (f : SpaceSpinL2 S N) (hf : sectorMemH2 S f)
     (s : SectorSpin N) (n : SectorFreq N) :
     sectorCoeff S (sectorKinOp S f hf) s n = (sectorSymbol S n : ℂ) * sectorCoeff S f s n := by
@@ -430,7 +408,7 @@ theorem sectorCoeff_kinOp (S : Lattice) (f : SpaceSpinL2 S N) (hf : sectorMemH2 
   simp_rw [ContinuousLinearMap.map_tsum _ (sectorKinOp_summable S f hf _)]
   simp [innerSL_apply_apply, sectorMode_inner, mul_ite]
 
-/-- The H² domain is contained in the H¹ form domain. -/
+/-- The space H² is contained in H¹. -/
 theorem sectorMemH2.memH1 {S : Lattice} {f : SpaceSpinL2 S N} (hf : sectorMemH2 S f) :
     sectorMemH1 S f := by
   intro s
@@ -441,7 +419,7 @@ theorem sectorMemH2.memH1 {S : Lattice} {f : SpaceSpinL2 S N} (hf : sectorMemH2 
     gcongr
     nlinarith [sq_nonneg (sectorSymbol S n)]
 
-/-- The H² multiplier represents the form against every H¹ test. -/
+/-- The kinetic form is the inner product with the kinetic operator. -/
 theorem sectorKin_eq_inner_kinOp (S : Lattice) (f g : SpaceSpinL2 S N)
     (hf : sectorMemH1 S f) (hg : sectorMemH2 S g) :
     sectorKin S f g = inner ℂ f (sectorKinOp S g hg) := by
@@ -450,16 +428,15 @@ theorem sectorKin_eq_inner_kinOp (S : Lattice) (f g : SpaceSpinL2 S N)
   rw [← h.tsum_eq, h.summable.tsum_prod' (sectorKin_summable S hf hg.memH1), tsum_fintype]
   rfl
 
-/-! ## Physical derivatives
+/-! ## Derivatives under translations
 
-Differentiate translations in the physical coordinates of each electron. Their
-strong L² derivatives agree with the ordinary gradients of smooth periodic
-functions. The definition also gives the weak derivatives on their natural domain.
+The weak derivatives are the derivatives in `L²` of translations of the position of one electron.
 -/
 
 open scoped ContDiff
 
-/-- Translate ordered physical coordinates and keep their spin labels. -/
+/-- The translation of the positions of the electrons by the vectors `h i`. The spins do not
+change. -/
 def sectorDisplace (S : Lattice) (h : Fin N → Phys) (q : SectorConfig N) : SectorConfig N :=
   fun i => (toCell (toCoord S (h i)) + (q i).1, (q i).2)
 
@@ -473,21 +450,18 @@ lemma sectorDisplace_preserving (S : Lattice) (h : Fin N → Phys) :
     exact measurePreserving_add_left _ _
   exact (hm.smul_measure _).prod (MeasurePreserving.id (Measure.count : Measure (Fin 2)))
 
-/-- Pull back along independent translations of the electrons by physical vectors. -/
+/-- The action of these translations on states. -/
 def sectorTranslate (S : Lattice) (h : Fin N → Phys) : SpaceSpinL2 S N →ₗᵢ[ℂ] SpaceSpinL2 S N :=
   Lp.compMeasurePreservingₗᵢ ℂ _ (sectorDisplace_preserving S h)
 
+/-- The factor by which a translation multiplies a product of plane waves. -/
 def sectorPhase (S : Lattice) (n : SectorFreq N) (h : Fin N → Phys) : ℂ :=
   ∏ i, S.lift (UnitAddTorus.mFourier (n i)) (h i)
 
-private lemma char_add (n : Fin 3 → ℤ) (x y : Cell) :
-    UnitAddTorus.mFourier n (x+y) = UnitAddTorus.mFourier n x * UnitAddTorus.mFourier n y := by
-  simp [UnitAddTorus.mFourier, fourier_apply, AddCircle.toCircle_add, Finset.prod_mul_distrib]
-
-private lemma sectorModeValue_displace (S : Lattice) (h : Fin N → Phys) (s : SectorSpin N)
+lemma sectorModeValue_displace (S : Lattice) (h : Fin N → Phys) (s : SectorSpin N)
     (n : SectorFreq N) (q : SectorConfig N) :
     sectorModeValue S s n (sectorDisplace S h q) = sectorPhase S n h * sectorModeValue S s n q := by
-  simp only [sectorModeValue, spinWave, sectorDisplace, char_add, sectorPhase, ← Finset.prod_mul_distrib]
+  simp only [sectorModeValue, spinWave, sectorDisplace, mFourier_add, sectorPhase, ← Finset.prod_mul_distrib]
   apply Finset.prod_congr rfl
   intro i _
   change (constantOrbitalValue S * (_ * _) * _) = _ * (constantOrbitalValue S * _ * _)
@@ -518,7 +492,7 @@ theorem sectorCoeff_translate (S : Lattice) (h : Fin N → Phys) (f : SpaceSpinL
   unfold sectorCoeff
   rw [← ht, ← mul_assoc, hc, one_mul]
 
-/-- Physical displacement along Cartesian component j of electron i. -/
+/-- The displacement of electron `i` by `t` along the axis `j`. -/
 def sectorAxis (i : Fin N) (j : Fin 3) (t : ℝ) : Fin N → Phys :=
   Pi.single i (t • EuclideanSpace.single j 1)
 
@@ -532,11 +506,11 @@ lemma sectorPhase_axis (S : Lattice) (n : SectorFreq N) (i : Fin N) (j : Fin 3) 
     simp [sectorAxis, Pi.single_eq_of_ne hk, Uniqueness.lift_mFourier_exp]
   · simp
 
-/-- L² physical directional derivative in the j-th Cartesian coordinate of electron i. -/
+/-- The derivative of a state in the coordinate `j` of electron `i`. -/
 def sectorGradient (S : Lattice) (f : SpaceSpinL2 S N) (i : Fin N) (j : Fin 3) : SpaceSpinL2 S N :=
   deriv (fun t => sectorTranslate S (sectorAxis i j t) f) 0
 
-/-- Smooth periodic vectors under the independent physical translations on the torus. -/
+/-- The state is smooth under translations of the electrons. -/
 def SectorSmooth (S : Lattice) (f : SpaceSpinL2 S N) : Prop :=
   ContDiff ℝ ∞ (fun h : Fin N → Phys => sectorTranslate S h f)
 
@@ -587,7 +561,7 @@ theorem SectorSmooth.memH1 {S : Lattice} {f : SpaceSpinL2 S N} (hf : SectorSmoot
     Complex.norm_real, Real.norm_eq_abs, mul_pow, sq_abs]
   simp [sectorSymbol, Lattice.kin, ← Finset.sum_mul, ← Finset.mul_sum, add_mul]
 
-private theorem kin_of_gradient_coeff (S : Lattice) (f g : SpaceSpinL2 S N)
+theorem kin_of_gradient_coeff (S : Lattice) (f g : SpaceSpinL2 S N)
     (df dg : Fin N → Fin 3 → SpaceSpinL2 S N)
     (hdf : ∀ i j s n, sectorCoeff S (df i j) s n = (I * (S.momentum 0 (n i) j : ℂ)) * sectorCoeff S f s n)
     (hdg : ∀ i j s n, sectorCoeff S (dg i j) s n = (I * (S.momentum 0 (n i) j : ℂ)) * sectorCoeff S g s n) :
@@ -616,8 +590,8 @@ private theorem kin_of_gradient_coeff (S : Lattice) (f g : SpaceSpinL2 S N)
   rw [← h.tsum_eq, h.summable.tsum_prod, tsum_fintype]
   rfl
 
-/-- The physical kinetic form is half the sum of Cartesian gradient pairings on smooth
-periodic states. Each derivative is taken with respect to a physical displacement in L². -/
+/-- The kinetic form of smooth states is half the sum of the inner products of their partial
+derivatives. -/
 theorem sectorKin_eq_gradPairing (S : Lattice) (f g : SpaceSpinL2 S N)
     (hf : SectorSmooth S f) (hg : SectorSmooth S g) :
     sectorKin S f g = (1 / 2 : ℂ) * ∑ i, ∑ j,
@@ -635,7 +609,7 @@ theorem sectorMode_smooth (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) :
     fun_prop
   fun_prop
 
-/-- The symmetric truncation consists of smooth periodic states even for rough input. -/
+/-- The truncation of every state is smooth. -/
 theorem sectorTruncate_smooth (S : Lattice) (M : ℕ) (f : SpaceSpinL2 S N) :
     SectorSmooth S (sectorTruncate S M f) := by
   unfold SectorSmooth sectorTruncate
@@ -648,7 +622,7 @@ theorem sectorTruncate_smooth (S : Lattice) (M : ℕ) (f : SpaceSpinL2 S N) :
   unfold SectorSmooth at h
   fun_prop
 
-/-- The same finite projections converge in physical configuration L² for every state. -/
+/-- The truncations of every state converge to it in `L²`. -/
 theorem sectorTruncate_tendsto_L2 (S : Lattice) (f : SpaceSpinL2 S N) :
     Tendsto (fun M => sectorTruncate S M f) atTop (𝓝 f) := by
   classical
@@ -667,8 +641,13 @@ theorem sectorTruncate_tendsto_L2 (S : Lattice) (f : SpaceSpinL2 S N) :
   simpa only [B, Finset.sum_product, HilbertBasis.repr_apply_apply,
     sectorBasis_apply, sectorCoeff, sectorTruncate] using h
 
-/-- A single wave belongs to H²; its output under the operator is the same wave
-multiplied by half the total squared physical momentum. -/
+/-- Two states with the same coefficients are equal. -/
+theorem sector_ext_coeff (S : Lattice) {u v : SpaceSpinL2 S N}
+    (h : ∀ s n, sectorCoeff S u s n = sectorCoeff S v s n) : u = v :=
+  tendsto_nhds_unique (sectorTruncate_tendsto_L2 S u)
+    ((sectorTruncate_tendsto_L2 S v).congr fun m => by simp only [sectorTruncate, h])
+
+/-- A product of plane waves is in H². -/
 theorem sectorMode_memH2 (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) :
     sectorMemH2 S (sectorMode S s n) := by
   classical
@@ -691,6 +670,12 @@ theorem sectorKin_conj (S : Lattice) (f g : SpaceSpinL2 S N) :
   classical
   simp [sectorKin, map_sum, RCLike.conj_tsum, mul_comm, mul_left_comm, mul_assoc]
 
+theorem sectorKinOp_symm (S : Lattice) (u v : SpaceSpinL2 S N) (hu : sectorMemH2 S u)
+    (hv : sectorMemH2 S v) :
+    inner ℂ u (sectorKinOp S v hv) = inner ℂ (sectorKinOp S u hu) v := by
+  rw [← sectorKin_eq_inner_kinOp S u v hu.memH1 hv, ← inner_conj_symm,
+    ← sectorKin_eq_inner_kinOp S v u hv.memH1 hu, sectorKin_conj]
+
 theorem sectorKin_smul_right (S : Lattice) (f g : SpaceSpinL2 S N) (c : ℂ) :
     sectorKin S f (c • g) = c * sectorKin S f g := by
   classical
@@ -711,7 +696,7 @@ theorem sectorKin_add_right (S : Lattice) (f g h : SpaceSpinL2 S N)
   rw [← (sectorKin_summable S hf hg s).tsum_add (sectorKin_summable S hf hh s)]
   simp [sectorCoeff, inner_add_right, mul_add]
 
-theorem sectorKin_self_nonneg (S : Lattice) (f : SpaceSpinL2 S N) (_hf : sectorMemH1 S f) :
+theorem sectorKin_self_nonneg (S : Lattice) (f : SpaceSpinL2 S N) :
     (sectorKin S f f).im = 0 ∧ 0 ≤ (sectorKin S f f).re := by
   have hterm (s : SectorSpin N) (n : SectorFreq N) :
       (sectorSymbol S n : ℂ) * (conj (sectorCoeff S f s n) * sectorCoeff S f s n) =
@@ -723,15 +708,15 @@ theorem sectorKin_self_nonneg (S : Lattice) (f : SpaceSpinL2 S N) (_hf : sectorM
   rw [hreal]
   exact ⟨rfl, Finset.sum_nonneg fun s _ => tsum_nonneg fun n => mul_nonneg (sectorSymbol_nonneg S n) (sq_nonneg _)⟩
 
-/-! ## Classical periodic representatives -/
+/-! ## Continuous representatives -/
 
-/-- Pointwise Cartesian partial derivatives of a periodic representative. The argument t
-is physical distance, so the gradient is with respect to x and not the reduced angle θ. -/
-def HasSectorPhysicalGradient (S : Lattice) (u : C(SectorConfig N, ℂ)) (d : Fin N → Fin 3 → C(SectorConfig N, ℂ)) : Prop :=
+/-- The continuous functions `d i j` are the partial derivatives of `u` in the coordinates `j` of
+the electrons `i`, at every point. The coordinates are those of `ℝ³`, not the reduced ones. -/
+def HasSectorGradient (S : Lattice) (u : C(SectorConfig N, ℂ)) (d : Fin N → Fin 3 → C(SectorConfig N, ℂ)) : Prop :=
   ∀ i j q t, HasDerivAt (fun τ => u (sectorDisplace S (sectorAxis i j τ) q))
     (d i j (sectorDisplace S (sectorAxis i j t) q)) t
 
-/-- The continuous periodic representative as a physical space–spin L² vector. -/
+/-- A continuous function of the configuration as a state. -/
 abbrev continuousSectorLp (S : Lattice) (u : C(SectorConfig N, ℂ)) : SpaceSpinL2 S N :=
   ContinuousMap.toLp (E := ℂ) 2 (fermionConfigMeasure S N) ℂ u
 
@@ -742,10 +727,9 @@ lemma sectorDisplace_axis_zero (S : Lattice) (i : Fin N) (j : Fin 3) (q : Sector
   have hz : toCell (toCoord S (0 : Phys)) = 0 := by ext j; simp [toCell, toCoord, Matrix.mulVec, dotProduct]
   simp [hz]
 
-/-- A smooth Fourier mode has the ordinary physical gradient i p times the mode in
-each Cartesian component. This supplies a nonzero test of the pointwise interface. -/
+/-- The partial derivatives of a product of plane waves are `i p` times it. -/
 theorem sectorMode_classicalGradient (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) :
-    HasSectorPhysicalGradient S (sectorModeContinuous S s n) (fun i j =>
+    HasSectorGradient S (sectorModeContinuous S s n) (fun i j =>
       (I * (S.momentum 0 (n i) j : ℂ)) • sectorModeContinuous S s n) := by
   intro i j q t
   let v := EuclideanSpace.single j (1 : ℝ)
@@ -759,5 +743,117 @@ theorem sectorMode_classicalGradient (S : Lattice) (s : SectorSpin N) (n : Secto
     ((I * (S.momentum 0 (n i) j : ℂ)) * sectorModeValue S s n (sectorDisplace S (sectorAxis i j t) q)) t
   simp_rw [sectorModeValue_displace]
   simpa only [mul_assoc] using hphase.mul_const (sectorModeValue S s n q)
+
+/-- The continuous representative of a Fourier mode is the mode. -/
+theorem continuousSectorLp_sectorMode (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) :
+    continuousSectorLp S (sectorModeContinuous S s n) = sectorMode S s n := by
+  apply Lp.ext
+  exact (ContinuousMap.coeFn_toLp (p := 2) (𝕜 := ℂ) (fermionConfigMeasure S N)
+    (sectorModeContinuous S s n)).trans (sectorMode_apply_ae S s n).symm
+
+/-- The factor `i pⱼ` by which the derivative in the coordinate `j` of electron `i` acts on the
+mode `n`. -/
+def sectorGradFactor (S : Lattice) (i : Fin N) (j : Fin 3) (n : SectorFreq N) : ℂ :=
+  I * (S.momentum 0 (n i) j : ℂ)
+
+theorem momentum_sq_le (S : Lattice) (n : SectorFreq N) (i : Fin N) (j : Fin 3) :
+    S.momentum 0 (n i) j ^ 2 ≤ 2 * sectorSymbol S n := by
+  have h := Finset.single_le_sum (s := Finset.univ) (f := fun k => S.kin 0 (n k))
+    (fun k _ => by unfold Lattice.kin; positivity) (Finset.mem_univ i)
+  have hh := Finset.single_le_sum (s := Finset.univ) (f := fun a => S.momentum 0 (n i) a ^ 2)
+    (fun a _ => sq_nonneg _) (Finset.mem_univ j)
+  change _ ≤ sectorSymbol S n at h
+  unfold Lattice.kin at h
+  linarith
+
+theorem sectorGradFactor_normSq_le (S : Lattice) (i : Fin N) (j : Fin 3) (n : SectorFreq N) :
+    ‖sectorGradFactor S i j n‖ ^ 2 ≤ 1 + 2 * sectorSymbol S n := by
+  simp only [sectorGradFactor, norm_mul, Complex.norm_I, one_mul, Complex.norm_real,
+    Real.norm_eq_abs, sq_abs]
+  linarith [momentum_sq_le S n i j]
+
+/-- The symbols of one and of two derivatives are bounded by `1 + 2k`, where `k` is the kinetic
+energy of the mode. -/
+theorem sectorGradFactor_bounds (S : Lattice) (i : Fin N) (j : Fin 3) (n : SectorFreq N) :
+    ‖sectorGradFactor S i j n‖ ≤ 1 + 2 * sectorSymbol S n ∧
+    ‖sectorGradFactor S i j n * sectorGradFactor S i j n‖ ≤ 1 + 2 * sectorSymbol S n := by
+  have h := sectorGradFactor_normSq_le S i j n
+  refine ⟨?_, by rwa [norm_mul, ← sq]⟩
+  nlinarith [sq_nonneg (‖sectorGradFactor S i j n‖ - 1), sectorSymbol_nonneg S n]
+
+/-- Parseval's identity for the Fourier coefficients of an `N`-electron vector. -/
+theorem hasSum_norm_sectorCoeff_sq (S : Lattice) (u : SpaceSpinL2 S N) :
+    HasSum (fun a : SectorIndex N => ‖sectorCoeff S u a.1 a.2‖ ^ 2) (‖u‖ ^ 2) := by
+  have eq (z : ℂ) : (conj z * z).re = ‖z‖ ^ 2 := by
+    rw [Complex.conj_mul', ← Complex.ofReal_pow, Complex.ofReal_re]
+  have ip : (inner ℂ u u).re = ‖u‖ ^ 2 := by
+    rw [inner_self_eq_norm_sq_to_K]
+    change ((‖u‖ : ℂ) ^ 2).re = _
+    rw [← Complex.ofReal_pow, Complex.ofReal_re]
+  simpa only [eq, ip] using Complex.hasSum_re (sector_parseval S u u)
+
+private theorem continuous_sectorDisplace (S : Lattice) (h : Fin N → Phys) :
+    Continuous (sectorDisplace S h) := by
+  unfold sectorDisplace
+  fun_prop
+
+private theorem translatedMode_integral (S : Lattice) (u : C(SectorConfig N, ℂ))
+    (h : Fin N → Phys) (s : SectorSpin N) (m : SectorFreq N) :
+    (∫ q, conj (sectorModeContinuous S s m q) * u (sectorDisplace S h q)
+        ∂fermionConfigMeasure S N) =
+      sectorCoeff S (sectorTranslate S h (continuousSectorLp S u)) s m := by
+  rw [sectorCoeff, L2.inner_def]
+  apply integral_congr_ae
+  have ht := Lp.coeFn_compMeasurePreserving (continuousSectorLp S u)
+    (sectorDisplace_preserving S h)
+  filter_upwards [sectorMode_apply_ae S s m, ht,
+    (sectorDisplace_preserving S h).quasiMeasurePreserving.ae
+      (ContinuousMap.coeFn_toLp (p := 2) (𝕜 := ℂ) (fermionConfigMeasure S N) u)] with q h₁ h₂ h₃
+  change _ = inner ℂ (sectorMode S s m q) ((Lp.compMeasurePreserving _ _ _) q)
+  simp only [RCLike.inner_apply, h₁, h₂, Function.comp_apply, h₃]
+  exact mul_comm _ _
+
+/-- **Fourier coefficients of a classical gradient.** If the continuous function `u` has the
+continuous Cartesian derivatives `d`, the coefficients of `d i j` are `i p_{i,j}` times
+those of `u`. -/
+theorem sectorCoeff_of_gradient (S : Lattice) (u : C(SectorConfig N, ℂ))
+    (d : Fin N → Fin 3 → C(SectorConfig N, ℂ)) (hd : HasSectorGradient S u d)
+    (i : Fin N) (j : Fin 3) (s : SectorSpin N) (m : SectorFreq N) :
+    sectorCoeff S (continuousSectorLp S (d i j)) s m =
+      sectorGradFactor S i j m * sectorCoeff S (continuousSectorLp S u) s m := by
+  let χ := sectorModeContinuous S s m
+  let shift := fun t => sectorDisplace S (sectorAxis i j t)
+  let F (t : ℝ) (q : SectorConfig N) := conj (χ q) * u (shift t q)
+  let D (t : ℝ) (q : SectorConfig N) := conj (χ q) * d i j (shift t q)
+  have hc (w : C(SectorConfig N, ℂ)) (t : ℝ) : Continuous (fun q => conj (χ q) * w (shift t q)) :=
+    (Complex.continuous_conj.comp χ.continuous).mul
+      (w.continuous.comp (continuous_sectorDisplace S _))
+  have hi := hasDerivAt_integral_of_dominated_loc_of_deriv_le (μ := fermionConfigMeasure S N)
+    (F := F) (F' := D) (bound := fun _ => ‖χ‖ * ‖d i j‖) (x₀ := (0 : ℝ)) (s := Set.univ)
+    Filter.univ_mem
+    (Eventually.of_forall fun t => (hc u t).aestronglyMeasurable)
+    ((hc u 0).integrable_of_hasCompactSupport (.of_compactSpace _))
+    ((hc (d i j) 0).aestronglyMeasurable)
+    (ae_of_all _ fun q t _ => by
+      dsimp only [D]; rw [norm_mul, Complex.norm_conj]
+      exact mul_le_mul (χ.norm_coe_le_norm q) ((d i j).norm_coe_le_norm _) (norm_nonneg _)
+        (norm_nonneg _))
+    (integrable_const _) (ae_of_all _ fun q t _ => (hd i j q t).const_mul _)
+  have hv (t : ℝ) : (∫ q, F t q ∂fermionConfigMeasure S N) =
+      sectorPhase S m (sectorAxis i j t) * sectorCoeff S (continuousSectorLp S u) s m :=
+    (translatedMode_integral S u _ s m).trans (sectorCoeff_translate ..)
+  have hh := hi.2
+  rw [show (fun t => ∫ q, F t q ∂fermionConfigMeasure S N) = _ from funext hv] at hh
+  have hD : (∫ q, D 0 q ∂fermionConfigMeasure S N) =
+      sectorCoeff S (continuousSectorLp S (d i j)) s m := by
+    rw [sectorCoeff, L2.inner_def]
+    apply integral_congr_ae
+    filter_upwards [sectorMode_apply_ae S s m, ContinuousMap.coeFn_toLp (p := 2) (𝕜 := ℂ)
+      (fermionConfigMeasure S N) (d i j)] with q hx hy
+    change conj (sectorModeValue S s m q) * d i j (sectorDisplace S (sectorAxis i j 0) q) =
+      (continuousSectorLp S (d i j)) q * conj ((sectorMode S s m) q)
+    rw [sectorDisplace_axis_zero, hx, hy, mul_comm]
+  rw [hD] at hh
+  exact hh.unique ((sectorPhase_axis_deriv S m i j).mul_const _)
 
 end ThermalCrystals

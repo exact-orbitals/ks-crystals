@@ -1,12 +1,17 @@
-import ThermalCrystals.Uniqueness.Gibbs
+module
+
+public import ThermalCrystals.Uniqueness.Gibbs
+
+/-! A Hermitian form that is bounded below dominates the sum of its eigenvalues weighted by the
+squared coefficients. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal InnerProductSpace ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- Finite spectral lower bound for a positive Hermitian form. Only a finite
-projection is inserted into the form, so no continuity in the ambient L² norm
-or infinite form expansion is assumed. -/
+/-- For a nonnegative form, a finite sum of the eigenvalues times the squared coefficients of `x`
+is at most the form at `x`. -/
 theorem finite_positive_form_spectral_le {D ι : Type*} [AddCommGroup D] [Module ℂ D] [DecidableEq ι]
     (q h : D →ₗ⋆[ℂ] D →ₗ[ℂ] ℂ) (hq : q.IsSymm)
     (hnon : ∀ x, 0 ≤ (q x x).re) (b : ι → D) (ε : ι → ℝ)
@@ -56,8 +61,8 @@ theorem finite_positive_form_spectral_le {D ι : Type*} [AddCommGroup D] [Module
   change a ≤ _
   linarith
 
-/-- Countable spectral energy summability and the lower bound follow together
-from finite projections and positivity. The series is not assumed summable. -/
+/-- For a nonnegative form, the sum over all eigenvalues converges and is at most the form at `x`,
+whatever `x` is. -/
 theorem positive_form_spectral_le {D ι : Type*} [AddCommGroup D] [Module ℂ D]
     [DecidableEq ι] (q h : D →ₗ⋆[ℂ] D →ₗ[ℂ] ℂ) (hq : q.IsSymm)
     (hnon : ∀ x, 0 ≤ (q x x).re) (b : ι → D) (ε : ι → ℝ)

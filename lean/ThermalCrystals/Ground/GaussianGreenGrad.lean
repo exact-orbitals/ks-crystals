@@ -1,4 +1,6 @@
-import ThermalCrystals.Ground.GaussianGreen
+module
+
+public import ThermalCrystals.Ground.GaussianGreen
 
 /-!
 # First-order Gaussian Green identity for periodic lifts
@@ -13,7 +15,7 @@ the integral sign, to obtain the transforms of `⟪v,x⟫ k_r` and `⟪v,x⟫² 
 Fourier representation `integral_gauss_lift_eq_tsum` of Gaussian weights against periodic lifts.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter Complex
 open scoped ENNReal Real InnerProductSpace

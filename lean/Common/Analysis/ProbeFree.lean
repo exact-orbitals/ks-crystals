@@ -1,18 +1,17 @@
-import Common.Analysis.Defs
+module
 
-/-! # Shared analysis lemmas: ProbeFree
+public import Common.Analysis.Defs
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # Integrals of the Coulomb kernel over balls -/
 
 open MeasureTheory Filter Set Topology
 open scoped ContDiff ENNReal InnerProductSpace
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace CoulombSystems.ProbeFree
 
-open RealAnalysis.C2WeakGradient CoulombSystems
+open RealAnalysis.WeakGradient CoulombSystems
 
 lemma integrableOn_norm_inv_ball (r : ℝ) :
     IntegrableOn (fun z : R3 => ‖z‖⁻¹) (Metric.ball 0 r) vol3 := by
@@ -96,22 +95,12 @@ theorem lintegral_inv_dist_ball {r : ℝ} (hr : 0 < r) (x : R3) :
   rw [htrans, ← MeasureTheory.ofReal_integral_eq_lintegral_ofReal (integrableOn_norm_inv_ball r)
     (Eventually.of_forall fun z => inv_nonneg.mpr (norm_nonneg z)), integral_norm_inv_ball hr]
 
-
 section TestL2
 
 variable {ζ η : R3 → ℝ}
 
 lemma test_memLp (h : ζ ∈ testFns univ) : MemLp ζ 2 vol3 :=
   h.1.continuous.memLp_of_hasCompactSupport h.2.1
-
-lemma test_gradient_continuous (h : ζ ∈ testFns univ) : Continuous (gradient ζ) :=
-  (InnerProductSpace.toDual ℝ R3).symm.continuous.comp (h.1.continuous_fderiv (by simp))
-
-lemma test_gradient_hasCompactSupport (h : ζ ∈ testFns univ) : HasCompactSupport (gradient ζ) :=
-  (h.2.1.fderiv ℝ).comp_left (g := (InnerProductSpace.toDual ℝ R3).symm) (map_zero _)
-
-lemma test_gradient_memLp (h : ζ ∈ testFns univ) : MemLp (gradient ζ) 2 vol3 :=
-  (test_gradient_continuous h).memLp_of_hasCompactSupport (test_gradient_hasCompactSupport h)
 
 lemma integral_norm_sq_eq_norm_toLp {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     {g : R3 → E} (hg : MemLp g 2 vol3) : ∫ x, ‖g x‖ ^ 2 = ‖hg.toLp g‖ ^ 2 := by

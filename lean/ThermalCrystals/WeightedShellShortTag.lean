@@ -1,28 +1,29 @@
-import ThermalCrystals.WeightedShellShortDensity
-import ThermalCrystals.SharedTaggedHessianShortTagCost
-import ThermalCrystals.WeightedShellCutoffKinetic
+module
 
-/-! # The old-position Coulomb pole on weighted count shells
+public import ThermalCrystals.WeightedShellShortDensity
+public import ThermalCrystals.TaggedHessianShortTagCost
+public import ThermalCrystals.WeightedShellCutoffKinetic
+public import ThermalCrystals.CellCoordinates
+public import ThermalCrystals.L2Norm
 
-The hard-count Hardy inequality is applied only in the tag coordinate.
-Its gradient cost is measured on the original Gibbs column with a wider
-selector, equal to one wherever the cutoff or its derivatives contribute.
--/
+/-!
+# The short-range part at the old position
 
-noncomputable section
+The squared short-range potential at the position of an electron is bounded by its kinetic energy,
+by Hardy's inequality in the position of this electron. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter
 open scoped ENNReal
-namespace ThermalCrystals.PhysicalBoundary
-open WardShell TaggedHessian PhysicalSpectator RadialCountGate GateKinetic
-open private first_count_perm from ThermalCrystals.WeightedShellCutoffKinetic
-open private tagged_window_moment shell_window_price_point from ThermalCrystals.WeightedShellShortDensity
+namespace ThermalCrystals.Interacting
+open CubePartition TaggedHessian Spectator RadialCountCutoff SmoothMultiplier
 
 private theorem tagPolePowerWeight_bound {N : ℕ} (W : Set Cell) {Z : ℝ} (hZ : 0 ≤ Z)
     (d : ℕ) (q : SectorConfig N) :
     tagPolePowerWeight W Z d q ≤ ENNReal.ofReal
-      ((2*(2:ℝ)^d*(1+Z)^2) * (1+taggedCount W q)^(d+2)) := by
-  let w := taggedCount W q
-  have wn : 0 ≤ w := (taggedCount_le W q).1
+      ((2*(2:ℝ)^d*(1+Z)^2) * (1+electronCount W q)^(d+2)) := by
+  let w := electronCount W q
+  have wn : 0 ≤ w := (electronCount_le W q).1
   apply ENNReal.ofReal_le_ofReal
   have e := pow_le_pow_left₀ (by linarith : 0 ≤ 2+w) (by linarith : 2+w ≤ 2*(1+w)) d
   have sq := pow_le_pow_left₀ (by linarith : 0 ≤ w+Z) (by nlinarith [mul_nonneg hZ wn] : w+Z ≤ (1+Z)*(1+w)) 2
@@ -33,17 +34,17 @@ private theorem tagPolePowerWeight_bound {N : ℕ} (W : Set Cell) {Z : ℝ} (hZ 
 private theorem first_weight_integral {S : Lattice} {N : ℕ} (η : C(Cell,ℝ)) (hη : ∀ x, 0 ≤ η x)
     (i : Fin N) (d : ℕ) (u : FermionSpace S N) (hu : sectorMemH1 S u.val) :
     let μ := fermionConfigMeasure S N
-    (N:ℝ≥0∞) * (∫⁻ q, ∑ j, ENNReal.ofReal (WardPilot.weight η η d i q) *
-      ‖WardPilot.first S u.val i j q‖ₑ^2 ∂μ) = ENNReal.ofReal (WardPilot.weightedKinetic S η η d u.val) := by
+    (N:ℝ≥0∞) * (∫⁻ q, ∑ j, ENNReal.ofReal (WeightedDerivatives.weight η η d i q) *
+      ‖WeightedDerivatives.first S u.val i j q‖ₑ^2 ∂μ) = ENNReal.ofReal (WeightedDerivatives.weightedKinetic S η η d u.val) := by
   intro μ
-  let g (t : Fin N) (j : Fin 3) (q : SectorConfig N) := WardPilot.weight η η d t q * ‖WardPilot.first S u.val t j q‖^2
-  have nn (t : Fin N) (q : SectorConfig N) : 0 ≤ WardPilot.weight η η d t q :=
+  let g (t : Fin N) (j : Fin 3) (q : SectorConfig N) := WeightedDerivatives.weight η η d t q * ‖WeightedDerivatives.first S u.val t j q‖^2
+  have nn (t : Fin N) (q : SectorConfig N) : 0 ≤ WeightedDerivatives.weight η η d t q :=
     (hη _).trans (weight_lower η η hη hη d t q)
   have pos (t : Fin N) (j : Fin 3) (q : SectorConfig N) : 0 ≤ g t j q := mul_nonneg (nn t q) (sq_nonneg _)
   have it (t j) : Integrable (g t j) μ := weight_integrable η η d t _
-  have real : (N:ℝ) * (∫ q, ∑ j, g i j q ∂μ) = WardPilot.weightedKinetic S η η d u.val := by
+  have real : (N:ℝ) * (∫ q, ∑ j, g i j q ∂μ) = WeightedDerivatives.weightedKinetic S η η d u.val := by
     rw [integral_finsetSum _ fun j _ => it i j,Finset.mul_sum]
-    unfold WardPilot.weightedKinetic
+    unfold WeightedDerivatives.weightedKinetic
     rw [Finset.sum_comm (s := (Finset.univ : Finset (Fin N)))]
     refine Finset.sum_congr rfl fun j _ => ?_
     simp_rw [pair_self]
@@ -57,11 +58,11 @@ private theorem first_weight_integral {S : Lattice} {N : ℕ} (η : C(Cell,ℝ))
   exact Finset.sum_congr rfl fun j _ => by
     dsimp [g]; rw [ENNReal.ofReal_mul (nn i q),← sq_enorm_eq_ofReal]
 
-/-- A hard-count power at the old pole is paid by the original column's
-kinetic energy and its count moment in the larger physical window. -/
+/-- The squared short-range potential at the position of one electron, weighted by a power of the
+count, is bounded by a moment of the count and the weighted kinetic energy in a larger ball. -/
 theorem WindowFit.weighted_tag_pole_column {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     {β : ℝ} (B : GibbsCell M β l hl) {a : ℝ} (ha : 0 < a) (hW : WindowFit (Λ.supercell l hl) a)
-    (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile) (hN : NewtonEnclosedMassLaw) (hρa : 2*ρ ≤ a)
+    (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile) (hρa : 2*ρ ≤ a)
     (y : Phys) {Z L : ℝ} (hZ : 0 ≤ Z) (Zbd : windowNuclearCharge M l hl (countWindow (Λ.supercell l hl) y a) ≤ Z)
     (Lbd : ∀ p, ‖fderiv ℝ (ballCount y (a/4)) p‖ ≤ L) (d t : ℕ) :
     let S := Λ.supercell l hl
@@ -69,25 +70,25 @@ theorem WindowFit.weighted_tag_pole_column {Λ : Lattice} {M : NeutralMotif Λ} 
     let i := (⟨0,particles_pos M hl⟩ : Fin N)
     let V := countWindow S y (a/2)
     let W := countWindow S y a
-    let χ := (physicalCountProfile S y (div_pos ha four_pos)).val
-    let ζ := (physicalCountProfile S y (mul_pos two_pos ha)).val
+    let χ := (countProfile_cartesian S y (div_pos ha four_pos)).val
+    let ζ := (countProfile_cartesian S y (mul_pos two_pos ha)).val
     let μ := fermionConfigMeasure S N
     let C := 2*(2:ℝ)^d*(1+Z)^2
-    (N:ℝ≥0∞) * (∫⁻ q, ENNReal.ofReal ((1+taggedCount V q)^d * χ (q i).1^2 *
+    (N:ℝ≥0∞) * (∫⁻ q, ENNReal.ofReal ((1+electronCount V q)^d * χ (q i).1^2 *
       (shortPole M l hl (positiveShort S η) q (q i).1)^2) * ‖B.ψ t q‖ₑ^2 ∂μ) ≤
-      ENNReal.ofReal ((8*C*L^2) * WardPilot.moment S W (d+2+1) (B.ψ t) +
-        8*C*WardPilot.weightedKinetic S ζ ζ d (B.ψ t)) := by
+      ENNReal.ofReal ((8*C*L^2) * WeightedDerivatives.moment S W (d+2+1) (B.ψ t) +
+        8*C*WeightedDerivatives.weightedKinetic S ζ ζ d (B.ψ t)) := by
   intro S N i V W χ ζ μ C
   let U := countWindow S y (a/4)
-  let P (q : SectorConfig N) := hardyChartPosition S (windowChartBase S y) (q i).1
+  let P (q : SectorConfig N) := chartLift S (windowChartBase S y) (q i).1
   let f := ballCount y (a/4)
   let G := tagPolePowerWeight (N := N) W Z d
   let u := B.fermionKet t
   let ψ := B.ψ t
   let z (q : SectorConfig N) := W.indicator (1 : Cell → ℝ) (q i).1
-  let power (q : SectorConfig N) := (1+taggedCount W q)^(d+2)
+  let power (q : SectorConfig N) := (1+electronCount W q)^(d+2)
   let D (q : SectorConfig N) := ENNReal.ofReal (z q) * ENNReal.ofReal (power q) * ‖ψ q‖ₑ^2
-  let K (q : SectorConfig N) := ∑ j, ENNReal.ofReal (WardPilot.weight ζ ζ d i q) * ‖WardPilot.first S ψ i j q‖ₑ^2
+  let K (q : SectorConfig N) := ∑ j, ENNReal.ofReal (WeightedDerivatives.weight ζ ζ d i q) * ‖WeightedDerivatives.first S ψ i j q‖ₑ^2
   have wm : MeasurableSet W := measurableSet_radialCoreBall _ _ _
   have z0 (q) : 0 ≤ z q := indicator_nonneg (fun _ _ => zero_le_one) _
   have C0 : 0 ≤ C := by dsimp [C]; positivity
@@ -106,31 +107,31 @@ theorem WindowFit.weighted_tag_pole_column {Λ : Lattice} {M : NeutralMotif Λ} 
       exact pow_le_pow_left₀ (norm_nonneg _) (Lbd _) 2
     · have off : (q i).1 ∉ U := fun h => mem (usub h)
       rw [show z q = 0 from indicator_of_notMem mem _,mul_zero,
-        fderiv_of_notMem_tsupport (𝕜 := ℝ) (hW.cutoff_off ha y off)]; simp
-  have gs (q) : (f (P q))^2 * power q ≤ WardPilot.weight ζ ζ d i q := by
+        fderiv_of_notMem_tsupport (𝕜 := ℝ) (chartLift_notMem_tsupport_ballCount ha y off)]; simp
+  have gs (q) : (f (P q))^2 * power q ≤ WeightedDerivatives.weight ζ ζ d i q := by
     have eq : f (P q) = χ (q i).1 := (hW.profile_eq_chart ha y _).symm
     have ran := countProfile_le_window S y (div_pos ha four_pos) fit4 (q i).1
     have le := (ran.2.trans (indicator_le_indicator_of_subset usub (fun _ => zero_le_one) _)).trans (ind _)
     have A : f (P q)^2 ≤ ζ (q i).1 := by
       rw [eq,pow_two]; exact (mul_le_of_le_one_right ran.1.1 ran.1.2).trans le
-    have cnt : taggedCount W q ≤ ∑ j, ζ (q j).1 := by rw [taggedCount_eq_sum]; exact Finset.sum_le_sum fun j _ => ind _
-    have nn := (taggedCount_le W q).1
+    have cnt : electronCount W q ≤ ∑ j, ζ (q j).1 := by rw [electronCount_eq_sum]; exact Finset.sum_le_sum fun j _ => ind _
+    have nn := (electronCount_le W q).1
     rw [weight_eq]
     exact mul_le_mul A (pow_le_pow_left₀ (by linarith) (by linarith) _) (by dsimp [power]; positivity) (ζ0 _)
   have dmeas : Measurable D := by
     have zm : Measurable z := (measurable_const.indicator wm).comp (measurable_fst.comp (measurable_pi_apply i))
-    have pm : Measurable power := ((measurable_taggedCount wm).const_add 1).pow_const _
+    have pm : Measurable power := ((measurable_electronCount wm).const_add 1).pow_const _
     exact (zm.ennreal_ofReal.mul pm.ennreal_ofReal).mul ((Lp.stronglyMeasurable ψ).measurable.eNorm.pow_const 2)
   have mass (q) : G q * (ENNReal.ofReal (2*‖fderiv ℝ f (P q)‖^2)*ENNReal.ofReal (‖ψ q‖^2)) ≤
       ENNReal.ofReal (2*C*L^2) * D q := by
     rw [sq_enorm_eq_ofReal]
     have bd : (C*power q)*(2*‖fderiv ℝ f (P q)‖^2) ≤ (2*C*L^2)*(z q*power q) := by
-      have pp : 0 ≤ power q := by have := (taggedCount_le W q).1; dsimp [power]; positivity
+      have pp : 0 ≤ power q := by have := (electronCount_le W q).1; dsimp [power]; positivity
       calc _ ≤ (C*power q)*(2*(L^2*z q)) := by gcongr; exact ds q
         _ = _ := by ring
     refine (mul_le_mul' (tagPolePowerWeight_bound W hZ d q) le_rfl).trans ?_
     change ENNReal.ofReal (C*power q) * (_ * _) ≤ _
-    rw [← mul_assoc,← ENNReal.ofReal_mul (mul_nonneg C0 (pow_nonneg (by linarith [(taggedCount_le W q).1]) _))]
+    rw [← mul_assoc,← ENNReal.ofReal_mul (mul_nonneg C0 (pow_nonneg (by linarith [(electronCount_le W q).1]) _))]
     refine (mul_le_mul' (ENNReal.ofReal_le_ofReal bd) le_rfl).trans_eq ?_
     rw [ENNReal.ofReal_mul (by positivity : 0 ≤ 2*C*L^2),ENNReal.ofReal_mul (z0 q)]
     dsimp only [D]; ring
@@ -140,18 +141,18 @@ theorem WindowFit.weighted_tag_pole_column {Λ : Lattice} {M : NeutralMotif Λ} 
     unfold K
     rw [Finset.mul_sum]
     refine Finset.sum_le_sum fun j _ => ?_
-    have bd : (C*power q)*(2*(f (P q))^2) ≤ (2*C)*WardPilot.weight ζ ζ d i q := by
+    have bd : (C*power q)*(2*(f (P q))^2) ≤ (2*C)*WeightedDerivatives.weight ζ ζ d i q := by
       calc _ = (2*C)*((f (P q))^2*power q) := by ring
         _ ≤ _ := mul_le_mul_of_nonneg_left (gs q) (by positivity)
     refine (mul_le_mul' (tagPolePowerWeight_bound W hZ d q) le_rfl).trans ?_
     change ENNReal.ofReal (C*power q)*(_ * _) ≤ _
-    rw [← mul_assoc,← ENNReal.ofReal_mul (mul_nonneg C0 (pow_nonneg (by linarith [(taggedCount_le W q).1]) _))]
+    rw [← mul_assoc,← ENNReal.ofReal_mul (mul_nonneg C0 (pow_nonneg (by linarith [(electronCount_le W q).1]) _))]
     refine (mul_le_mul' (ENNReal.ofReal_le_ofReal bd) le_rfl).trans_eq ?_
     rw [ENNReal.ofReal_mul (by positivity : 0 ≤ 2*C),mul_assoc]
     congr 2
-    exact sq_enorm_eq_ofReal (fun x => WardPilot.first S ψ i j x) q
-  have H := hW.tagPole_hardy_power B ha η hη hN hρa y d Zbd t
-  have I : (∫⁻ q, ENNReal.ofReal ((1+taggedCount V q)^d*χ (q i).1^2*
+    exact sq_enorm_eq_ofReal (fun x => WeightedDerivatives.first S ψ i j x) q
+  have H := hW.tagPole_hardy_power B ha η hη hρa y d Zbd t
+  have I : (∫⁻ q, ENNReal.ofReal ((1+electronCount V q)^d*χ (q i).1^2*
       (shortPole M l hl (positiveShort S η) q (q i).1)^2) * ‖ψ q‖ₑ^2 ∂μ) ≤
       4*(ENNReal.ofReal (2*C*L^2)*(∫⁻ q, D q ∂μ) + ENNReal.ofReal (2*C)*(∫⁻ q, K q ∂μ)) := by
     refine H.trans (mul_le_mul' le_rfl ?_)
@@ -165,8 +166,8 @@ theorem WindowFit.weighted_tag_pole_column {Λ : Lattice} {M : NeutralMotif Λ} 
   calc
     _ ≤ (N:ℝ≥0∞)*(4*(ENNReal.ofReal (2*C*L^2)*(∫⁻ q, D q ∂μ)+ENNReal.ofReal (2*C)*(∫⁻ q, K q ∂μ))) := mul_le_mul' le_rfl I
     _ = 4*(ENNReal.ofReal (2*C*L^2)*((N:ℝ≥0∞)*(∫⁻ q, D q ∂μ)) + ENNReal.ofReal (2*C)*((N:ℝ≥0∞)*(∫⁻ q, K q ∂μ))) := by ring
-    _ ≤ 4*(ENNReal.ofReal (2*C*L^2)*ENNReal.ofReal (WardPilot.moment S W (d+2+1) ψ) +
-          ENNReal.ofReal (2*C)*ENNReal.ofReal (WardPilot.weightedKinetic S ζ ζ d ψ)) :=
+    _ ≤ 4*(ENNReal.ofReal (2*C*L^2)*ENNReal.ofReal (WeightedDerivatives.moment S W (d+2+1) ψ) +
+          ENNReal.ofReal (2*C)*ENNReal.ofReal (WeightedDerivatives.weightedKinetic S ζ ζ d ψ)) :=
       mul_le_mul' le_rfl (add_le_add (mul_le_mul' le_rfl mD) (mul_le_mul' le_rfl mK.le))
     _ = _ := by
       rw [← ENNReal.ofReal_mul (by positivity : 0 ≤ 2*C*L^2),← ENNReal.ofReal_mul (by positivity : 0 ≤ 2*C),
@@ -176,9 +177,9 @@ theorem WindowFit.weighted_tag_pole_column {Λ : Lattice} {M : NeutralMotif Λ} 
       dsimp only [ψ]
       ring
 
-/-- The old-position short pole in the same normalized anchor average
-used by the Fourier replacement columns. -/
-def shortTagBankWork {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l)
+/-- The squared short-range potential at the old position, averaged over the orbitals and summed
+over the cubes with the weight `K^{m+1}`. -/
+def shortTagEnergy {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l)
     (η : NeutralSmear) {y : Phys} {R h₀ A : ℝ} {m : ℕ}
     (Q : WeightedShellBanks (Λ.supercell l hl) y R h₀ A m) (s : Fin 2) (j : ℕ)
     (x : SectorConfig (M.q*l^3)) : ℝ≥0∞ :=
@@ -191,16 +192,15 @@ def shortTagBankWork {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ 
     ((((8*2^j:ℕ):ℝ≥0∞))⁻¹ * ∑ b, ∫⁻ r, ENNReal.ofReal (‖(Q.cube j c s).g b r‖^2) *
         ENNReal.ofReal ((shortPole M l hl (positiveShort S η) x (x i).1)^2) ∂spaceSpinMeasure S)
 
-
-private theorem shortTagBankWork_le {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l)
+private theorem shortTagEnergy_le {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l)
     (η : NeutralSmear) {y : Phys} {R h₀ A a : ℝ} {m : ℕ}
     (Q : WeightedShellBanks (Λ.supercell l hl) y R h₀ A m) (hh₀ : 0 < h₀)
     (ha : 0 < a) (cover : 3*(R+5*h₀) ≤ a/4) (fit : 2*(a/4) < greenInjectivityRadius (Λ.supercell l hl))
     (s : Fin 2) (j : ℕ) (x : SectorConfig (M.q*l^3)) :
     let S := Λ.supercell l hl
     let i := (⟨0,particles_pos M hl⟩ : Fin (M.q*l^3))
-    let θ := (physicalCountProfile S y (div_pos ha four_pos)).val
-    shortTagBankWork M hl η Q s j x ≤ ENNReal.ofReal (125 * (weightedShellCap j)^(m+1) *
+    let θ := (countProfile_cartesian S y (div_pos ha four_pos)).val
+    shortTagEnergy M hl η Q s j x ≤ ENNReal.ofReal (125 * (weightedShellCap j)^(m+1) *
       (θ (x i).1^2 * (shortPole M l hl (positiveShort S η) x (x i).1)^2)) := by
   intro S i θ
   let K := weightedShellCap j
@@ -212,10 +212,10 @@ private theorem shortTagBankWork_le {Λ : Lattice} (M : NeutralMotif Λ) {l : �
   have nn : 0 < n := by dsimp [n]; positivity
   have ne : (n:ℝ≥0∞) ≠ 0 := by exact_mod_cast nn.ne'
   have K0 : 0 ≤ K := zero_le_one.trans (weightedShellCap_one_le j)
-  have avg (c : Index) :
+  have avg (c : FourierMode) :
       (n:ℝ≥0∞)⁻¹ * (∑ b, ∫⁻ r, ENNReal.ofReal (‖(Q.cube j c s).g b r‖^2) *
         ENNReal.ofReal P ∂spaceSpinMeasure S) = ENNReal.ofReal P := by
-    simp_rw [lintegral_mul_const' _ _ ENNReal.ofReal_ne_top,kernel_lintegral_norm_sq,(Q.cube j c s).unit]
+    simp_rw [lintegral_mul_const' _ _ ENNReal.ofReal_ne_top,lintegral_ofReal_norm_sq_Lp,(Q.cube j c s).unit]
     simp only [one_pow,ENNReal.ofReal_one,one_mul,Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul]
     rw [← mul_assoc,ENNReal.inv_mul_cancel ne (ENNReal.natCast_ne_top n),one_mul]
   have overlap : ∑ c ∈ labels R h, (theta S p h c (x i).1)^2 ≤ 125 * θ (x i).1^2 := by
@@ -235,26 +235,24 @@ private theorem shortTagBankWork_le {Λ : Lattice} (M : NeutralMotif Λ) {l : �
   calc _ ≤ K^(m+1)*((125*θ (x i).1^2)*P) := by gcongr
     _ = _ := by dsimp only [K,P]; ring
 
-
-/-- The old-position Coulomb cost summed over all physical anchor banks,
-active shells and a finite Gibbs trace. Its kinetic and moment constants
-are uniform in the cell size, the centre and the Gibbs truncation. -/
-theorem weighted_gibbs_short_tag (Λ : Lattice) (M : NeutralMotif Λ) (η : NeutralSmear)
-    {ρ R h₀ A a b : ℝ} (hη : GreenSmear ρ η.profile) (hN : NewtonEnclosedMassLaw)
+/-- The sum over the shells and finitely many levels of the mixture is bounded by a moment of
+the electron count and the weighted kinetic energy, uniformly in the supercell. -/
+theorem weighted_short_tag (Λ : Lattice) (M : NeutralMotif Λ) (η : NeutralSmear)
+    {ρ R h₀ A a b : ℝ} (hη : GreenSmear ρ η.profile)
     (hρa : 2*ρ ≤ a) (ha : 0 < a) (hb : 0 < b) (hba : b ≤ a/2)
     (hh₀ : 0 < h₀) (cover : 3*(R+5*h₀) ≤ a/4) (m : ℕ) :
-    ∃ C D : ℝ, 0 ≤ C ∧ 0 ≤ D ∧ ∀ᶠ l in Filter.atTop, ∀ (hl : 1 ≤ l) (β : ℝ) (B : GibbsCell M β l hl)
+    ∃ C D : ℝ, 0 ≤ C ∧ 0 ≤ D ∧ ∀ᶠ l in Filter.atTop, ∀ (hl : 1 ≤ l) (β : ℝ) (B : StateMixture M β l hl)
       (y : Phys) (Q : WeightedShellBanks (Λ.supercell l hl) y R h₀ A m) (s : Fin 2) (F : Finset ℕ) (J : ℕ),
       let S := Λ.supercell l hl
       let μ := fermionConfigMeasure S (M.q*l^3)
-      let χ := (physicalCountProfile S y hb).val
-      let ζ := (physicalCountProfile S y (mul_pos two_pos ha)).val
-      (∑ t ∈ Finset.range J, ENNReal.ofReal (canonicalGibbs B.levels t) * (((M.q*l^3:ℕ):ℝ≥0∞) *
-        ∑ j ∈ F, ∫⁻ x, ENNReal.ofReal (shellGate j (∑ i, χ (x i).1)^2) *
-          shortTagBankWork M hl η Q s j x * ‖B.ψ t x‖ₑ^2 ∂μ)) ≤
-        ENNReal.ofReal (∑ t ∈ Finset.range J, canonicalGibbs B.levels t *
-          (C * WardPilot.moment S (countWindow S y a) (m+1+2+1) (B.ψ t) +
-           D * WardPilot.weightedKinetic S ζ ζ (m+1) (B.ψ t))) := by
+      let χ := (countProfile_cartesian S y hb).val
+      let ζ := (countProfile_cartesian S y (mul_pos two_pos ha)).val
+      (∑ t ∈ Finset.range J, ENNReal.ofReal (B.weight t) * (((M.q*l^3:ℕ):ℝ≥0∞) *
+        ∑ j ∈ F, ∫⁻ x, ENNReal.ofReal (shellCutoff j (∑ i, χ (x i).1)^2) *
+          shortTagEnergy M hl η Q s j x * ‖B.ψ t x‖ₑ^2 ∂μ)) ≤
+        ENNReal.ofReal (∑ t ∈ Finset.range J, B.weight t *
+          (C * WeightedDerivatives.moment S (countWindow S y a) (m+1+2+1) (B.ψ t) +
+           D * WeightedDerivatives.weightedKinetic S ζ ζ (m+1) (B.ψ t))) := by
   obtain ⟨Z,hZ,Zbd⟩ := windowNuclearCharge_bound M (ρ := 2*a) (by positivity)
   obtain ⟨L,hL,Lbd⟩ := ballCount_fderiv_bound (div_pos ha four_pos)
   let d := m+1
@@ -267,41 +265,41 @@ theorem weighted_gibbs_short_tag (Λ : Lattice) (M : NeutralMotif Λ) (η : Neut
   have C0 : 0 ≤ C := by dsimp [C]; positivity
   have D0 : 0 ≤ D := by dsimp [D]; positivity
   refine ⟨C,D,C0,D0,?_⟩
-  filter_upwards [eventually_windowFit Λ ha] with l fits
+  filter_upwards [eventually_windowFit Λ (a := a)] with l fits
   intro hl β B y Q s F J S μ χ ζ
   let V := countWindow S y (a/2)
   let W := countWindow S y a
   let i := (⟨0,particles_pos M hl⟩ : Fin (M.q*l^3))
-  let θ := (physicalCountProfile S y (div_pos ha four_pos)).val
+  let θ := (countProfile_cartesian S y (div_pos ha four_pos)).val
   let P (x : SectorConfig (M.q*l^3)) := (shortPole M l hl (positiveShort S η) x (x i).1)^2
-  let f (x : SectorConfig (M.q*l^3)) := (1+taggedCount V x)^d * θ (x i).1^2 * P x
+  let f (x : SectorConfig (M.q*l^3)) := (1+electronCount V x)^d * θ (x i).1^2 * P x
   have fit : 4*a < greenInjectivityRadius S := by have := (fits hl).fit; dsimp only [S]; linarith
   have fitb : 2*b < greenInjectivityRadius S := by linarith
   have pw (x : SectorConfig (M.q*l^3)) :
-      (∑ j ∈ F, ENNReal.ofReal (shellGate j (∑ k, χ (x k).1)^2) * shortTagBankWork M hl η Q s j x) ≤
+      (∑ j ∈ F, ENNReal.ofReal (shellCutoff j (∑ k, χ (x k).1)^2) * shortTagEnergy M hl η Q s j x) ≤
       ENNReal.ofReal (T*f x) := by
     have hn : 0 ≤ ∑ k, χ (x k).1 := Finset.sum_nonneg fun k _ => profile_nonneg S y hb fitb _
-    have nw : ∑ k, χ (x k).1 ≤ taggedCount V x := by
-      refine le_trans ?_ (taggedCount_mono (countWindow_mono S y hba) x)
-      rw [taggedCount_eq_sum]
+    have nw : ∑ k, χ (x k).1 ≤ electronCount V x := by
+      refine le_trans ?_ (electronCount_mono (countWindow_mono S y hba) x)
+      rw [electronCount_eq_sum]
       exact Finset.sum_le_sum fun k _ => (countProfile_le_window S y hb fitb _).2
-    have e := shell_window_price_point hn nw (by norm_num : (0:ℝ) ≤ 125)
-      (mul_nonneg (sq_nonneg (θ (x i).1)) (sq_nonneg _)) d 0 F (fun j => shortTagBankWork M hl η Q s j x)
-      (fun j => by simpa only [pow_zero,mul_one] using shortTagBankWork_le M hl η Q hh₀ ha cover (by linarith) s j x)
+    have e := shell_weight_sum_le hn nw (by norm_num : (0:ℝ) ≤ 125)
+      (mul_nonneg (sq_nonneg (θ (x i).1)) (sq_nonneg _)) d 0 F (fun j => shortTagEnergy M hl η Q s j x)
+      (fun j => by simpa only [pow_zero,mul_one] using shortTagEnergy_le M hl η Q hh₀ ha cover (by linarith) s j x)
     refine e.trans_eq (congrArg ENNReal.ofReal ?_)
     dsimp only [T,f,P, Nat.add_zero]
     ring
-  let mass (t : ℕ) := WardPilot.moment S W (d+2+1) (B.ψ t)
-  let kin (t : ℕ) := WardPilot.weightedKinetic S ζ ζ d (B.ψ t)
+  let mass (t : ℕ) := WeightedDerivatives.moment S W (d+2+1) (B.ψ t)
+  let kin (t : ℕ) := WeightedDerivatives.weightedKinetic S ζ ζ d (B.ψ t)
   have ζ0 (z) : 0 ≤ ζ z := profile_nonneg S y (mul_pos two_pos ha) (by linarith) _
   have mk0 (t) : 0 ≤ C*mass t+D*kin t :=
     add_nonneg (mul_nonneg C0 (moment_nonneg _ _ _)) (mul_nonneg D0 (weightedKinetic_nonneg _ _ _ ζ0 ζ0 _))
-  rw [ENNReal.ofReal_sum_of_nonneg (fun t _ => mul_nonneg (canonicalGibbs_pos _ _).le (mk0 t))]
+  rw [ENNReal.ofReal_sum_of_nonneg (fun t _ => mul_nonneg (B.weight_nonneg _) (mk0 t))]
   refine Finset.sum_le_sum fun t _ => ?_
-  rw [ENNReal.ofReal_mul (canonicalGibbs_pos _ _).le]
+  rw [ENNReal.ofReal_mul (B.weight_nonneg _)]
   apply mul_le_mul' le_rfl
-  have sums : (∑ j ∈ F, ∫⁻ x, ENNReal.ofReal (shellGate j (∑ k, χ (x k).1)^2) *
-      shortTagBankWork M hl η Q s j x * ‖B.ψ t x‖ₑ^2 ∂μ) ≤
+  have sums : (∑ j ∈ F, ∫⁻ x, ENNReal.ofReal (shellCutoff j (∑ k, χ (x k).1)^2) *
+      shortTagEnergy M hl η Q s j x * ‖B.ψ t x‖ₑ^2 ∂μ) ≤
       ENNReal.ofReal T * ∫⁻ x, ENNReal.ofReal (f x) * ‖B.ψ t x‖ₑ^2 ∂μ := by
     rw [← lintegral_const_mul' _ _ ENNReal.ofReal_ne_top]
     refine (finset_sum_lintegral_le F _).trans (lintegral_mono fun x => ?_)
@@ -309,7 +307,7 @@ theorem weighted_gibbs_short_tag (Λ : Lattice) (M : NeutralMotif Λ) (η : Neut
     exact (mul_le_mul' (pw x) le_rfl).trans_eq (by rw [ENNReal.ofReal_mul T0,mul_assoc])
   refine (mul_le_mul' le_rfl sums).trans ?_
   rw [mul_left_comm]
-  have hardy := (fits hl).weighted_tag_pole_column B ha η hη hN hρa y hZ (Zbd l hl y) (Lbd y) d t
+  have hardy := (fits hl).weighted_tag_pole_column B.toGibbsCell ha η hη hρa y hZ (Zbd l hl y) (Lbd y) d t
   refine (mul_le_mul' le_rfl hardy).trans_eq ?_
   rw [← ENNReal.ofReal_mul T0]
   apply congrArg ENNReal.ofReal
@@ -317,4 +315,4 @@ theorem weighted_gibbs_short_tag (Λ : Lattice) (M : NeutralMotif Λ) (η : Neut
   dsimp only [C,D]
   ring
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

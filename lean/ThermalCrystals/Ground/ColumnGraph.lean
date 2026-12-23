@@ -1,40 +1,34 @@
-import ThermalCrystals.Ground.TaggedGraph
-import ThermalCrystals.Ground.TagKinetic
+module
+
+public import ThermalCrystals.Ground.TaggedGraph
+public import ThermalCrystals.Ground.TagKinetic
+public import ThermalCrystals.Ground.GroundDensity
+public import ThermalCrystals.L2Norm
 
 /-!
-# The column graph equation and the column gradient
+# The equation for the column and its gradient
 
-The tagged equation `(-½Δ_x + K_spec + V_x) F = E₀ F` for the ensemble-weighted tagged column `F`,
-and its tag gradient `∇_x F` with `T = ‖∇_x F‖²`: this file states and proves both on the actual
-`GroundCell` objects.
+The column `F` of a ground state holds one electron, the tag, at `x`. Its entries are
+`√(w_k N) ψ_k((x, σ), q)`, indexed by the eigenfunction `k`, the spin `σ` of the tag and the
+configuration `q` of the spectators. More generally `GroundCell.levelColumn E h` is the column made
+from a family `h_k` of functions of `N` electrons, and its squared norm integrates to
+`N ∑ₖ w_k ‖h_k‖²`.
 
-* `GroundCell.weighted_finite`: only finitely many levels carry weight (they all sit at the
-  ground energy and `∑ exp(-E_n)` converges).
-* `GroundCell.levelColumn E h`: for any family `h_k` of `N`-electron vectors, the column
-  `x ↦ (√(w_k N) h_k((x, σ), q))_{k,σ,q}` in `ColumnSpace`. `E.column = E.levelColumn E.cell.ψ`.
-  `GroundCell.lintegral_levelColumnFun`: its squared `L²(cellMeasure S; ColumnSpace)` norm is
-  `∑ₖ w_k N ‖h_k‖²`.
-* **S0.4** `GroundCell.column_graph`: for almost every tag position `x`, in `ColumnSpace`,
-  `E.tagKinColumn x + E.restKinColumn x + E.potentialColumn x = E₀ • E.column x`.
-  Here `tagKinColumn` is the column of `-½Δ` in the tag coordinate (Fourier multiplier
-  `½|p(n_tag)|²`), `restKinColumn` the column of the spectator kinetic operator, and
-  `potentialColumn x` the column of `V(tagJoin ((x,σ),q)) ψ_k`, the conducting-Ewald Coulomb
-  energy with the tag at `x`.
-* **S0.5** `GroundCell.columnGrad E a`: the column of the physical Fourier gradient
-  `∂_{tag,a} ψ_k` (`hardySectorGradient`). It is square integrable
-  (`GroundCell.columnGrad_memLp`), and
-  `∫⁻ ∑ₐ ‖∇_a F‖² = N ∑ₖ w_k · 2 Re⟪ψ_k, tagKinOp ψ_k⟫` (`GroundCell.lintegral_columnGrad`),
-  i.e. `∫ T = 2 × (tag kinetic energy)`.
+* `GroundCell.column_graph`: for almost every `x`, `-½Δ_x F + K F + V_x F = E₀ F` in the column space.
+  The three terms are `tagKinColumn`, `restKinColumn` (the kinetic energy of the spectators) and
+  `potentialColumn` (the Coulomb energy with the tag at `x`).
+* `GroundCell.columnGrad E a`: the derivative of `F` in the direction `a`. The integral of
+  `∑ₐ ‖∂ₐF‖²` is twice the kinetic energy of the tag (`GroundCell.lintegral_columnGrad`).
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal Topology
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 /-! ## Two almost-everywhere transfers -/
 
@@ -58,7 +52,8 @@ theorem ae_tagSlice (S : Lattice) {N n : ℕ} (hN : N = n + 1)
     exact hp
   exact Measure.ae_ae_of_ae_prod h₂
 
-/-- Almost everywhere on the column index: level by level. -/
+/-- A property holds almost everywhere for the column index if it does so for every eigenfunction.
+-/
 theorem ae_columnMeasure {S : Lattice} {n : ℕ} {P : ColumnIndex n → Prop}
     (h : ∀ k, ∀ᵐ z ∂(Measure.count.prod (fermionConfigMeasure S n)), P (k, z)) :
     ∀ᵐ p ∂columnMeasure S n, P p := by
@@ -71,50 +66,27 @@ theorem ae_columnMeasure {S : Lattice} {n : ℕ} {P : ColumnIndex n → Prop}
   refine measure_mono_null hsub (measure_iUnion_null fun k => ?_)
   rw [Measure.prod_prod, measure_toMeasurable, ae_iff.1 (h k), mul_zero]
 
-/-- The column measure is separable (countably generated index, s-finite measure). -/
+/-- The column measure is separable. -/
 instance columnMeasure_isSeparable (S : Lattice) (n : ℕ) : IsSeparable (columnMeasure S n) := by
   have : MeasurableSpace.CountablyGenerated (ColumnIndex n) := inferInstance
   have : SFinite (columnMeasure S n) := inferInstance
   exact inferInstance
 
-/-- `ColumnSpace` is a separable Hilbert space, so the Hilbert-valued Hardy inequality
-(`ColumnHardy.lean`) applies to column-valued functions. -/
+/-- The column space is separable. -/
 instance columnSpace_separableSpace (S : Lattice) (n : ℕ) :
     TopologicalSpace.SeparableSpace (ColumnSpace S n) := by
   have : Fact ((2 : ℝ≥0∞) ≠ ∞) := ⟨ENNReal.ofNat_ne_top⟩
   infer_instance
 
-private theorem lintegral_sq_lt_top {α : Type*} [MeasurableSpace α] {μ : Measure α} (g : Lp ℂ 2 μ) :
-    ∫⁻ c, ‖g c‖ₑ ^ 2 ∂μ < ∞ :=
-  (memLp_two_iff_lintegral (Lp.aestronglyMeasurable g)).1 (Lp.memLp g)
-
-private theorem lintegral_sq_eq {α : Type*} [MeasurableSpace α] {μ : Measure α} (g : Lp ℂ 2 μ) :
-    ∫⁻ c, ‖g c‖ₑ ^ 2 ∂μ = ENNReal.ofReal (‖g‖ ^ 2) := by
-  have h := norm_sq_toLp (Lp.memLp g)
-  rw [Lp.toLp_coeFn, integral_norm_sq_eq_lintegral (Lp.aestronglyMeasurable g)] at h
-  rw [h, ENNReal.ofReal_toReal (lintegral_sq_lt_top g).ne]
-
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
 namespace GroundCell
-
-/-- Only finitely many levels carry weight: all sit at the ground energy, and the
-Boltzmann factors `exp (-E_n)` of the carried eigensystem are summable. -/
-theorem weighted_finite (E : GroundCell M l hl) : {k | E.weight k ≠ 0}.Finite := by
-  have hs := E.cell.levels.summable
-  rw [E.cell.temperature] at hs
-  have hc : 0 < Real.exp (-1 * E.groundEnergy) := Real.exp_pos _
-  have hev := hs.tendsto_cofinite_zero.eventually (gt_mem_nhds hc)
-  rw [Filter.eventually_cofinite] at hev
-  refine hev.subset fun k hk => ?_
-  simp only [Set.mem_ofPred_eq, not_lt]
-  rw [E.energy_eq_groundEnergy hk]
 
 /-- A weighted sum of finite terms over the levels is finite. -/
 theorem tsum_weight_lt_top (E : GroundCell M l hl) {g : ℕ → ℝ≥0∞} (hg : ∀ k, g k < ∞) :
     ∑' k, ENNReal.ofReal (E.weight k) * g k < ∞ := by
   classical
-  rw [tsum_eq_sum (s := E.weighted_finite.toFinset) fun k hk => by
+  rw [tsum_eq_sum (s := E.weight_support_finite.toFinset) fun k hk => by
     simp only [Set.Finite.mem_toFinset, Set.mem_ofPred_eq, not_not] at hk
     simp [hk]]
   exact ENNReal.sum_lt_top.2 fun k _ => ENNReal.mul_lt_top ENNReal.ofReal_lt_top (hg k)
@@ -137,6 +109,7 @@ def levelColumnFun (h : ℕ → SpaceSpinL2 S NN) (x : Cell) (p : ColumnIndex n)
 def levelColumn (h : ℕ → SpaceSpinL2 S NN) : Cell → ColumnSpace S n :=
   curryL2 _ (E.levelColumnFun h)
 
+/-- The column of the ground state is the one made from its eigenfunctions. -/
 theorem column_eq_levelColumn : E.column = E.levelColumn E.cell.ψ := rfl
 
 theorem levelColumnFun_stronglyMeasurable (h : ℕ → SpaceSpinL2 S NN) :
@@ -156,7 +129,7 @@ theorem levelColumnFun_stronglyMeasurable (h : ℕ → SpaceSpinL2 S NN) :
         (measurable_snd.comp (measurable_snd.comp measurable_snd)))
   exact hG.comp hr
 
-private theorem eNorm_sq_entry (k : ℕ) (z : ℂ) :
+theorem eNorm_sq_entry (k : ℕ) (z : ℂ) :
     ‖(Real.sqrt (E.weight k * (NN : ℕ)) : ℂ) * z‖ₑ ^ 2 =
       ENNReal.ofReal (E.weight k) * (NN : ℕ) * ‖z‖ₑ ^ 2 := by
   rw [eNorm_mul, mul_pow, ← ofReal_norm (Complex.ofReal _),
@@ -166,7 +139,7 @@ private theorem eNorm_sq_entry (k : ℕ) (z : ℂ) :
     ENNReal.ofReal_mul (E.weight_nonneg _), ENNReal.ofReal_natCast]
 
 /-- Slice integrals of an `N`-electron function: tag position, then tag spin and spectators. -/
-private theorem lintegral_slices {G : (Fin NN → Cell × Fin 2) → ℝ≥0∞} (hG : Measurable G) :
+theorem lintegral_slices {G : (Fin NN → Cell × Fin 2) → ℝ≥0∞} (hG : Measurable G) :
     ∫⁻ x, ∫⁻ z, G (tagJoin hN ((x, z.1), z.2)) ∂(Measure.count.prod (fermionConfigMeasure S n))
         ∂cellMeasure S = ∫⁻ c, G c ∂fermionConfigMeasure S NN := by
   have hmp := measurePreserving_tagJoin S hN
@@ -227,14 +200,15 @@ theorem levelColumn_memLp (h : ℕ → SpaceSpinL2 S NN) :
   rw [E.lintegral_levelColumnFun h]
   simp_rw [mul_assoc]
   exact E.tsum_weight_lt_top fun k =>
-    ENNReal.mul_lt_top (ENNReal.natCast_lt_top _) (lintegral_sq_lt_top (h k))
+    ENNReal.mul_lt_top (ENNReal.natCast_lt_top _) (lintegral_enorm_sq_Lp_lt_top (h k))
 
+/-- The entries of a column are square-integrable in all variables. -/
 theorem levelColumnFun_lintegral_lt_top (h : ℕ → SpaceSpinL2 S NN) :
     ∫⁻ p, ‖uncurry (E.levelColumnFun h) p‖ₑ ^ 2 ∂((cellMeasure S).prod (columnMeasure S n)) < ∞ := by
   rw [E.lintegral_levelColumnFun h]
   simp_rw [mul_assoc]
   exact E.tsum_weight_lt_top fun k =>
-    ENNReal.mul_lt_top (ENNReal.natCast_lt_top _) (lintegral_sq_lt_top (h k))
+    ENNReal.mul_lt_top (ENNReal.natCast_lt_top _) (lintegral_enorm_sq_Lp_lt_top (h k))
 
 /-- **Column norm identity.** `∫⁻ ‖levelColumn h x‖² = N ∑ₖ w_k ‖h_k‖²`. -/
 theorem lintegral_levelColumn (h : ℕ → SpaceSpinL2 S NN) :
@@ -244,21 +218,20 @@ theorem lintegral_levelColumn (h : ℕ → SpaceSpinL2 S NN) :
     (E.levelColumnFun_lintegral_lt_top h), E.lintegral_levelColumnFun h,
     ← ENNReal.tsum_mul_left]
   refine tsum_congr fun k => ?_
-  rw [lintegral_sq_eq]
+  rw [lintegral_enorm_sq_Lp]
   ring
 
-/-! ## S0.4: the column graph equation -/
+/-! ## The column graph equation -/
 
 /-- The column of `-½Δ` in the tag coordinate. -/
 def tagKinColumn : Cell → ColumnSpace S n :=
-  E.levelColumn fun k => tagKinOp S (tagSlot hN) (E.cell.ψ k)
+  E.levelColumn fun k => tagKinOp S (tagIndex hN) (E.cell.ψ k)
 
 /-- The column of the spectator kinetic operator. -/
 def restKinColumn : Cell → ColumnSpace S n :=
-  E.levelColumn fun k => restKinOp S (tagSlot hN) (E.cell.ψ k)
+  E.levelColumn fun k => restKinOp S (tagIndex hN) (E.cell.ψ k)
 
-/-- Entries of the potential column: the conducting-Ewald Coulomb energy with the tag at `x`,
-times the column entry. -/
+/-- The entries of `V_x F`: the Coulomb energy with the tag at `x` times the entry of `F`. -/
 def potentialColumnFun (x : Cell) (p : ColumnIndex n) : ℂ :=
   (Real.sqrt (E.weight p.1 * (NN : ℕ)) : ℂ) *
     ((coulomb M l hl E.cell.green (tagJoin hN ((x, p.2.1), p.2.2)) : ℂ) *
@@ -268,15 +241,15 @@ def potentialColumnFun (x : Cell) (p : ColumnIndex n) : ℂ :=
 def potentialColumn : Cell → ColumnSpace S n :=
   curryL2 _ E.potentialColumnFun
 
-/-- **Column graph equation (S0.4).** For almost every tag position `x`, the tagged column of
+/-- **Column graph equation.** For almost every tag position `x`, the tagged column of
 the ground ensemble satisfies `(-½Δ_x + K_spec + V_x) F(x) = E₀ F(x)` in `ColumnSpace`. -/
 theorem column_graph :
     ∀ᵐ x ∂cellMeasure S,
       E.tagKinColumn x + E.restKinColumn x + E.potentialColumn x =
         (E.groundEnergy : ℂ) • E.column x := by
   have hk : ∀ k, ∀ᵐ x ∂cellMeasure S, ∀ᵐ z ∂(Measure.count.prod (fermionConfigMeasure S n)),
-      E.levelColumnFun (fun k => tagKinOp S (tagSlot hN) (E.cell.ψ k)) x (k, z) +
-        E.levelColumnFun (fun k => restKinOp S (tagSlot hN) (E.cell.ψ k)) x (k, z) +
+      E.levelColumnFun (fun k => tagKinOp S (tagIndex hN) (E.cell.ψ k)) x (k, z) +
+        E.levelColumnFun (fun k => restKinOp S (tagIndex hN) (E.cell.ψ k)) x (k, z) +
           E.potentialColumnFun x (k, z) = (E.groundEnergy : ℂ) * E.columnFun x (k, z) := by
     intro k
     by_cases hw : E.weight k = 0
@@ -284,8 +257,8 @@ theorem column_graph :
         simp [levelColumnFun, potentialColumnFun, columnFun, hw]
     · have hsplit : ∀ᵐ c ∂fermionConfigMeasure S NN,
           sectorKinOp S (E.cell.ψ k) (E.cell.graph k) c =
-            tagKinOp S (tagSlot hN) (E.cell.ψ k) c + restKinOp S (tagSlot hN) (E.cell.ψ k) c := by
-        rw [sectorKinOp_split S (tagSlot hN) (E.cell.graph k)]
+            tagKinOp S (tagIndex hN) (E.cell.ψ k) c + restKinOp S (tagIndex hN) (E.cell.ψ k) c := by
+        rw [sectorKinOp_split S (tagIndex hN) (E.cell.graph k)]
         exact Lp.coeFn_add _ _
       filter_upwards [E.graph_slice hw, ae_tagSlice S hN hsplit] with x h1 h2
       filter_upwards [h1, h2] with z e1 e2
@@ -294,19 +267,19 @@ theorem column_graph :
       linear_combination (Real.sqrt (E.weight k * (NN : ℕ)) : ℂ) * e1
   have hall := ae_all_iff.2 hk
   have hT := ae_memLp_slice (E.levelColumnFun_stronglyMeasurable _)
-    (E.levelColumnFun_lintegral_lt_top fun k => tagKinOp S (tagSlot hN) (E.cell.ψ k))
+    (E.levelColumnFun_lintegral_lt_top fun k => tagKinOp S (tagIndex hN) (E.cell.ψ k))
   have hR := ae_memLp_slice (E.levelColumnFun_stronglyMeasurable _)
-    (E.levelColumnFun_lintegral_lt_top fun k => restKinOp S (tagSlot hN) (E.cell.ψ k))
+    (E.levelColumnFun_lintegral_lt_top fun k => restKinOp S (tagIndex hN) (E.cell.ψ k))
   have hC := ae_memLp_slice (E.levelColumnFun_stronglyMeasurable _)
     (E.levelColumnFun_lintegral_lt_top E.cell.ψ)
   filter_upwards [hall, hT, hR, hC] with x hx hTx hRx hCx
   have heq : ∀ᵐ p ∂columnMeasure S n,
-      E.levelColumnFun (fun k => tagKinOp S (tagSlot hN) (E.cell.ψ k)) x p +
-        E.levelColumnFun (fun k => restKinOp S (tagSlot hN) (E.cell.ψ k)) x p +
+      E.levelColumnFun (fun k => tagKinOp S (tagIndex hN) (E.cell.ψ k)) x p +
+        E.levelColumnFun (fun k => restKinOp S (tagIndex hN) (E.cell.ψ k)) x p +
           E.potentialColumnFun x p = (E.groundEnergy : ℂ) * E.columnFun x p :=
     ae_columnMeasure (P := fun p =>
-      E.levelColumnFun (fun k => tagKinOp S (tagSlot hN) (E.cell.ψ k)) x p +
-        E.levelColumnFun (fun k => restKinOp S (tagSlot hN) (E.cell.ψ k)) x p +
+      E.levelColumnFun (fun k => tagKinOp S (tagIndex hN) (E.cell.ψ k)) x p +
+        E.levelColumnFun (fun k => restKinOp S (tagIndex hN) (E.cell.ψ k)) x p +
           E.potentialColumnFun x p = (E.groundEnergy : ℂ) * E.columnFun x p) hx
   have hV : MemLp (E.potentialColumnFun x) 2 (columnMeasure S n) := by
     refine ((hCx.const_smul (E.groundEnergy : ℂ)).sub (hTx.add hRx)).ae_eq ?_
@@ -324,23 +297,23 @@ theorem column_graph :
   filter_upwards [heq] with p hp
   simpa only [Pi.add_apply, Pi.smul_apply, smul_eq_mul] using hp
 
-/-! ## S0.5: the column gradient -/
+/-! ## The column gradient -/
 
-/-- The tag gradient column `∂_a F`: the column of the physical Fourier derivative of each
-level in the tag coordinate, direction `a`. -/
+/-- The derivative `∂_a F` of the column in the position of the tag. -/
 def columnGrad (a : Fin 3) : Cell → ColumnSpace S n :=
-  E.levelColumn fun k => hardySectorGradient S (E.cell.ψ k) (tagSlot hN) a
+  E.levelColumn fun k => hardySectorGradient S (E.cell.ψ k) (tagIndex hN) a
 
+/-- The gradient of the column is square-integrable. -/
 theorem columnGrad_memLp (a : Fin 3) : MemLp (E.columnGrad a) 2 (cellMeasure S) :=
   E.levelColumn_memLp _
 
 theorem columnGrad_stronglyMeasurable (a : Fin 3) : StronglyMeasurable (E.columnGrad a) :=
   stronglyMeasurable_curryL2 (E.levelColumnFun_stronglyMeasurable _)
 
-/-- The tag kinetic energy of level `k`: `Re ⟪ψ_k, -½Δ_tag ψ_k⟫`. -/
-def levelTagKinetic (k : ℕ) : ℝ := (inner ℂ (E.cell.ψ k) (tagKinOp S (tagSlot hN) (E.cell.ψ k))).re
+/-- The kinetic energy of the tag in the eigenfunction `ψ_k`. -/
+def levelTagKinetic (k : ℕ) : ℝ := (inner ℂ (E.cell.ψ k) (tagKinOp S (tagIndex hN) (E.cell.ψ k))).re
 
-/-- **Column gradient energy (S0.5).** `∫ T = ∫ ∑ₐ ‖∂_a F‖² = N ∑ₖ w_k · 2 (tag kinetic energy)`. -/
+/-- **Column gradient energy.** `∫ T = ∫ ∑ₐ ‖∂_a F‖² = N ∑ₖ w_k · 2 (tag kinetic energy)`. -/
 theorem lintegral_columnGrad :
     ∫⁻ x, ∑ a : Fin 3, ‖E.columnGrad a x‖ₑ ^ 2 ∂cellMeasure S =
       (NN : ℕ) * ∑' k, ENNReal.ofReal (E.weight k) * ENNReal.ofReal (2 * E.levelTagKinetic k) := by
@@ -350,7 +323,7 @@ theorem lintegral_columnGrad :
   congr 1
   refine tsum_congr fun k => ?_
   rw [← Finset.mul_sum, ← ENNReal.ofReal_sum_of_nonneg fun a _ => sq_nonneg _,
-    tagGradient_normSq S (tagSlot hN) (E.cell.graph k), levelTagKinetic]
+    tagGradient_normSq S (tagIndex hN) (E.cell.graph k), levelTagKinetic]
 
 end Columns
 

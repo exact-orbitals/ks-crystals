@@ -1,32 +1,25 @@
-import ThermalCrystals.Passage
-import Mathlib.MeasureTheory.Function.Holder
+module
+
+public import ThermalCrystals.SpectralLimitCompactness
+public import Mathlib.MeasureTheory.Function.Holder
 
 /-!
-# Weak real residuals tested on complex form products
+# Weakly convergent potentials converge uniformly on compact sets of test functions
 
-Integration is against
-the probability measure on the unit cell. The weak limit and subsequence are
-parameters, so the estimate can accompany other conclusions about those witnesses.
--/
+If `b_j` tends weakly to `b₀` in `Lᵖ`, then the Bloch forms with these potentials converge
+uniformly on the pairs of functions whose products lie in a compact subset of `L^q`. -/
 
 open MeasureTheory Filter Topology Set
 open scoped ENNReal ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
-namespace ThermalCrystals.Passage
-
-/-- Transfer the conjugacy used by real weak extraction to Mathlib's Lp pairing. -/
-theorem residual_holder_ofReal {r s : ℝ} (hrs : r.HolderConjugate s) :
-    ENNReal.HolderConjugate (ENNReal.ofReal r) (ENNReal.ofReal s) := by
-  rw [ENNReal.holderConjugate_iff, ← ENNReal.ofReal_inv_of_pos hrs.pos,
-    ← ENNReal.ofReal_inv_of_pos hrs.symm.pos,
-    ← ENNReal.ofReal_add (inv_nonneg.mpr hrs.nonneg) (inv_nonneg.mpr hrs.symm.nonneg),
-    hrs.inv_add_inv_eq_one, ENNReal.ofReal_one]
+namespace ThermalCrystals.SpectralLimit
 
 section
 variable {p q : ℝ≥0∞} [Fact (1 ≤ p)] [Fact (1 ≤ q)] [ENNReal.HolderConjugate p q]
 
+/-- The integral of the product of a real function in `Lᵖ` and a complex function in `L^q`. -/
 private def cellPairing :
     Lp ℝ p μcell →L[ℝ] Lp ℂ q μcell →L[ℝ] ℂ :=
   (ContinuousLinearMap.lsmul ℝ ℝ (E := ℂ)).lpPairing μcell p q
@@ -51,8 +44,7 @@ private lemma integral_smul_re_im {w : Cell → ℝ} (hw : MemLp w p μcell)
     RCLike.I_to_complex, RCLike.ofReal_eq_complex_ofReal] using integral_re_add_im hi
 
 omit [Fact (1 ≤ p)] [Fact (1 ≤ q)] in
-/-- A real weak limit gives complex testing of the same subsequence via the real and
-imaginary parts of the test. -/
+/-- Weak convergence against real functions implies convergence against complex functions. -/
 theorem tendsto_complex_residual_pairing {b : ℕ → Cell → ℝ} {φ : ℕ → ℕ} {b₀ : Cell → ℝ}
     (hb : ∀ j, MemLp (b j) p μcell) (hb₀ : MemLp b₀ p μcell)
     (hweak : ∀ h : Cell → ℝ, MemLp h q μcell →
@@ -66,9 +58,8 @@ theorem tendsto_complex_residual_pairing {b : ℕ → Cell → ℝ} {φ : ℕ �
   simpa only [Function.comp_def, Complex.reCLM_apply, Complex.imCLM_apply,
     integral_smul_re_im (hb _), integral_smul_re_im hb₀] using ht
 
-/-- Uniform convergence of the actual potential-difference integrals on a norm-compact
-set of complex Lq tests. A single index works on the entire set, including all test
-products indexed by quasi-momentum in that set. -/
+/-- The integrals of a weakly convergent bounded sequence in `Lᵖ` converge uniformly on every
+compact subset of `L^q`. -/
 theorem tendstoUniformlyOn_residual_form_pairing {b : ℕ → Cell → ℝ} {φ : ℕ → ℕ}
     {b₀ : Cell → ℝ} {C : ℝ} (hb : ∀ j, MemLp (b j) p μcell) (hb₀ : MemLp b₀ p μcell)
     (hC : ∀ j, eLpNorm (b j) p μcell ≤ ENNReal.ofReal C)
@@ -104,8 +95,8 @@ theorem tendstoUniformlyOn_residual_form_pairing {b : ℕ → Cell → ℝ} {φ 
   simpa only [heq] using uniform_on_compact_of_pointwise T (by positivity) hbound hpoint hS
 
 omit [Fact (1 ≤ p)] [Fact (1 ≤ q)] in
-/-- Equal kinetic terms cancel exactly on every fibre. The Hölder assumptions give
-integrability of both potential terms before taking the difference of their integrals. -/
+/-- The difference of two Bloch forms with the same quasi-momentum is the integral of the
+difference of the potentials. -/
 theorem form_sub_eq_residual_pairing (L : Lattice) (κ : Fin 3 → ℝ)
     {v w : Cell → ℝ} {f g : Cell → ℂ} (hv : MemLp v p μcell) (hw : MemLp w p μcell)
     (hfg : MemLp (fun x => conj (f x) * g x) q μcell) :
@@ -119,8 +110,8 @@ theorem form_sub_eq_residual_pairing (L : Lattice) (κ : Fin 3 → ℝ)
   filter_upwards [hfg.coeFn_toLp] with x hx
   simp only [hx, Complex.real_smul, Complex.ofReal_sub, sub_mul]
 
-/-- One index suffices for every fibre and every pair whose conjugate product belongs
-to the compact test set. This states the estimate directly on the project's Bloch forms. -/
+/-- For large `j`, the Bloch forms with potentials `b_j` and `b₀` differ by less than `ε`, at
+every quasi-momentum and for every pair of functions with `f̄ g` in a given compact set. -/
 theorem eventually_form_sub_lt_of_compact_products {b : ℕ → Cell → ℝ} {φ : ℕ → ℕ}
     {b₀ : Cell → ℝ} {C : ℝ} (hb : ∀ j, MemLp (b j) p μcell) (hb₀ : MemLp b₀ p μcell)
     (hC : ∀ j, eLpNorm (b j) p μcell ≤ ENNReal.ofReal C)
@@ -138,4 +129,4 @@ theorem eventually_form_sub_lt_of_compact_products {b : ℕ → Cell → ℝ} {�
   simpa only [dist_zero_left] using hj _ hmem
 
 end
-end ThermalCrystals.Passage
+end ThermalCrystals.SpectralLimit

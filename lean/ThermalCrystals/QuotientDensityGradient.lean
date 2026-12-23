@@ -1,14 +1,17 @@
-import ThermalCrystals.QuotientCovGradient
-import ThermalCrystals.CriticalCellSobolev
+module
 
-/-! The quantitative endpoint p₀ = 2 of the density-gradient estimate on the
-normalized primitive cell. The Laplacian and gradient use physical momenta. -/
-noncomputable section
+public import ThermalCrystals.QuotientCovGradient
+public import ThermalCrystals.CriticalCellSobolev
+
+/-! # The gradient of a density with Laplacian in L² is in L⁶ -/
+
+@[expose] public noncomputable section
 open MeasureTheory Complex Filter
 open scoped ENNReal
 namespace ThermalCrystals.Quotient
 
-/-- Factor in the Fourier energy bound before applying the normalized-cell critical embedding. -/
+/-- The constant that bounds the weighted Fourier coefficients of the gradient by those of the
+density and its Laplacian. -/
 def densityGradFactor (L : Lattice) : ℝ := 7 + (2 * kinCoercConst L)⁻¹
 
 private theorem factor_pos (L : Lattice) : 0 < densityGradFactor L := by
@@ -66,6 +69,7 @@ private theorem weighted_gradient_bound (L : Lattice) {ρ g : Cell → ℝ} (h :
     _ = ((1 + ∑ j : Fin 3, (n j : ℝ)^2) * (L.momentum 0 n i)^2) * ‖coeff (fun x => (ρ x : ℂ)) n‖^2 := by ring
     _ ≤ _ := (mul_le_mul_of_nonneg_right (frequency_bound L n i) (sq_nonneg _)).trans_eq (by ring)
 
+/-- A function in `L²` with Laplacian in `L²` is in H¹. -/
 theorem memH1_of_isLaplacian_L2 (L : Lattice) {ρ g : Cell → ℝ} (h : IsLaplacian L ρ g)
     (hρ : MemLp ρ 2 μcell) (hg : MemLp g 2 μcell) : MemH1 (fun x => (ρ x : ℂ)) := by
   apply memH1_of_summable_gradient_sq L (Complex.ofRealCLM.comp_memLp' hρ)
@@ -75,8 +79,8 @@ theorem memH1_of_isLaplacian_L2 (L : Lattice) {ρ g : Cell → ℝ} (h : IsLapla
   apply le_trans _ (weighted_gradient_bound L h i n)
   exact le_mul_of_one_le_left (by positivity) (by have := Finset.sum_nonneg (s := Finset.univ) (f := fun j : Fin 3 => (n j : ℝ)^2) (fun j _ => sq_nonneg _); linarith)
 
-/-- Every physical derivative has L⁶ norm at most C₆ √(7 + 1/(2c_L))
-times the sum of the L² norms of the density and its Laplacian. -/
+/-- The partial derivatives of a function `ρ` with Laplacian `g`, both in `L²`, are in H¹ and in
+`L⁶`, with `L⁶` norm at most a constant times `‖ρ‖₂ + ‖g‖₂`. -/
 theorem density_gradient_L6 :
     ∃ C₆ > (0 : ℝ), ∀ (L : Lattice) (ρ g : Cell → ℝ) (h : IsLaplacian L ρ g)
       (hρ : MemLp ρ 2 μcell) (hg : MemLp g 2 μcell) (i : Fin 3),

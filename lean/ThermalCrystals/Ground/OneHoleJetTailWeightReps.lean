@@ -1,33 +1,20 @@
-import ThermalCrystals.Ground.OneHoleJetFieldStatements
-import ThermalCrystals.Ground.OneHoleJetTailWeights
-import ThermalCrystals.Ground.TwoHoleTailWeightSymbols
+module
 
-/-! # The one-site weights of the one-tag tower
+public import ThermalCrystals.Ground.OneHoleChartMoments
+public import ThermalCrystals.Ground.OneHoleJetTailWeights
+public import ThermalCrystals.Ground.TwoHoleTailWeightSymbols
 
-The weighted one-tag tower uses the spectator weights `𝔐^p 𝔖^q`, with the one-hole field
-amplitude `𝔐 = oneHoleFieldFn` and the count majorant `𝔖 = oneHoleCountFn` at the receiver.
-This file mirrors the two-hole weights of `TwoHoleTailWeights` and
-`TwoHoleTailWeightSymbols` for one site.
+/-! The one-site field-and-count weights have uniform first spectator derivative bounds by the same
+field power and a half-step larger count power. -/
 
-* `oneHoleWeightRep`: the weight as a continuous spectator symbol, with `C¹` physical lift
-  (`oneHoleWeightFn_smooth`) and permutation symmetry (`oneHoleWeightRep_perm`).
-* `oneHoleWeightRep_le_half`: the weight is nonnegative and below the half-step heavier
-  weight `𝔐^p 𝔖^{q+1/2}`.
-* `oneHoleWeight_first_sq_le`: the squared slot gradients of `𝔐^p 𝔖^q` are bounded by a
-  constant times the square of `𝔐^p 𝔖^{q+1/2}`, with one constant for all large cells, all
-  receivers and all spectator configurations.
-* `oneHoleWeight_ladder`: the ladder `W_j = 𝔐^a 𝔖^{b+j/2}` satisfies the hypotheses of
-  `oneHole_weighted_tower_dominations` on its first `P` steps, with one constant.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ContDiff
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary Transport GateKinetic SpectatorSymbol
+open Interacting Transport SmoothMultiplier SpectatorSymbol
 
 namespace GroundCell
 
@@ -60,8 +47,8 @@ theorem one_le_oneHoleCountFn (c : Phys) (y : Fin (spectators M l) → Cell) :
 /-- The one-hole count majorant has a `C¹` physical lift. -/
 theorem oneHoleCountFn_smooth (c : Phys) :
     ContDiff ℝ 1 (lift (Λ.supercell l hl) (oneHoleCountFn M l hl c)) :=
-  countSmooth (Λ.supercell l hl) l (cellPoint (Λ.supercell l hl) c)
-    (cellPoint (Λ.supercell l hl) c) (spectators M l)
+  countSmooth (Λ.supercell l hl) l (reducePosition (Λ.supercell l hl) c)
+    (reducePosition (Λ.supercell l hl) c) (spectators M l)
 
 /-- The one-site weight `𝔐^p 𝔖^q` as a function of the spectator cell positions. -/
 def oneHoleWeightFn (η : NeutralSmear) (c : Phys) (r_obs p_exp q_exp : ℝ)
@@ -103,8 +90,8 @@ theorem oneHoleWeightRep_perm (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear �
       (twoHoleSiteCharge M l hl (greenProjection (Λ.supercell l hl) c))) ∅ := contDiffOn_empty
   have hM := patchAmplitude_perm E.cell.green_eq η hI hJ (isCompact_closedBall _ _)
     isCompact_empty π q
-  have hS := twoHoleCountMajorant_perm l (cellPoint (Λ.supercell l hl) c)
-    (cellPoint (Λ.supercell l hl) c) (fun i => (q i).1) π
+  have hS := twoHoleCountMajorant_perm l (reducePosition (Λ.supercell l hl) c)
+    (reducePosition (Λ.supercell l hl) c) (fun i => (q i).1) π
   rw [oneHoleWeightRep_apply, oneHoleWeightRep_apply]
   have hM' : E.oneHoleFieldFn η c r_obs (fun i => (q (π i)).1) =
       E.oneHoleFieldFn η c r_obs (fun i => (q i).1) := hM
@@ -130,10 +117,10 @@ theorem oneHoleWeightRep_le_half (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmea
 
 end GroundCell
 
-/-- **One-site weight symbol bound.** One constant, fixed before the cell size, the receiver
-and the spectator configuration, bounds the slot gradients of `𝔐^p 𝔖^q` by the half-step
-heavier weight `𝔐^p 𝔖^{q+1/2}`. The constant is `2B(p² + q²)`, with `B` from the joint field
-and count gradient bound. -/
+/-- **Bound for the weight at one site.** One constant, fixed before the cell size, the centre and
+the spectator configuration, bounds the gradients in one electron of `𝔐^p 𝔖^q` by the half-step
+heavier weight `𝔐^p 𝔖^{q+1/2}`. The constant is `2B(p² + q²)`, with `B` from the joint field and
+count gradient bound. -/
 theorem oneHoleWeight_first_sq_le {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSmear)
     {ρ : ℝ} (hη : GreenSmear ρ η.profile) (r_obs : ℝ) :
     ∃ B ≥ (0:ℝ), ∃ L : ℕ, ∀ l ≥ L, ∀ (hl : 1 ≤ l) (E : GroundCell M l hl) (c : Phys)
@@ -141,7 +128,7 @@ theorem oneHoleWeight_first_sq_le {Λ : Lattice} (M : NeutralMotif Λ) (η : Neu
       (∑ i, ∑ j, ((first (E.oneHoleWeightFn_smooth η hη c r_obs p_exp q_exp)).d i j q)^2) ≤
         2 * B * (p_exp^2 + q_exp^2) *
           (E.oneHoleWeightRep η hη c r_obs p_exp (q_exp + 1/2) q)^2 := by
-  obtain ⟨B, hB, L, cost⟩ := norming_physical_pair_cost Λ η hη r_obs r_obs
+  obtain ⟨B, hB, L, cost⟩ := norming_pair_cost Λ η hη r_obs r_obs
   refine ⟨B, hB, L, ?_⟩
   intro l hlL hl E c p_exp q_exp q
   have hI := ((twoHoleRestoredIonic_smooth M hl E.cell.green_eq η hη c
@@ -154,8 +141,8 @@ theorem oneHoleWeight_first_sq_le {Λ : Lattice} (M : NeutralMotif Λ) (η : Neu
   have hM : ContDiff ℝ 1 (lift (Λ.supercell l hl) (E.oneHoleFieldFn η c r_obs)) :=
     patchAmplitude_smooth E.cell.green_eq η hI hJ (isCompact_closedBall _ _) isCompact_empty
   have hS : ContDiff ℝ 1 (lift (Λ.supercell l hl) (oneHoleCountFn M l hl c)) :=
-    countSmooth (Λ.supercell l hl) l (cellPoint (Λ.supercell l hl) c)
-      (cellPoint (Λ.supercell l hl) c) (spectators M l)
+    countSmooth (Λ.supercell l hl) l (reducePosition (Λ.supercell l hl) c)
+      (reducePosition (Λ.supercell l hl) c) (spectators M l)
   have bm : (∑ i, ∑ j, ((first hM).d i j q)^2) ≤
       B * oneHoleCountFn M l hl c (fun k => (q k).1) :=
     (pair_parts_le _ _ q).2.trans pair
@@ -165,10 +152,8 @@ theorem oneHoleWeight_first_sq_le {Λ : Lattice} (M : NeutralMotif Λ) (η : Neu
   exact rpow_mul_first_sq_le hM hS (E.oneHoleWeightFn_smooth η hη c r_obs p_exp q_exp)
     (E.one_le_oneHoleFieldFn η c r_obs) (fun y => GroundCell.one_le_oneHoleCountFn c y) hB q bm bs
 
-/-- **The weight ladder.** For field power `a` and count powers `b ≥ 0`, the ladder
-`W_j = 𝔐^a 𝔖^{b+j/2}` is nonnegative and increasing, and on its first `P` steps the squared
-slot gradients of `W_j` are bounded by one constant times `W_{j+1}²`. These are the weight
-hypotheses of `oneHole_weighted_tower_dominations`. -/
+/-- For field power a and count power b ≥ 0, the increasing weights W_j = 𝔐^a 𝔖^(b+j/2) have squared
+spectator gradients bounded by one constant times W_(j+1)² on the first P steps. -/
 theorem oneHoleWeight_ladder {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSmear)
     {ρ : ℝ} (hη : GreenSmear ρ η.profile) (r_obs : ℝ) :
     ∃ B ≥ (0:ℝ), ∃ L : ℕ, ∀ (a b : ℝ), 0 ≤ b → ∀ P : ℕ, ∀ l ≥ L, ∀ (hl : 1 ≤ l)

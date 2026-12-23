@@ -1,21 +1,19 @@
-import ThermalCrystals.Ground.OneHoleResidualKineticStatements
+module
+
+public import ThermalCrystals.Ground.OneHoleResidualMaskBounds
 
 /-! # The first-order cutoff commutator uses only local spectator gradients -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Metric Set
 open scoped ENNReal Topology
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary PhysicalSpectator GateKinetic Transport
-open private oneHoleFactorDeriv oneHoleFactorDeriv_proj oneHoleFactorAlong
-  from ThermalCrystals.Ground.OneHoleFrozenForm
-open private greenProjection_openQuotient greenProjection_zero
-  from ThermalCrystals.GreenLocalRepresentative
+open Interacting Spectator SmoothMultiplier Transport
 
-private theorem oneHoleFactorDeriv_zero_of_far (S : Lattice) (c θ : Cell) {δ : ℝ}
+theorem oneHoleFactorDeriv_zero_of_far (S : Lattice) (c θ : Cell) {δ : ℝ}
     (hδ : 0 < δ) (hFar : 4 * δ < dist c θ) (j : Fin 3) :
     oneHoleFactorDeriv S c δ j θ = 0 := by
   obtain ⟨x, rfl⟩ := (greenProjection_openQuotient S).surjective θ
@@ -36,15 +34,15 @@ private theorem oneHoleFactorDeriv_zero_of_far (S : Lattice) (c θ : Cell) {δ :
   exact (by simpa only [zero_smul, zero_add] using hderiv.symm :
     fderiv ℝ (oneHoleFactorPhys S c δ) x e = deriv (fun t => holeFactor c δ (g t)) 0).trans h'
 
-/-- The first-order commutator coefficient is supported in the exact kinetic budget
-window, and its contraction with any spectator gradient has a uniform pointwise bound. -/
+/-- The first-order commutator coefficient is supported in a fixed kinetic window and has a uniform
+pointwise contraction bound against spectator gradients. -/
 theorem oneHole_residual_mask_gradient_local_bound {Λ : Lattice} (c : Phys) {δ : ℝ}
     (hδ : 0 < δ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (l : ℕ) (hl : 1 ≤ l) (n : ℕ) (q : SectorConfig n)
       (v : Fin n → Fin 3 → ℂ),
       let S := Λ.supercell l hl
-      let W := radialCoreBall S c (s3aBoxConst Λ * (2 * δ))
-      let D := oneHoleSmoothFirstDerivatives S n (cellPoint S c) (δ / (l : ℝ))
+      let W := torusBall S c (nuclearBoxConst Λ * (2 * δ))
+      let D := oneHoleSmoothFirstDerivatives S n (reducePosition S c) (δ / (l : ℝ))
       ‖∑ i, ∑ j, (D.d i j q : ℂ) * v i j‖ ^ 2 ≤
         C * ∑ i, ∑ j, W.indicator (fun _ => ‖v i j‖ ^ 2) (q i).1 := by
   classical
@@ -57,13 +55,13 @@ theorem oneHole_residual_mask_gradient_local_bound {Λ : Lattice} (c : Phys) {δ
   have hprod (i : Fin n) (j : Fin 3) : (D.d i j q : ℂ) * v i j = (D.d i j q : ℂ) * w i j := by
     by_cases hi : (q i).1 ∈ W
     · simp [w, hi]
-    · have hFar : 4 * (δ / (l : ℝ)) < dist (cellPoint S c) (q i).1 := by
+    · have hFar : 4 * (δ / (l : ℝ)) < dist (reducePosition S c) (q i).1 := by
         by_contra! hn
         have hh : 4 * (δ / (l : ℝ)) < 4 * ((2 * δ) / (l : ℝ)) := by gcongr; linarith
         exact hi (mem_radialCoreBall_of_dist_lt_supercell Λ hl c (by positivity) le_rfl (hn.trans_lt hh))
       have hzero : D.d i j q = 0 := by
-        change (∏ m ∈ Finset.univ.erase i, holeFactor (cellPoint S c) (δ / (l : ℝ)) (q m).1) *
-          oneHoleFactorDeriv S (cellPoint S c) (δ / (l : ℝ)) j (q i).1 = 0
+        change (∏ m ∈ Finset.univ.erase i, holeFactor (reducePosition S c) (δ / (l : ℝ)) (q m).1) *
+          oneHoleFactorDeriv S (reducePosition S c) (δ / (l : ℝ)) j (q i).1 = 0
         rw [oneHoleFactorDeriv_zero_of_far S _ _ ha hFar j, mul_zero]
       simp [hzero]
   have hnorm : ‖∑ i, ∑ j, (D.d i j q : ℂ) * v i j‖ ≤
@@ -83,7 +81,7 @@ theorem oneHole_residual_mask_gradient_local_bound {Λ : Lattice} (c : Phys) {δ
     _ ≤ (∑ i, ∑ j, (D.d i j q) ^ 2) * (∑ i, ∑ j, ‖w i j‖ ^ 2) := hcs
     _ ≤ _ := by
       simp_rw [← hs]
-      exact mul_le_mul_of_nonneg_right (hgrad Λ l hl (cellPoint S c) δ hδ n q)
+      exact mul_le_mul_of_nonneg_right (hgrad Λ l hl (reducePosition S c) δ hδ n q)
         (Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _)
 
 private theorem sector_gradient_contraction_le {S : Lattice} {n : ℕ} {W : Set Cell}
@@ -93,7 +91,7 @@ private theorem sector_gradient_contraction_le {S : Lattice} {n : ℕ} {W : Set 
         C * ∑ i, ∑ j, W.indicator (fun _ => ‖v i j‖ ^ 2) (q i).1)
     (u : SpaceSpinL2 S n) :
     ‖∑ i, ∑ j, mult S (d i j) (hardySectorGradient S u i j)‖ₑ ^ 2 ≤
-      ENNReal.ofReal C * kineticBudget S W u := by
+      ENNReal.ofReal C * localKinetic S W u := by
   classical
   let V := ∑ i, ∑ j, mult S (d i j) (hardySectorGradient S u i j)
   have hCoe : ⇑V =ᵐ[fermionConfigMeasure S n]
@@ -111,7 +109,7 @@ private theorem sector_gradient_contraction_le {S : Lattice} {n : ℕ} {W : Set 
     rw [Lp.eNorm_def]
     simpa using eLpNorm_nnreal_pow_eq_lintegral (p := (2 : NNReal)) (by norm_num)
       (Lp.aestronglyMeasurable V)
-  rw [hNorm, kineticBudget, ← lintegral_const_mul' _ _ ENNReal.ofReal_ne_top]
+  rw [hNorm, localKinetic, ← lintegral_const_mul' _ _ ENNReal.ofReal_ne_top]
   apply lintegral_mono_ae
   filter_upwards [hCoe] with q hq
   rw [hq, ← ofReal_norm, ← ENNReal.ofReal_pow (norm_nonneg _)]
@@ -123,22 +121,22 @@ private theorem sector_gradient_contraction_le {S : Lattice} {n : ℕ} {W : Set 
   refine Finset.sum_congr rfl fun i _ => ?_
   by_cases hi : (q i).1 ∈ W <;> simp [hi, ENNReal.ofReal_sum_of_nonneg fun _ _ => sq_nonneg _]
 
-/-- The squared slice norms of the first-order commutator are controlled by the
-localized column kinetic budget on the frozen physical window. -/
-theorem oneHole_residual_mask_gradient_budget_bound {Λ : Lattice} (c : Phys) {δ : ℝ}
+/-- The squared slice norms of the first-order commutator are controlled by the local kinetic energy
+in the physical window. -/
+theorem oneHole_residual_mask_gradient_sq_bound {Λ : Lattice} (c : Phys) {δ : ℝ}
     (hδ : 0 < δ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (l : ℕ) (hl : 1 ≤ l) (n : ℕ),
       let S := Λ.supercell l hl
-      let W := radialCoreBall S c (s3aBoxConst Λ * (2 * δ))
-      let D := oneHoleSmoothFirstDerivatives S n (cellPoint S c) (δ / (l : ℝ))
+      let W := torusBall S c (nuclearBoxConst Λ * (2 * δ))
+      let D := oneHoleSmoothFirstDerivatives S n (reducePosition S c) (δ / (l : ℝ))
       ∀ v : ColumnSpace S n,
         (∑' a : ℕ, ∑ σ : Fin 2,
           ‖∑ i, ∑ j, mult S (D.d i j) (hardySectorGradient S (columnSlice v a σ) i j)‖ₑ ^ 2) ≤
-            ENNReal.ofReal C * columnKineticBudget S W v := by
+            ENNReal.ofReal C * columnKinetic S W v := by
   obtain ⟨C, hC, h⟩ := oneHole_residual_mask_gradient_local_bound c hδ
   refine ⟨C, hC, ?_⟩
   intro l hl n S W D v
-  unfold columnKineticBudget
+  unfold columnKinetic
   rw [← ENNReal.tsum_mul_left]
   refine tsum_le_tsum fun k => ?_
   rw [Finset.mul_sum]

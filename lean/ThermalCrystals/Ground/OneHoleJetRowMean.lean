@@ -1,8 +1,10 @@
-import ThermalCrystals.Ground.TwoHolePositiveChart
-import ThermalCrystals.Ground.OneHoleJetRowLower
-import ThermalCrystals.Ground.NormingTaylorReproduction
+module
 
-/-! # Physical radial means of the one-hole regular potential and form (row step R2)
+public import ThermalCrystals.Ground.TwoHolePositiveChart
+public import ThermalCrystals.Ground.OneHoleJetRowLower
+public import ThermalCrystals.Ground.NormingTaylorReproduction
+
+/-! # Physical radial means of the one-hole regular potential and form
 
 The one-hole tag sees the `N-1` spectators and all `N` units of nuclear charge. Replacing
 its point charge by a radial profile therefore shifts every exterior interaction by the same
@@ -12,15 +14,11 @@ potential is the potential minus one unit of background, exactly as for one tag 
 two-hole potential.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ENNReal Convolution
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private pole_correction_mean from ThermalCrystals.Ground.TwoHoleRadialMean
-open private greenProjection_add from ThermalCrystals.GreenLocalRepresentative
-open private integrable_moving_tag from ThermalCrystals.Ground.TwoHoleRadialFubini
-open private radial_form_fubini from ThermalCrystals.Ground.TwoHoleFormMean
+open Interacting
 
 /-! ## Column weights of one-hole vectors -/
 
@@ -63,21 +61,22 @@ theorem OneHoleFormDomain.ae_column_exterior {S : Lattice} {n : ℕ} {c : Cell} 
   by_contra hm
   exact hn (by simp [hp hm])
 
-/-- Spectators of the one-hole exterior avoid every physical packet ball inside the reduced hole. -/
-theorem oneHoleSupport_excludes_packet {Λ : Lattice} {l n : ℕ} (hl : 1 ≤ l)
+/-- Spectators of the one-hole exterior avoid every ball that carries an orbital inside the reduced
+hole. -/
+theorem oneHoleSupport_excludes_orbital {Λ : Lattice} {l n : ℕ} (hl : 1 ≤ l)
     {c x : Phys} {a b δ : ℝ} (hx : dist x c ≤ a) (h : ‖toCoordCLM Λ‖*(a+b) < 2*δ)
     {p : ColumnIndex n} (hp : p ∈ oneHoleSupport (greenProjection (Λ.supercell l hl) c) (δ/(l:ℝ)) n)
     (i : Fin n) : TorusDistGe (Λ.supercell l hl) b ((p.2.2 i).1 - greenProjection (Λ.supercell l hl) x) := by
   intro v hv
   apply le_of_not_gt
   intro hsmall
-  have mem : (p.2.2 i).1 ∈ radialCoreBall (Λ.supercell l hl) x b := by
+  have mem : (p.2.2 i).1 ∈ torusBall (Λ.supercell l hl) x b := by
     refine ⟨x+v, ?_, ?_⟩
     · simpa only [mem_closedBall, dist_eq_norm, add_sub_cancel_left] using hsmall.le
     · change greenProjection (Λ.supercell l hl) (x+v) = (p.2.2 i).1
       rw [greenProjection_add, hv]
       abel
-  have hd := mem_ball.mp (radialCoreBall_subset_twoHoleBox hl hx h mem)
+  have hd := mem_ball.mp (torusBall_subset_twoHoleBox hl hx h mem)
   rw [dist_comm] at hd
   exact (not_lt_of_ge (hp i)) hd
 

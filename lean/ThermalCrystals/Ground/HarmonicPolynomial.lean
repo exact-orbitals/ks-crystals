@@ -1,21 +1,16 @@
-import ThermalCrystals.Defs
+module
+
+public import ThermalCrystals.Defs
 
 /-!
 # Homogeneous harmonic polynomials on ℝ³
 
-Algebraic layer of the angular decomposition.
-
-* `Poly3`: real polynomials in the three Cartesian coordinates;
-* `polyLap`: the algebraic Laplacian `∑ᵢ ∂ᵢ²`;
-* `harmSpace d`: homogeneous polynomials of degree `d` with zero Laplacian;
-* `finrank_homogeneous`: the homogeneous polynomials of degree `d` have dimension `(d+2).choose 2`;
-* `two_mul_add_one_le_finrank_harmSpace`: `2d + 1 ≤ dim harmSpace d` (rank–nullity for the
-  Laplacian; equality is proved in `SphericalHarmonicComplete`);
-* `peval`: evaluation at a point of `Phys`, its derivative (`hasFDerivAt_peval`), homogeneity
-  (`peval_smul`) and Euler's identity (`peval_euler`).
+The homogeneous polynomials of degree `d` with zero Laplacian form a space of dimension at least
+`2d + 1`, by counting dimensions for the Laplacian from degree `d` to degree `d - 2`. Their
+values at the points of space are smooth functions that satisfy Euler's identity.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MvPolynomial Module
 
@@ -218,5 +213,13 @@ theorem peval_euler {d : ℕ} {p : Poly3} (hp : p.IsHomogeneous d) (x : Phys) :
     ∑ i : Fin 3, x i * peval (pderiv i p) x = d * peval p x := by
   have h := congrArg (fun q => peval q x) hp.sum_X_mul_pderiv
   simpa [nsmul_eq_mul] using h
+
+/-- A polynomial is a smooth function on `ℝ³`. -/
+theorem contDiff_peval (p : Poly3) : ContDiff ℝ (⊤ : ℕ∞) (peval p) := by
+  change ContDiff ℝ (⊤ : ℕ∞) fun x : Phys => eval (fun i => x i) p
+  induction p using MvPolynomial.induction_on with
+  | C c => simpa only [eval_C] using contDiff_const
+  | add p q hp hq => simpa only [eval_add] using hp.add hq
+  | mul_X p i hp => simpa only [eval_mul, eval_X] using hp.mul (by fun_prop)
 
 end ThermalCrystals.Ground

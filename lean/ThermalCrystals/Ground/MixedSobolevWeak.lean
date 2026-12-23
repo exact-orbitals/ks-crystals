@@ -1,14 +1,16 @@
-import ThermalCrystals.Ground.WeakExtraction
+module
 
-/-! # One weak subsequence for scalar rows in different Hilbert spaces -/
+public import ThermalCrystals.Ground.WeakExtraction
 
-noncomputable section
+/-! # One weakly convergent subsequence for sequences in countably many Hilbert spaces -/
+
+@[expose] public noncomputable section
 open MeasureTheory Filter Topology Set Metric
 namespace ThermalCrystals.Ground.MixedSobolev
 
-/-- Dependent-space version of the common weak extraction, with the norm bound retained.
-A countable index allows finitely many observables on countably many interior patches. -/
-theorem common_weak_rows {ι : Type*} [Countable ι] (E : ι → Type*)
+/-- Bounded sequences in countably many separable Hilbert spaces have a common subsequence along
+which all of them converge weakly, and the limits satisfy the same bounds. -/
+theorem exists_common_weak_subsequence {ι : Type*} [Countable ι] (E : ι → Type*)
     [∀ i, NormedAddCommGroup (E i)] [∀ i, InnerProductSpace ℂ (E i)]
     [∀ i, CompleteSpace (E i)] [∀ i, TopologicalSpace.SeparableSpace (E i)]
     (x : (i : ι) → ℕ → E i) (C : ι → ℝ) (hx : ∀ i j, ‖x i j‖ ≤ C i) :
@@ -39,8 +41,8 @@ theorem common_weak_rows {ι : Type*} [Countable ι] (E : ι → Type*)
     rw [hy]
     exact h1
 
-/-- Uniform convergence of weak scalar evaluations on any norm-compact set of test
-vectors. This controls every compact subchart with the same extracted subsequence. -/
+/-- A bounded weakly convergent sequence converges uniformly on every norm-compact set of test
+vectors. -/
 theorem uniform_inner_compact {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
     {x : ℕ → E} {y : E} {C : ℝ} (hx : ∀ j, ‖x j‖ ≤ C) (hy : ‖y‖ ≤ C)
     (hw : ∀ z, Tendsto (fun j => inner ℂ z (x j)) atTop (𝓝 (inner ℂ z y)))

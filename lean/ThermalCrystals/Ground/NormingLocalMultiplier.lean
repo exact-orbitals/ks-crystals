@@ -1,34 +1,37 @@
-import ThermalCrystals.Ground.NormingPhysicalPackage
-import Mathlib.Analysis.Calculus.LocalExtr.Basic
+module
 
-/-! # Localized signed spectator multipliers for the physical norming test -/
+public import ThermalCrystals.Ground.NormingLowerPairing
+public import Mathlib.Analysis.Calculus.LocalExtr.Basic
 
-noncomputable section
+/-! # Localized signed spectator multipliers for the norming test -/
+
+@[expose] public noncomputable section
 open MeasureTheory Filter
 open scoped InnerProductSpace Topology
 namespace ThermalCrystals.Ground
-open PhysicalBoundary GateKinetic
-open private shift from ThermalCrystals.WardAbsorptionPilot
+open Interacting SmoothMultiplier
 variable {S : Lattice} {n : ℕ}
 
+/-- The product rule for the first derivative rows of two spectator multipliers. -/
 def normingProductFirst {g h : Rep n} (G : FirstDerivatives S g) (D : FirstDerivatives S h) :
     FirstDerivatives S (g*h) where
   d i j := G.d i j*h+g*D.d i j
   first i j q t := (G.first i j q t).mul (D.first i j q t)
 
-private def scaleFirst {g : Rep n} (G : FirstDerivatives S g) (r : ℝ) :
+/-- The derivative rows of a spectator multiplier multiplied by a scalar. -/
+def scaleFirst {g : Rep n} (G : FirstDerivatives S g) (r : ℝ) :
     FirstDerivatives S (r • g) where
   d i j := r • G.d i j
   first i j q t := (G.first i j q t).const_mul r
 
 private theorem grad_zero_at_min {g : Rep n} (D : FirstDerivatives S g) (nonneg : ∀ q, 0≤g q)
     {q : SectorConfig n} (hz : g q=0) (i : Fin n) (j : Fin 3) : D.d i j q=0 := by
-  have shift0 : shift S i j 0 q=q := by
+  have shift0 : WeightedDerivatives.displaceElectron S i j 0 q=q := by
     exact sectorDisplace_axis_zero S i j q
-  have hmin : IsLocalMin (fun t : ℝ => g (shift S i j t q)) 0 := by
+  have hmin : IsLocalMin (fun t : ℝ => g (WeightedDerivatives.displaceElectron S i j t q)) 0 := by
     apply Filter.Eventually.of_forall
     intro t
-    change g (shift S i j 0 q)≤_
+    change g (WeightedDerivatives.displaceElectron S i j 0 q)≤_
     rw [shift0,hz]
     exact nonneg _
   have h := (D.first i j q 0).deriv.symm.trans hmin.deriv_eq_zero
@@ -60,44 +63,5 @@ theorem normingProductFirst_bound {g h : Rep n} (G : FirstDerivatives S g) (D : 
              simp only [mul_add,Finset.sum_add_distrib,Finset.mul_sum]
        _ ≤ _ := mul_le_mul_of_nonneg_left (add_le_add
              (mul_le_mul_of_nonneg_left (gc q) (sq_nonneg A)) hgrad) (by norm_num)
-
-/-- The physical multiplier estimate at its original scale. L is the squared
-full spectator gradient bound and A is the uniform absolute value bound. -/
-theorem GroundCell.norming_form_multiplier_bound {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1≤l}
-    (Γ : GroundCell M l hl) {hN : M.q*l^3=n+2} {gr : GreenLocalRepresentative (Λ.supercell l hl) Γ.cell.green}
-    {X Y : Cell} {δ C : ℝ} (Q : Γ.NormingExteriorForm hN gr X Y δ C) {g : Rep n}
-    (G : FirstDerivatives (Λ.supercell l hl) g) {A L : ℝ} (hA : 0<A)
-    (values : ∀ q, |g q|≤A) (sym : ∀ (π : Equiv.Perm (Fin n)) q, g (q ∘ π)=g q)
-    (bound : ∀ q, ∑ i, ∑ j, (G.d i j q)^2≤L) (u : Q.Carrier) :
-    ∃ v : Q.Carrier, Q.evaluation v=twoHoleColumnMult (Λ.supercell l hl) g (Q.evaluation u) ∧
-      ‖v‖^2≤4*A^2*‖u‖^2+L*‖Q.evaluation u‖^2 := by
-  let k := A⁻¹ • g
-  let D := scaleFirst G A⁻¹
-  have rk (q : SectorConfig n) : |k q|≤1 := by
-    change |A⁻¹*g q|≤_
-    rw [abs_mul,abs_of_pos (inv_pos.mpr hA),←div_eq_inv_mul]
-    exact (div_le_one hA).mpr (values q)
-  have sym' (π : Equiv.Perm (Fin n)) (q) : k (q ∘ π)=k q := by
-    change A⁻¹*g (q ∘ π)=A⁻¹*g q
-    rw [sym]
-  have budget (q) : (∑ i, ∑ j, (D.d i j q)^2)≤(A⁻¹)^2*L := by
-    change (∑ i, ∑ j, (A⁻¹*G.d i j q)^2)≤_
-    simp only [mul_pow,← Finset.mul_sum]
-    exact mul_le_mul_of_nonneg_left (bound q) (sq_nonneg A⁻¹)
-  obtain ⟨v,hv,energy⟩ := Γ.normingExteriorForm_multiplier Q D rk sym' budget u
-  refine ⟨(A:ℂ)•v,?_,?_⟩
-  · rw [map_smul,hv]
-    apply Lp.ext
-    filter_upwards [Lp.coeFn_smul (A:ℂ) (twoHoleColumnMult _ k (Q.evaluation u)),
-      twoHoleColumnMult_ae k (Q.evaluation u),twoHoleColumnMult_ae g (Q.evaluation u)] with p e d a
-    rw [e,a]
-    change (A:ℂ)*(twoHoleColumnMult _ k (Q.evaluation u) p)=_
-    rw [d]
-    change (A:ℂ)*(((A⁻¹*g p.2.2.2:ℝ):ℂ)*Q.evaluation u p)=_
-    push_cast
-    field_simp [hA.ne']
-  · rw [norm_smul,Complex.norm_real,Real.norm_of_nonneg hA.le,mul_pow]
-    convert mul_le_mul_of_nonneg_left energy (sq_nonneg A) using 1
-    field_simp [hA.ne']
 
 end ThermalCrystals.Ground

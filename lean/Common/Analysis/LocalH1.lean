@@ -1,18 +1,17 @@
-import Common.Analysis.Defs
-import Common.Analysis.WeakGradConst
-import Common.Analysis.ProbeFree
+module
 
-/-! # Shared analysis lemmas: LocalH1
+public import Common.Analysis.Defs
+public import Common.Analysis.WeakGradConst
+public import Common.Analysis.ProbeFree
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # Convolutions of functions with a distributional Laplacian -/
 
 open MeasureTheory Filter Topology Set
 open scoped ContDiff InnerProductSpace Laplacian
 
-noncomputable section
+@[expose] public noncomputable section
 namespace CoulombSystems.LocalH1
-open RealAnalysis.C2WeakGradient RealAnalysis.H1
+open RealAnalysis.WeakGradient RealAnalysis.H1
 
 local notation "eb" => EuclideanSpace.basisFun (Fin 3) ℝ
 
@@ -63,14 +62,12 @@ theorem integral_inner_gradient_eq {f u : R3 → ℝ} (hf : ContDiff ℝ ∞ f) 
   have h := classical_hasWeakGradient (contDiff_dir hf (eb i)) u hu huc (eb i)
   simpa only [inner_gradient_left] using h
 
-
 theorem continuous_gradient {h : R3 → ℝ} (hh : ContDiff ℝ ∞ h) : Continuous (gradient h) :=
   (InnerProductSpace.toDual ℝ R3).symm.continuous.comp (hh.continuous_fderiv (by simp))
 
 theorem hasCompactSupport_gradient {h : R3 → ℝ} (hc : HasCompactSupport h) :
     HasCompactSupport (gradient h) :=
   (hc.fderiv ℝ).comp_left (g := (InnerProductSpace.toDual ℝ R3).symm) (map_zero _)
-
 
 section Conv
 open ContinuousLinearMap
@@ -149,12 +146,6 @@ theorem conv_swap (b : ContDiffBump (0 : R3)) (f : R3 → ℝ) :
 
 end Moll
 
-section Bound
-open ContinuousLinearMap
-open scoped Convolution
-
-end Bound
-
 /-- A bounded sequence in a separable Hilbert space has a weakly convergent subsequence
 (sequential Banach–Alaoglu and the Riesz representation). -/
 theorem weak_subseq_hilbert {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
@@ -172,11 +163,5 @@ theorem weak_subseq_hilbert {E : Type*} [NormedAddCommGroup E] [InnerProductSpac
   simp only [InnerProductSpace.toDual_symm_apply] at this ⊢
   refine this.congr (fun n => ?_)
   simp [y, Function.comp, InnerProductSpace.toDual_apply_apply]
-
-section Main
-open ContinuousLinearMap
-open scoped Convolution
-
-end Main
 
 end CoulombSystems.LocalH1

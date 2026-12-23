@@ -1,19 +1,25 @@
-import ThermalCrystals.Ground.TwoHoleFormPolarization
+module
+
+public import ThermalCrystals.Ground.TwoHoleFormPolarization
 
 /-! # All mixed derivatives as bounded forms on the two-hole reference form domain -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ContDiff Topology ComplexConjugate
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
+open Interacting
 
-private def phase : Fin 4 → ℂ := ![1, -1, Complex.I, -Complex.I]
-private def polarCoefficient : Fin 4 → ℂ := ![1/4, -1/4, -Complex.I/4, Complex.I/4]
-private def polarMap (i : Fin 4) : ℝ →L[ℝ] ℂ := polarCoefficient i • Complex.ofRealCLM
-private def polarNorm := ∑ i : Fin 4, ‖polarMap i‖
+/-- The complex polarization phases. -/
+def polarPhase : Fin 4 → ℂ := ![1, -1, Complex.I, -Complex.I]
+/-- The coefficients in the complex polarization formula. -/
+def polarCoefficient : Fin 4 → ℂ := ![1/4, -1/4, -Complex.I/4, Complex.I/4]
+/-- The phase-dependent sum of the two form vectors. -/
+def polarMap (i : Fin 4) : ℝ →L[ℝ] ℂ := polarCoefficient i • Complex.ofRealCLM
+/-- The corresponding quadratic norm. -/
+def polarNorm := ∑ i : Fin 4, ‖polarMap i‖
 
-private theorem polarized_derivative_bound {D : Type*} [NormedAddCommGroup D] [NormedSpace ℝ D]
+theorem polarized_derivative_bound {D : Type*} [NormedAddCommGroup D] [NormedSpace ℝ D]
     {z : D} (d : ℕ) (q : Fin 4 → D → ℝ)
     (b : D → ℂ) (eq : b =ᶠ[𝓝 z] (fun p => ∑ i : Fin 4, (polarMap i) (q i p)))
     (hq : ∀ i, ContDiffAt ℝ ∞ (q i) z) (A : Fin 4 → ℝ)
@@ -30,7 +36,7 @@ private theorem polarized_derivative_bound {D : Type*} [NormedAddCommGroup D] [N
   rw [(eq'.iteratedFDeriv ℝ d).eq_of_nhds, iteratedFDeriv_fun_sum_apply (fun i _ => (sm i).of_le (by simp)), Finset.mul_sum]
   exact (norm_sum_le _ _).trans (Finset.sum_le_sum fun i _ => bnd i)
 
-private theorem product_bound {a b T H : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hT : 0 ≤ T) (hH : 0 ≤ H)
+theorem le_sqrt_mul_sqrt_of_scale {a b T H : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hT : 0 ≤ T) (hH : 0 ≤ H)
     (scale : ∀ s t : ℝ, 0 ≤ s → 0 ≤ t → s*t*T ≤ H*(s^2*a+t^2*b)) :
     T ≤ (2*H)*(Real.sqrt a*Real.sqrt b) := by
   by_cases ht : T=0
@@ -56,7 +62,7 @@ private theorem product_bound {a b T H : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hT 
 
 namespace GroundCell
 
-/-- Every joint position derivative of the actual complex shifted form is bounded in
+/-- Every joint position derivative of the complex shifted form is bounded in
 the two reference form norms. Both vectors may be arbitrary distinct exterior H¹ columns.
 The radius and energy shift are common to all derivative orders. -/
 theorem exists_twoHole_form_pair_derivatives {Λ : Lattice} (M : NeutralMotif Λ) {c R : Phys} (hne : c ≠ R) :
@@ -98,12 +104,12 @@ theorem exists_twoHole_form_pair_derivatives {Λ : Lattice} (M : NeutralMotif Λ
   have hI := integ l hl ((le_max_right ..).trans large) E hN g
   have z0 : ‖(0 : Phys)‖ ≤ ad := by simpa using had.le
   have qi (p : Phys × Phys) (hp : ‖p‖<ai) (w : ColumnSpace' S n) (hw : Dom w) :
-      Integrable (fun t : ColumnIndex' n => V p t.2.2.2*‖w t‖^2) (columnMeasure' S n) :=
+      Integrable (fun t : TwoColumnIndex n => V p t.2.2.2*‖w t‖^2) (twoTagColumnMeasure S n) :=
     (hI p.1 p.2 ((norm_fst_le p).trans hp.le) ((norm_snd_le p).trans hp.le) w hw).1
   have inside : z ∈ ball (0 : Phys × Phys) ai := mem_ball_zero_iff.mpr ((max_le hx hy).trans_lt hai')
   have bil (w t : ColumnSpace' S n) (hw : Dom w) (ht : Dom t) :
       ContDiffAt ℝ ∞ (B w t) z ∧ ‖iteratedFDeriv ℝ d (B w t) z‖ ≤ H*(Q₀ w+Q₀ t) := by
-    let state (i : Fin 4) := w+phase i • t
+    let state (i : Fin 4) := w+polarPhase i • t
     let q (i : Fin 4) := Q (state i)
     have hst (i : Fin 4) : Dom (state i) := hw.add (ht.smul _)
     have hq (i : Fin 4) := (hd _ (hst i) z (hx.trans had'.le) (hy.trans had'.le)).2
@@ -113,7 +119,7 @@ theorem exists_twoHole_form_pair_derivatives {Λ : Lattice} (M : NeutralMotif Λ
       have id := (eh p (mem_ball_zero_iff.mp hp)).1
       dsimp only [B]
       rw [id,Fin.sum_univ_four]
-      simp [polarMap,polarCoefficient,q,state,phase,Q,Complex.ofReal_sub]
+      simp [polarMap,polarCoefficient,q,state,polarPhase,Q,Complex.ofReal_sub]
       ring
     obtain ⟨sm,bd⟩ := polarized_derivative_bound d q (B w t) eq (fun i => (hq i).1)
       (fun i => K*Q₀ (state i)) (fun i => (hq i).2)
@@ -125,7 +131,7 @@ theorem exists_twoHole_form_pair_derivatives {Λ : Lattice} (M : NeutralMotif Λ
     exact ⟨sm,bd.trans_eq (by dsimp [H];ring)⟩
   have hbase (w : ColumnSpace' S n) (hw : Dom w) : 0 ≤ Q₀ w := (sq_nonneg _).trans (hd w hw (0,0) z0 z0).1
   obtain ⟨sm,_⟩ := bil u v hu hv
-  refine ⟨sm,product_bound (hbase u hu) (hbase v hv) (norm_nonneg _) hH ?_⟩
+  refine ⟨sm,le_sqrt_mul_sqrt_of_scale (hbase u hu) (hbase v hv) (norm_nonneg _) hH ?_⟩
   intro s t hs ht
   have scaled := (bil ((s:ℂ) • u) ((t:ℂ) • v) (hu.smul _) (hv.smul _)).2
   have eq : B ((s:ℂ) • u) ((t:ℂ) • v) = (s*t) • F := by

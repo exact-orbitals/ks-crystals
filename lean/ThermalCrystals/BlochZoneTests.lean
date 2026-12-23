@@ -1,12 +1,14 @@
-import ThermalCrystals.GridRiemann
-import Mathlib.Topology.ExtendFrom
+module
 
-/-! Uniform continuity on the half-open zone controls its grid sums without
-imposing any values on eigenbases assigned to the opposite faces. -/
+public import ThermalCrystals.GridRiemann
+public import Mathlib.Topology.ExtendFrom
+
+/-! A function that is uniformly continuous on the half-open Brillouin zone `[0, 1)³` is bounded.
+-/
 
 open MeasureTheory Set Filter Topology
-noncomputable section
-namespace ThermalCrystals.Passage
+@[expose] public noncomputable section
+namespace ThermalCrystals.SpectralLimit
 
 private theorem extension_continuous {f : (Fin 3 → ℝ) → ℝ} (hf : UniformContinuousOn f BZ) :
     ContinuousOn (extendFrom BZ f) (Set.pi Set.univ fun _ => Set.Icc (0 : ℝ) 1) := by
@@ -26,6 +28,8 @@ private theorem subset_closed_cube :
     BZ ⊆ Set.pi Set.univ (fun _ => Set.Icc (0 : ℝ) 1) :=
   fun _ hκ i _ => ⟨(hκ i (Set.mem_univ i)).1, (hκ i (Set.mem_univ i)).2.le⟩
 
+/-- A uniformly continuous function on the zone extends continuously to the closed cube, so it is
+bounded above. -/
 theorem bounded_zone_tests {f : (Fin 3 → ℝ) → ℝ} (hf : UniformContinuousOn f BZ) :
     ∃ C : ℝ, ∀ κ ∈ BZ, f κ ≤ C := by
   obtain ⟨C,hC⟩ := (isCompact_univ_pi fun _ : Fin 3 => isCompact_Icc (α := ℝ)).bddAbove_image
@@ -34,17 +38,4 @@ theorem bounded_zone_tests {f : (Fin 3 → ℝ) → ℝ} (hf : UniformContinuous
   rw [← extendFrom_extends hf.continuousOn κ hκ]
   exact hC (Set.mem_image_of_mem _ (subset_closed_cube hκ))
 
-theorem tendsto_zone_grid_tests {f : (Fin 3 → ℝ) → ℝ} (hf : UniformContinuousOn f BZ) :
-    Tendsto (fun G : ℕ => ((G : ℝ) ^ 3)⁻¹ * ∑ j : Fin 3 → Fin G, f (gridPoint G j))
-      atTop (𝓝 (∫ κ in BZ, f κ)) := by
-  have he := extendFrom_extends hf.continuousOn
-  have hi : ∫ κ in BZ, extendFrom BZ f κ = ∫ κ in BZ, f κ := by
-    apply integral_congr_ae
-    filter_upwards [ae_restrict_mem measurableSet_BZ] with κ hκ using he κ hκ
-  have h := tendsto_grid_avg (extension_continuous hf)
-  rw [hi] at h
-  apply h.congr'
-  filter_upwards [Filter.eventually_gt_atTop 0] with G hG
-  simp only [fun j => he (gridPoint G j) (gridPoint_mem_BZ hG j)]
-
-end ThermalCrystals.Passage
+end ThermalCrystals.SpectralLimit

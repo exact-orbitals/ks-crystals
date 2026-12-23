@@ -1,24 +1,27 @@
-import ThermalCrystals.H1Basics
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
+module
+
+public import ThermalCrystals.H1Basics
+public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
+public import ThermalCrystals.FourierCoefficients
 
 /-!
-# Positive reciprocals in the cell's Fourier H¹ space
+# The reciprocal of a positive H¹ function
 
-The normalized difference quotient in each coordinate has Fourier multiplier
-`(exp(i n t) - 1) / t`. Its absolute value is at most `|n|`, and tends to that
-value as `t → 0`. Parseval and finite partial sums transfer pointwise Lipschitz
-difference bounds to Fourier H¹, including the reciprocal above a positive floor.
--/
+The difference quotient in each coordinate has the Fourier multiplier `(exp(i n t) - 1) / t`,
+which is at most `|n|` and tends to `i n` as `t → 0`. By Parseval's identity, a pointwise bound of
+the differences of `f` by those of an H¹ function implies that `f` is in H¹. This applies to the
+reciprocal of a function with a positive lower bound. -/
 
 open MeasureTheory Set Filter Topology Complex
 open scoped ENNReal ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Quotient
 
-private abbrev Modes := Fin 3 → ℤ
+/-- The point of the torus with coordinate `-t/2π` in direction `i`. -/
 private def step (i : Fin 3) (t : ℝ) : Cell :=
   Pi.single i ((-(t / (2 * Real.pi)) : ℝ) : UnitAddCircle)
 
+/-- The Fourier multiplier `(exp(i k t) - 1) / t` of the difference quotient. -/
 private def multiplier (k : ℤ) (t : ℝ) : ℂ :=
   (t : ℂ)⁻¹ * (Complex.exp (Complex.I * ((k:ℝ)*t : ℝ)) - 1)
 
@@ -39,12 +42,7 @@ private theorem tendsto_multiplier_norm (k : ℤ) :
   have ht := hd.tendsto_slope.norm
   simpa [slope_def_module, multiplier, z, Complex.real_smul, mul_comm, mul_left_comm, mul_assoc] using ht
 
-private theorem character_add (n : Modes) (x y : Cell) :
-    UnitAddTorus.mFourier n (x+y) = UnitAddTorus.mFourier n x * UnitAddTorus.mFourier n y := by
-  simp [UnitAddTorus.mFourier, fourier_apply, Pi.add_apply, AddCircle.toCircle_add,
-    Finset.prod_mul_distrib]
-
-private theorem character_step (n : Modes) (i : Fin 3) (t : ℝ) :
+private theorem character_step (n : FourierMode) (i : Fin 3) (t : ℝ) :
     UnitAddTorus.mFourier (-n) (step i t) = Complex.exp (Complex.I * ((n i:ℝ)*t : ℝ)) := by
   change (∏ j, fourier (-n j) ((step i t) j)) = _
   rw [Finset.prod_eq_single i]
@@ -62,17 +60,7 @@ theorem mp_translate (y : Cell) : MeasurePreserving (fun x : Cell => x-y) μcell
   let : μcell.IsAddRightInvariant := by unfold μcell; infer_instance
   simpa only [sub_eq_add_neg] using measurePreserving_add_right μcell (-y)
 
-private theorem coeff_translate (f : Cell → ℂ) (y : Cell) (n : Modes) :
-    coeff (fun x => f (x-y)) n = UnitAddTorus.mFourier (-n) y * coeff f n := by
-  let : μcell.IsAddRightInvariant := by unfold μcell; infer_instance
-  unfold coeff
-  rw [← integral_add_right_eq_self (μ := μcell) (fun x => UnitAddTorus.mFourier (-n) x * f (x-y)) y]
-  simp only [add_sub_cancel_right, character_add]
-  rw [← integral_const_mul]
-  apply integral_congr_ae
-  filter_upwards with x
-  ring
-
+/-- The difference quotient of `f` in direction `i`. -/
 private def diff (f : Cell → ℂ) (i : Fin 3) (t : ℝ) : Cell → ℂ :=
   (t:ℂ)⁻¹ • ((fun x => f (x-step i t))-f)
 
@@ -80,18 +68,18 @@ private theorem diff_mem {f : Cell → ℂ} (hf : MemLp f 2 μcell) (i : Fin 3) 
     MemLp (diff f i t) 2 μcell :=
   ((hf.comp_measurePreserving (mp_translate _)).sub hf).const_smul _
 
-private theorem diff_coeff {f : Cell → ℂ} (hf : MemLp f 2 μcell) (i : Fin 3) (t : ℝ) (n : Modes) :
+private theorem diff_coeff {f : Cell → ℂ} (hf : MemLp f 2 μcell) (i : Fin 3) (t : ℝ) (n : FourierMode) :
     coeff (diff f i t) n = multiplier (n i) t * coeff f n := by
   have htr : MemLp (fun x => f (x-step i t)) 2 μcell := hf.comp_measurePreserving (mp_translate _)
   let y := step i t
-  rw [diff, coeff_smul (htr.sub hf), sub_eq_add_neg,
-    show -f = (-1:ℂ) • f by simp, coeff_add htr (hf.const_smul _), coeff_smul hf,
+  rw [diff, coeff_smul, sub_eq_add_neg,
+    show -f = (-1:ℂ) • f by simp, coeff_add htr (hf.const_smul _), coeff_smul,
     coeff_translate, character_step, multiplier]
   ring
 
 private theorem diff_energy_bound {g : Cell → ℂ} (hg : MemH1 g) (i : Fin 3) (t : ℝ) :
     (∫ x, ‖diff g i t x‖^2 ∂μcell) ≤
-    ∑' n : Modes, (1 + ∑ j, (n j : ℝ)^2) * ‖coeff g n‖^2 := by
+    ∑' n : FourierMode, (1 + ∑ j, (n j : ℝ)^2) * ‖coeff g n‖^2 := by
   have hp := parseval (diff_mem hg.1 i t)
   rw [← hp.tsum_eq]
   apply hp.summable.tsum_le_tsum _ hg.2
@@ -104,12 +92,12 @@ private theorem diff_energy_bound {g : Cell → ℂ} (hg : MemH1 g) (i : Fin 3) 
     (fun j _ => sq_nonneg _) (Finset.mem_univ i)
   linarith
 
-/-- Pointwise Lipschitz control of all translated differences transfers the cell Fourier H¹
-condition; only L² membership of the target is needed separately. -/
+/-- If the differences of `f` under every translation are bounded by a constant times those of an
+H¹ function `g`, then `f` is in H¹. -/
 theorem memH1_of_translation_bound {f g : Cell → ℂ} (hf : MemLp f 2 μcell)
     (hg : MemH1 g) {K : ℝ}
     (hl : ∀ y : Cell, ∀ᵐ x ∂μcell, ‖f (x-y)-f x‖ ≤ K * ‖g (x-y)-g x‖) : MemH1 f := by
-  let E := ∑' n : Modes, (1 + ∑ j, (n j : ℝ)^2) * ‖coeff g n‖^2
+  let E := ∑' n : FourierMode, (1 + ∑ j, (n j : ℝ)^2) * ‖coeff g n‖^2
   have hb (i : Fin 3) (t : ℝ) :
       (∫ x, ‖diff f i t x‖^2 ∂μcell) ≤ K^2*E := by
     calc
@@ -123,7 +111,7 @@ theorem memH1_of_translation_bound {f g : Cell → ℂ} (hf : MemLp f 2 μcell)
         rw [mul_left_comm K]
         exact mul_le_mul_of_nonneg_left hx (norm_nonneg _)
       _ ≤ _ := by rw [integral_const_mul]; exact mul_le_mul_of_nonneg_left (diff_energy_bound hg i t) (sq_nonneg _)
-  have hs (i : Fin 3) : Summable (fun n : Modes => (n i:ℝ)^2*‖coeff f n‖^2) := by
+  have hs (i : Fin 3) : Summable (fun n : FourierMode => (n i:ℝ)^2*‖coeff f n‖^2) := by
     apply summable_of_sum_le (c := K^2*E) (fun _ => by positivity)
     intro S
     have hbound (t : ℝ) : (∑ n ∈ S, ‖multiplier (n i) t‖^2 * ‖coeff f n‖^2) ≤ K^2*E := by
@@ -139,7 +127,7 @@ theorem memH1_of_translation_bound {f g : Cell → ℂ} (hf : MemLp f 2 μcell)
   simpa only [Fin.sum_univ_three, add_mul, one_mul, add_assoc] using
     (((parseval hf).summable.add (hs 0)).add ((hs 1).add (hs 2)))
 
-/-- A positive essential floor bounds the real field's reciprocal in the cell L∞ class. -/
+/-- The reciprocal of a function with a positive lower bound is bounded. -/
 theorem memLp_top_inv_of_floor {g : Cell → ℝ} (hg : MemH1 (fun x => (g x : ℂ)))
     {m : ℝ} (hm : 0 < m) (hfloor : ∀ᵐ x ∂μcell, m ≤ g x) :
     MemLp (fun x => (g x : ℂ)⁻¹) ∞ μcell := by
@@ -150,8 +138,7 @@ theorem memLp_top_inv_of_floor {g : Cell → ℝ} (hg : MemH1 (fun x => (g x : �
   simp only [f, norm_inv, Complex.norm_real, Real.norm_eq_abs, abs_of_pos (hm.trans_le hx)]
   exact inv_anti₀ hm hx
 
-/-- The reciprocal of a positive real H¹ cell field is H¹ whenever the field has
-a strictly positive essential lower bound. -/
+/-- The reciprocal of a real H¹ function with a positive lower bound is in H¹. -/
 theorem memH1_inv_of_floor {g : Cell → ℝ} (hg : MemH1 (fun x => (g x : ℂ)))
     {m : ℝ} (hm : 0 < m) (hfloor : ∀ᵐ x ∂μcell, m ≤ g x) :
     MemH1 (fun x => ((g x)⁻¹ : ℂ)) := by

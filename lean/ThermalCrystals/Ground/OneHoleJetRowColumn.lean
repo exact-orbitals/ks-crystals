@@ -1,31 +1,22 @@
-import ThermalCrystals.Ground.ColumnChartKernel
-import ThermalCrystals.Ground.OneHoleJetRowEquation
-import ThermalCrystals.Ground.OneHoleJetTop
-import ThermalCrystals.Ground.OneHoleExteriorForm
-import ThermalCrystals.Ground.ColumnChartGradient
-import ThermalCrystals.Ground.GenericAngularChartTranslation
-import ThermalCrystals.Ground.SobolevTraceBase
+module
 
-/-! # The cut masked chart column in the one-hole form space
+public import ThermalCrystals.Ground.ColumnChartKernel
+public import ThermalCrystals.Ground.OneHoleJetRowEquation
+public import ThermalCrystals.Ground.OneHoleJetTop
+public import ThermalCrystals.Ground.OneHoleExteriorForm
+public import ThermalCrystals.Ground.ColumnChartGradient
+public import ThermalCrystals.Ground.AngularChartTranslation
+public import ThermalCrystals.Ground.SobolevJetRepresentative
 
-The smooth-masked tagged chart column `b F(x)` lies in the one-hole form domain for almost
-every displacement. Cut radially by `χ(|x|)`, it lifts through the injective evaluation of
-the Hilbert realization `Q` of the shifted one-hole exterior form to an `L²` function `u`
-(`exists_oneHole_cut_column`).
+/-! The radially cut smooth-masked tagged column lifts to the shifted one-hole exterior form space
+and has an L² weak gradient. -/
 
-* The realization norm of `χ b F(x)` is bounded by the mass and the spectator kinetic form
-  of `χ F(x)` (`exists_form_norm_bound`). Both are square integrable on the chart ball,
-  because the column and its spectator kinetic column are `L²` on the cell.
-* The weak chart gradient of the cut column (`GroundCell.column_chart_weakGradient`) moves
-  to displacement coordinates and through the bounded operator `s • b`.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter
 open scoped InnerProductSpace ComplexConjugate ContDiff
 
 namespace ThermalCrystals.Ground
-open GateKinetic
+open SmoothMultiplier
 
 namespace OneHoleJetRowColumn
 
@@ -69,24 +60,24 @@ theorem hasCompactSupport_radialCutoff {r : ℝ} (hr : 0 < r) :
       rw [mem_closedBall_zero_iff, not_le] at hx
       exact hx.le)
 
-/-- The spectator kinetic form of a gated column is bounded by its mass and kinetic form. -/
+/-- The spectator kinetic form of a masked column is bounded by its mass and kinetic form. -/
 theorem columnKinForm_columnMult_le {S : Lattice} {n : ℕ} {g : Rep n} (G : FirstDerivatives S g)
     {v : ColumnSpace S n} (hH1 : ∀ k σ, sectorMemH1 S (columnSlice v k σ))
     (hsum : Summable fun k : ℕ =>
       ∑ σ : Fin 2, (sectorKin S (columnSlice v k σ) (columnSlice v k σ)).re) :
     columnKinForm (columnMult S g v) ≤
-      (∑ i : Fin n, ∑ j : Fin 3, ‖GateKinetic.mult S (G.d i j)‖ ^ 2) * ‖v‖ ^ 2 +
-        2 * ‖GateKinetic.mult S g‖ ^ 2 * columnKinForm v := by
-  let B : ℝ := ∑ i : Fin n, ∑ j : Fin 3, ‖GateKinetic.mult S (G.d i j)‖ ^ 2
+      (∑ i : Fin n, ∑ j : Fin 3, ‖SmoothMultiplier.mult S (G.d i j)‖ ^ 2) * ‖v‖ ^ 2 +
+        2 * ‖SmoothMultiplier.mult S g‖ ^ 2 * columnKinForm v := by
+  let B : ℝ := ∑ i : Fin n, ∑ j : Fin 3, ‖SmoothMultiplier.mult S (G.d i j)‖ ^ 2
   have hnorm := hasSum_norm_sq_columnSlice v
   have hle : ∀ k : ℕ, ∑ σ : Fin 2, (sectorKin S (columnSlice (columnMult S g v) k σ)
       (columnSlice (columnMult S g v) k σ)).re ≤
-      B * (∑ σ : Fin 2, ‖columnSlice v k σ‖ ^ 2) + 2 * ‖GateKinetic.mult S g‖ ^ 2 *
+      B * (∑ σ : Fin 2, ‖columnSlice v k σ‖ ^ 2) + 2 * ‖SmoothMultiplier.mult S g‖ ^ 2 *
         ∑ σ : Fin 2, (sectorKin S (columnSlice v k σ) (columnSlice v k σ)).re := by
     intro k
     rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun σ _ => ?_
-    rw [columnSlice_columnMult_eq]
+    rw [columnSlice_columnMult]
     refine (G.kinetic_le (columnSlice v k σ) (hH1 k σ)).trans ?_
     refine add_le_add ?_ le_rfl
     dsimp only [B]
@@ -94,26 +85,26 @@ theorem columnKinForm_columnMult_le {S : Lattice} {n : ℕ} {g : Rep n} (G : Fir
     refine Finset.sum_le_sum fun i _ => ?_
     rw [Finset.sum_mul]
     refine Finset.sum_le_sum fun j _ => ?_
-    have h := (GateKinetic.mult S (G.d i j)).le_opNorm (columnSlice v k σ)
+    have h := (SmoothMultiplier.mult S (G.d i j)).le_opNorm (columnSlice v k σ)
     simpa only [mul_pow] using pow_le_pow_left₀ (norm_nonneg _) h 2
   have hR : HasSum (fun k : ℕ => B * (∑ σ : Fin 2, ‖columnSlice v k σ‖ ^ 2) +
-      2 * ‖GateKinetic.mult S g‖ ^ 2 *
+      2 * ‖SmoothMultiplier.mult S g‖ ^ 2 *
         ∑ σ : Fin 2, (sectorKin S (columnSlice v k σ) (columnSlice v k σ)).re)
-      (B * ‖v‖ ^ 2 + 2 * ‖GateKinetic.mult S g‖ ^ 2 * columnKinForm v) :=
+      (B * ‖v‖ ^ 2 + 2 * ‖SmoothMultiplier.mult S g‖ ^ 2 * columnKinForm v) :=
     (hnorm.mul_left B).add (hsum.hasSum.mul_left _)
   have hnn : ∀ k : ℕ, 0 ≤ ∑ σ : Fin 2, (sectorKin S (columnSlice (columnMult S g v) k σ)
       (columnSlice (columnMult S g v) k σ)).re := fun k =>
     Finset.sum_nonneg fun σ _ => by
-      rw [columnSlice_columnMult_eq]
-      exact (sectorKin_self_nonneg S _ (G.mult_H1 _ (hH1 k σ)).1).2
+      rw [columnSlice_columnMult]
+      exact (sectorKin_self_nonneg S _).2
   have hL : Summable fun k : ℕ => ∑ σ : Fin 2, (sectorKin S (columnSlice (columnMult S g v) k σ)
       (columnSlice (columnMult S g v) k σ)).re :=
     hR.summable.of_nonneg_of_le hnn hle
   exact hasSum_le hle hL.hasSum hR
 
 theorem columnKinForm_nonneg {S : Lattice} {n : ℕ} {v : ColumnSpace S n}
-    (hH1 : ∀ k σ, sectorMemH1 S (columnSlice v k σ)) : 0 ≤ columnKinForm v :=
-  tsum_nonneg fun k => Finset.sum_nonneg fun σ _ => (sectorKin_self_nonneg S _ (hH1 k σ)).2
+    : 0 ≤ columnKinForm v :=
+  tsum_nonneg fun _ => Finset.sum_nonneg fun _ _ => (sectorKin_self_nonneg S _).2
 
 /-- In a fixed system the realization norm of a smooth-masked hole-free vector is bounded
 by its mass and its spectator kinetic form. -/
@@ -128,8 +119,8 @@ theorem exists_form_norm_bound {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {h
   let n := spectators M l
   obtain ⟨a, b', D, ha, hb, -, hF⟩ := E.oneHole_fixed_form_bounds z
   let G := oneHoleSmoothFirstDerivatives S n z width
-  let B : ℝ := ∑ i : Fin n, ∑ j : Fin 3, ‖GateKinetic.mult S (G.d i j)‖ ^ 2
-  let K : ℝ := 2 * ‖GateKinetic.mult S (oneHoleSmoothRep z width n)‖ ^ 2
+  let B : ℝ := ∑ i : Fin n, ∑ j : Fin 3, ‖SmoothMultiplier.mult S (G.d i j)‖ ^ 2
+  let K : ℝ := 2 * ‖SmoothMultiplier.mult S (oneHoleSmoothRep z width n)‖ ^ 2
   have hB : 0 ≤ B := Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hK : 0 ≤ K := by positivity
   refine ⟨(1 + a) * (B + K) + b' + |shift|, by positivity, fun q v hv hq => ?_⟩
@@ -145,7 +136,7 @@ theorem exists_form_norm_bound {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {h
   have h4 := norm_oneHoleSmoothMask_apply_le S n z width v
   have h4' : ‖oneHoleSmoothMask S n z width v‖ ^ 2 ≤ ‖v‖ ^ 2 :=
     pow_le_pow_left₀ (norm_nonneg _) h4 2
-  have hk : 0 ≤ columnKinForm v := columnKinForm_nonneg hv.memH1
+  have hk : 0 ≤ columnKinForm v := columnKinForm_nonneg
   have hs : shift * ‖oneHoleSmoothMask S n z width v‖ ^ 2 ≤
       |shift| * ‖oneHoleSmoothMask S n z width v‖ ^ 2 :=
     mul_le_mul_of_nonneg_right (le_abs_self _) (sq_nonneg _)
@@ -175,17 +166,17 @@ theorem exists_oneHole_cut_column {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys
       (∀ t, 0 ≤ χ t ∧ χ t ≤ 1) ∧ (∀ t, t ≤ r → χ t = 1) ∧ (∀ t, 2 * r ≤ t → χ t = 0) ∧
     ∃ L₀ : ℕ, ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l → ∀ (E : GroundCell M l hl)
       (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green) (shift : ℝ)
-      (Q : E.OneHoleShiftedExteriorForm g (Transport.cellPoint (Λ.supercell l hl) c)
+      (Q : E.OneHoleShiftedExteriorForm g (Interacting.reducePosition (Λ.supercell l hl) c)
         (δ / (l:ℝ)) shift),
       let S := Λ.supercell l hl
       let n := spectators M l
-      let b := oneHoleSmoothMask S n (Transport.cellPoint S c) (δ / (l:ℝ))
+      let b := oneHoleSmoothMask S n (Interacting.reducePosition S c) (δ / (l:ℝ))
       ∃ (u : Lp Q.Carrier 2 (volume : Measure Phys))
         (du : Fin 3 → Lp (ColumnSpace S n) 2 (volume : Measure Phys)),
         (∀ᵐ x ∂(volume : Measure Phys),
           Q.evaluation (u x) = (χ ‖x‖ : ℂ) • b (E.chartColumn c x)) ∧
         ∀ s : ℂ, HasHilbertWeakGradient ((s • Q.evaluation).compLp u) (fun j => s • du j) := by
-  obtain ⟨ρ₀, hρ₀, hchart⟩ := PhysicalBoundary.supercell_chart_radius Λ
+  obtain ⟨ρ₀, hρ₀, hchart⟩ := Interacting.supercell_chart_radius Λ
   refine ⟨ρ₀ / 4, by positivity, fun r hr hrR => ?_⟩
   refine ⟨radialCutoff r, contDiff_radialCutoff r, hasCompactSupport_radialCutoff hr,
     fun t => ⟨radialCutoff_nonneg r t, radialCutoff_le_one r t⟩,
@@ -194,7 +185,7 @@ theorem exists_oneHole_cut_column {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys
   intro S n b
   obtain ⟨bc, hbc⟩ := hchart l hl c
   have hl' : (0 : ℝ) < l := Nat.cast_pos.mpr (by omega)
-  let z := Transport.cellPoint S c
+  let z := Interacting.reducePosition S c
   let width := δ / (l : ℝ)
   -- the cutoff about the centre
   let ψ : Phys → ℝ := fun y => radialCutoff r ‖y - c‖
@@ -224,7 +215,7 @@ theorem exists_oneHole_cut_column {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys
   have hW' : HasHilbertWeakGradientN (fun y : Phys => ψ y • S.lift E.column y) Gr := hW
   have hT : HasHilbertWeakGradientN (fun x : Phys => ψ (x + c) • S.lift E.column (x + c))
       (fun a x => Gr a (x + c)) :=
-    ColumnEngine.weakGradient_translate (u := fun y : Phys => ψ y • S.lift E.column y) (g := Gr) c hW'
+    ColumnRegularity.weakGradient_translate (u := fun y : Phys => ψ y • S.lift E.column y) (g := Gr) c hW'
   have mp := measurePreserving_add_right (volume : Measure Phys) c
   have hf' : MemLp (fun x : Phys => ψ (x + c) • S.lift E.column (x + c)) 2 volume :=
     hf.comp_measurePreserving mp
@@ -236,9 +227,9 @@ theorem exists_oneHole_cut_column {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys
   let _ : MeasurableSpace (ColumnSpace S n) := borel (ColumnSpace S n)
   have _ : BorelSpace (ColumnSpace S n) := ⟨rfl⟩
   have hinj : Function.Injective Q.evaluation :=
-    OneHoleJetTop.NormingFormRealization.evaluation_injective Q
+    NormingFormRealization.evaluation_injective Q
   have _ : TopologicalSpace.SeparableSpace Q.Carrier :=
-    OneHoleJetTop.separableSpace_of_injective _ hinj
+    ColumnRegularity.TransverseDomain.separable_of_embedding _ hinj
   have hI : MeasurableEmbedding Q.evaluation := Q.evaluation.continuous.measurableEmbedding hinj
   -- the cut masked column and its range membership
   let f : Phys → ColumnSpace S n := fun x => (radialCutoff r ‖x‖ : ℂ) • b (E.chartColumn c x)
@@ -252,7 +243,7 @@ theorem exists_oneHole_cut_column {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys
     rw [← hq, hI.leftInverse_invFun q]
   have hFm : AEStronglyMeasurable (fun x => E.chartColumn c x) (volume : Measure Phys) :=
     (E.column_stronglyMeasurable.comp_measurable
-      ((PhysicalSpectator.measurable_greenProjection _).comp
+      ((Spectator.measurable_greenProjection _).comp
         (measurable_const_add c))).aestronglyMeasurable
   have hfm : AEStronglyMeasurable f (volume : Measure Phys) :=
     (Complex.continuous_ofReal.comp (contDiff_radialCutoff r).continuous).aestronglyMeasurable.smul
@@ -322,7 +313,7 @@ theorem exists_oneHole_cut_column {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys
   let T : ColumnSpace S n →L[ℝ] ColumnSpace S n := (s • b).restrictScalars ℝ
   have hTm := hT.map_clm (hf'.locallyIntegrable (by norm_num))
     (fun a => (hG' a).locallyIntegrable (by norm_num)) T
-  refine ColumnChart.congr_ae hTm ?_ fun a => ?_
+  refine weakGrad_congr hTm ?_ fun a => ?_
   · filter_upwards [ContinuousLinearMap.coeFn_compLp (s • Q.evaluation) u, hu] with x h1 h2
     rw [h1, smul_apply, h2]
     change s • b (ψ (x + c) • S.lift E.column (x + c)) = s • f x

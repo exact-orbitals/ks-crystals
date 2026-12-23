@@ -1,16 +1,18 @@
-import ThermalCrystals.Ground.OneHoleP4YoungPayment
-import ThermalCrystals.Ground.OneHoleP4FieldDerivativeMoment
+module
 
-/-! # A scalar IMS payment reusable at every fixed field power -/
+public import ThermalCrystals.Ground.CountMoment
+public import ThermalCrystals.Ground.OneHoleEvenMomentFieldDerivativeMoment
 
-noncomputable section
+/-! Young’s inequality bounds the localization gradient loss by a small multiple of the even field
+moment plus count and derivative moments. -/
+
+@[expose] public noncomputable section
 open MeasureTheory
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
+open Interacting
 
-/-- A single threshold payment for both costs in the occupied IMS at
-any fixed power at least four. Only fixed powers of the enlarged
-count and particle-derivative square sum enter the remainder. -/
+/-- At each field power at least four, a single threshold bounds both localization terms by the
+field moment and fixed powers of the enlarged count and particle-derivative square sum. -/
 theorem oneHole_even_moment_young (n : ℕ) (C ε : ℝ) (hC : 0 ≤ C) (hε : 0 < ε) :
     ∃ K ≥ (0 : ℝ), ∀ m D X : ℝ, 1 ≤ m → 0 ≤ D → 0 ≤ X →
       C * (m^4 * X^(n+3) + m^2 * D * X^(n+1)) ≤

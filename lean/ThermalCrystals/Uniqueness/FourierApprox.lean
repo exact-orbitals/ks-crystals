@@ -1,14 +1,18 @@
-import ThermalCrystals.Uniqueness.FourierFinite
+module
+
+public import ThermalCrystals.Uniqueness.FourierFinite
+
+/-! A function in `L²` is the limit almost everywhere of a sequence of its finite Fourier sums. -/
+
 open MeasureTheory Filter Set Topology Complex
 open scoped ENNReal ContDiff ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 
 -- Match Mathlib Fourier analysis' normalized circle measure.
 local instance : MeasureSpace UnitAddCircle := ⟨AddCircle.haarAddCircle⟩
 namespace ThermalCrystals.Uniqueness
 
-/-- Finite Fourier L2 vector sums represent the actual finite raw polynomials
-almost everywhere; all scalar and sum representative changes are countable. -/
+/-- A finite Fourier sum in `L²` equals the trigonometric polynomial almost everywhere. -/
 theorem fourier_sum_coe_ae {ι : Type*} [Countable ι] (s : Finset ι)
     (n : ι → Fin 3 → ℤ) (a : ι → ℂ) :
     ((∑ i ∈ s, a i • UnitAddTorus.mFourierBasis (n i) : Lp ℂ 2 (volume : Measure Cell)) : Cell → ℂ) =ᵐ[volume]
@@ -32,9 +36,7 @@ theorem fourier_sum_coe_ae {ι : Type*} [Countable ι] (s : Finset ι)
   intro i hi
   rw [hsθ i,hbθ i]
 
-/-- Every actual L2 vector admits a sequence of its finite Fourier projections
-converging almost everywhere. No pointwise convergence of the full Fourier
-series is asserted. -/
+/-- A sequence of finite Fourier sums of a function in `L²` converges to it almost everywhere. -/
 theorem exists_fourier_polynomials_ae {f : Cell → ℂ} (hf : MemLp f 2 μcell) :
     ∃ s : ℕ → Finset (Fin 3 → ℤ), ∀ᵐ θ ∂μcell,
       Tendsto (fun k => ∑ n ∈ s k, coeff f n * UnitAddTorus.mFourier n θ) atTop (𝓝 (f θ)) := by

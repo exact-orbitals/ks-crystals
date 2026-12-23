@@ -1,23 +1,21 @@
-import ThermalCrystals.Ground.OneHoleJetLiftForm
-import ThermalCrystals.Ground.OneHoleJetLiftTensor
+module
 
-/-! # The physical row for the one-hole gauged lift
+public import ThermalCrystals.Ground.OneHoleJetLiftForm
+public import ThermalCrystals.Ground.OneHoleJetLiftTensor
 
-Use the chart column at quarter width and test on the target exterior.
-This keeps the shift of the actual exterior realization and uses clearance
-only for the test. No fixed-cell multiplier bound enters a uniform estimate.
--/
+/-! The quarter-width masked column satisfies the one-hole Coulomb equation against exterior tests
+at twice the mask width. -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter
 open scoped ContDiff InnerProductSpace ENNReal
 namespace ThermalCrystals.Ground
-open LiftRegularity PhysicalBoundary GateKinetic Transport
+open LiftRegularity Interacting SmoothMultiplier Transport
 attribute [local instance] InnerProductSpace.complexToReal
 local notation "μ" => (volume : Measure Phys)
 
-/-- A continuous family of spectator multipliers on a fixed cell has an L²
-action on a chart column locally. Only membership is used here. -/
+/-- A continuous family of spectator multipliers gives locally square-integrable chart columns in
+each fixed cell. -/
 private theorem local_lift_multiplier {S : Lattice} {n : ℕ} (R : ℝ)
     {G : Phys → Rep n} (hG : Continuous G) (P : Column 3 (ColumnSpace S n)) :
     ∃ B : Column 3 (ColumnSpace S n), ∀ᵐ x ∂μ, x ∈ ball 0 R →
@@ -25,22 +23,22 @@ private theorem local_lift_multiplier {S : Lattice} {n : ℕ} (R : ℝ)
   let L : Rep n →L[ℝ] ColumnSpace S n →L[ℝ] ColumnSpace S n :=
     LinearMap.mkContinuous₂
       { toFun := fun g =>
-          ((gateCLM S n g).restrictScalars ℝ : ColumnSpace S n →L[ℝ] ColumnSpace S n)
+          ((columnMultCLM S n g).restrictScalars ℝ : ColumnSpace S n →L[ℝ] ColumnSpace S n)
         map_add' := fun g h => by
           ext v : 1
-          show gateCLM S n (g + h) v = gateCLM S n g v + gateCLM S n h v
-          rw [gateCLM_apply, gateCLM_apply, gateCLM_apply]
+          show columnMultCLM S n (g + h) v = columnMultCLM S n g v + columnMultCLM S n h v
+          rw [columnMultCLM_apply, columnMultCLM_apply, columnMultCLM_apply]
           exact columnMult_add_rep g h v
         map_smul' := fun a g => by
           ext v : 1
-          show gateCLM S n (a • g) v = a • gateCLM S n g v
-          rw [gateCLM_apply, gateCLM_apply]
+          show columnMultCLM S n (a • g) v = a • columnMultCLM S n g v
+          rw [columnMultCLM_apply, columnMultCLM_apply]
           exact columnMult_smul_rep a g v }
       1 fun g v => by
-        show ‖gateCLM S n g v‖ ≤ 1 * ‖g‖ * ‖v‖
-        rw [gateCLM_apply, one_mul]
-        exact norm_columnMult_le_rep g v
-  have hL : ∀ g v, L g v = columnMult S g v := fun g v => by simp [L, gateCLM_apply]
+        show ‖columnMultCLM S n g v‖ ≤ 1 * ‖g‖ * ‖v‖
+        rw [columnMultCLM_apply, one_mul]
+        exact norm_columnMult_le g v
+  have hL : ∀ g v, L g v = columnMult S g v := fun g v => by simp [L, columnMultCLM_apply]
   let gate := (ball (0 : Phys) R).indicator G
   obtain ⟨C, bound⟩ := (isCompact_closedBall (0 : Phys) R).exists_bound_of_continuousOn
     hG.continuousOn
@@ -58,7 +56,7 @@ private theorem local_lift_multiplier {S : Lattice} {n : ℕ} (R : ℝ)
   filter_upwards [mm.coeFn_toLp] with x hx h
   exact hx.trans (by rw [show gate x = G x from indicator_of_mem h G, hL])
 
-/-- The precise image of a squared gate used to test the physical row. -/
+/-- The image of the squared spectator multiplier under the chart embedding. -/
 def OneHoleLiftTest {S : Lattice} {n : ℕ} (z : Cell) (w raw : ℝ)
     (v : ColumnSpace S n) : Prop :=
   OneHoleFormDomain z w v ∧ ∃ f : ColumnSpace S n, OneHoleFormDomain z raw f ∧
@@ -70,12 +68,12 @@ private theorem half_mask_test {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys)
       ∀ (E : GroundCell M l hl) (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green),
         let S := Λ.supercell l hl
         let n := spectators M l
-        let z := cellPoint S c
+        let z := reducePosition S c
         let b := oneHoleSmoothMask S n z (δ / 4 / (l : ℝ))
         let Z := twoHoleSiteCharge M l hl z
         ∀ φ : Phys → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ ⊆ ball 0 r →
         ∀ a : ColumnSpace S n, OneHoleLiftTest z (δ / 2 / (l : ℝ)) (δ / 4 / (l : ℝ)) a →
-          (∫ x, ColumnEngine.tagCoulombTest Z φ x • inner ℂ a (b (E.chartColumn c x))) +
+          (∫ x, ColumnRegularity.tagCoulombTest Z φ x • inner ℂ a (b (E.chartColumn c x))) +
             (∫ x, (φ x : ℂ) * E.oneHoleRegularFormPair g z Z x a (b (E.chartColumn c x))) = 0 := by
   obtain ⟨s,hs,L,test⟩ := oneHole_tested_equation M c (δ := δ / 4)
   refine ⟨s,hs,L,?_⟩
@@ -117,9 +115,8 @@ private theorem lift_column_gradient {F H : Type*}
   simp only [one_smul] at hw
   have same : ⇑(L.compLp u) =ᵐ[μ] ⇑P := (L.coeFn_compLp' u).trans ev.symm
   exact hasHilbertWeakGradientN_three_iff.mpr
-    (ColumnChart.congr_ae hw same (fun _ => .rfl))
+    (weakGrad_congr hw same (fun _ => .rfl))
 
-open private same_real_inner from ThermalCrystals.Ground.PhysicalFrozenToMode
 
 section TestedForm
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
@@ -128,32 +125,30 @@ local notation "n₀" => spectators M l
 
 private theorem lift_form_on_support (E : GroundCell M l hl)
     (g : GreenLocalRepresentative S₀ E.cell.green) (c : Phys) (width shift target : ℝ)
-    (Q : E.OneHoleShiftedExteriorForm g (cellPoint S₀ c) width shift)
-    (a : Q.Carrier) (ha : OneHoleFormDomain (cellPoint S₀ c) target (Q.evaluation a))
+    (Q : E.OneHoleShiftedExteriorForm g (reducePosition S₀ c) width shift)
+    (a : Q.Carrier) (ha : OneHoleFormDomain (reducePosition S₀ c) target (Q.evaluation a))
     (u : Column 3 Q.Carrier) (P A : Column 3 (ColumnSpace S₀ n₀))
     (y : Phys → ColumnSpace S₀ n₀) (G : Phys → Rep n₀) {R : ℝ}
     (ev : ⇑P =ᵐ[μ] fun x => Q.evaluation (u x))
     (val : ∀ᵐ x ∂μ, x ∈ ball 0 R → P x = y x)
     (act : ∀ᵐ x ∂μ, x ∈ ball 0 R → A x =
-      ((shift + oneHoleNuclearPart M l hl g (cellPoint S₀ c) 0 : ℝ) : ℂ) • P x -
+      ((shift + oneHoleNuclearPart M l hl g (reducePosition S₀ c) 0 : ℝ) : ℂ) • P x -
         columnMult S₀ (G x) (P x))
     (clear : ∀ x ∈ ball (0 : Phys) R, ∀ p : ColumnIndex n₀,
-      p ∈ oneHoleSupport (cellPoint S₀ c) target n₀ →
+      p ∈ oneHoleSupport (reducePosition S₀ c) target n₀ →
       oneHoleResidualIncrement E g c x p.2.2 = G x p.2.2) :
     ∀ᵐ x ∂μ, x ∈ ball 0 R →
-      E.oneHoleRegularFormPair g (cellPoint S₀ c) (twoHoleSiteCharge M l hl (cellPoint S₀ c))
+      E.oneHoleRegularFormPair g (reducePosition S₀ c) (twoHoleSiteCharge M l hl (reducePosition S₀ c))
         x (Q.evaluation a) (y x) = inner ℂ a (u x) - inner ℂ (Q.evaluation a) (A x) := by
   filter_upwards [ev, val, act] with x e v t hx
   have localval : Q.evaluation (u x) = y x := e.symm.trans (v hx)
   rw [← localval, t hx, e]
   exact oneHole_lift_form_pair E g c x width shift Q a (u x) (G x) target ha (clear x hx)
 
-/- Keep the conversion to the physical tensor law separate from the
-choice of the common radius and cell threshold. Only the values on the
-test support enter this conversion. -/
+/-- The tensor identity follows from the tested equation on the support of the exterior test. -/
 private theorem half_supported_tensor (E : GroundCell M l hl)
     (g : GreenLocalRepresentative S₀ E.cell.green) (c : Phys) (width shift target : ℝ)
-    (Q : E.OneHoleShiftedExteriorForm g (cellPoint S₀ c) width shift)
+    (Q : E.OneHoleShiftedExteriorForm g (reducePosition S₀ c) width shift)
     {ρ_c Z R : ℝ} (hc : OneHoleCentre M c ρ_c Z)
     (u : Column 3 Q.Carrier) (P A : Column 3 (ColumnSpace S₀ n₀))
     (du : Fin 3 → Column 3 (ColumnSpace S₀ n₀))
@@ -162,23 +157,23 @@ private theorem half_supported_tensor (E : GroundCell M l hl)
     (ev : ⇑P =ᵐ[μ] fun x => Q.evaluation (u x))
     (val : ∀ᵐ x ∂μ, x ∈ ball 0 R → P x = y x)
     (act : ∀ᵐ x ∂μ, x ∈ ball 0 R → A x =
-      ((shift + oneHoleNuclearPart M l hl g (cellPoint S₀ c) 0 : ℝ) : ℂ) • P x -
+      ((shift + oneHoleNuclearPart M l hl g (reducePosition S₀ c) 0 : ℝ) : ℂ) • P x -
         columnMult S₀ (G x) (P x))
     (clear : ∀ x ∈ ball (0 : Phys) R, ∀ p : ColumnIndex n₀,
-      p ∈ oneHoleSupport (cellPoint S₀ c) target n₀ →
+      p ∈ oneHoleSupport (reducePosition S₀ c) target n₀ →
       oneHoleResidualIncrement E g c x p.2.2 = G x p.2.2)
     (φ : Phys → ℝ) (sm : ContDiff ℝ ∞ φ) (cp : HasCompactSupport φ)
     (sub : tsupport φ ⊆ ball 0 R) (a : Q.Carrier)
-    (ha : OneHoleFormDomain (cellPoint S₀ c) target (Q.evaluation a))
+    (ha : OneHoleFormDomain (reducePosition S₀ c) target (Q.evaluation a))
     (test :
-      let z := cellPoint S₀ c
+      let z := reducePosition S₀ c
       let Z₀ := twoHoleSiteCharge M l hl z
-      (∫ x, ColumnEngine.tagCoulombTest Z₀ φ x • inner ℂ (Q.evaluation a) (y x)) +
+      (∫ x, ColumnRegularity.tagCoulombTest Z₀ φ x • inner ℂ (Q.evaluation a) (y x)) +
         (∫ x, (φ x : ℂ) * E.oneHoleRegularFormPair g z Z₀ x (Q.evaluation a) (y x)) = 0) :
     inner ℝ (∫ x, φ x • u x) a +
       (1/2 : ℝ) * inner ℝ (modeKinetic φ (fun i => du i)) (Q.evaluation a) =
       inner ℝ (∫ x, φ x • (parentPrimaryPole Z P + A) x) (Q.evaluation a) := by
-  let z := cellPoint S₀ c
+  let z := reducePosition S₀ c
   let V := E.oneHoleRegularFormPair g z (twoHoleSiteCharge M l hl z)
   have hZ : Z = twoHoleSiteCharge M l hl z := by
     rw [hc.charge_eq, centreCharge_eq_siteCharge M l hl c]
@@ -197,35 +192,35 @@ private theorem half_supported_tensor (E : GroundCell M l hl)
 
 end TestedForm
 
-/-- Assemble one cell once the column, the support equality and the
-half-mask test use the same radius. -/
+/-- A common chart radius gives the column support and the tested equation with the half-width mask.
+-/
 private theorem half_row_on_cell {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl) (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green)
     (c : Phys) {ρ_c Z : ℝ} (hc : OneHoleCentre M c ρ_c Z) (δ R shift : ℝ)
-    (Q : E.OneHoleShiftedExteriorForm g (cellPoint (Λ.supercell l hl) c) (δ / 4 / (l : ℝ)) shift)
+    (Q : E.OneHoleShiftedExteriorForm g (reducePosition (Λ.supercell l hl) c) (δ / 4 / (l : ℝ)) shift)
     (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile)
     (χ : ℝ → ℝ) (plateau : ∀ t, t ≤ R → χ t = 1)
     (u : Column 3 Q.Carrier) (du : Fin 3 → Column 3 (ColumnSpace (Λ.supercell l hl) (spectators M l)))
     (hu : ∀ᵐ x ∂μ, Q.evaluation (u x) = (χ ‖x‖ : ℂ) •
-      oneHoleSmoothMask (Λ.supercell l hl) (spectators M l) (cellPoint (Λ.supercell l hl) c)
+      oneHoleSmoothMask (Λ.supercell l hl) (spectators M l) (reducePosition (Λ.supercell l hl) c)
         (δ / 4 / (l : ℝ)) (E.chartColumn c x))
     (grad : ∀ s : ℂ, HasHilbertWeakGradient ((s • Q.evaluation).compLp u) (fun j => s • du j))
     (clear : ∀ x ∈ ball (0 : Phys) R, ∀ p : ColumnIndex (spectators M l),
-      p ∈ oneHoleSupport (cellPoint (Λ.supercell l hl) c) (δ / 2 / (l : ℝ)) (spectators M l) →
+      p ∈ oneHoleSupport (reducePosition (Λ.supercell l hl) c) (δ / 2 / (l : ℝ)) (spectators M l) →
       oneHoleResidualIncrement E g c x p.2.2 = E.oneHoleIncrementRep η hη c x p.2.2)
     (test :
       let S := Λ.supercell l hl
       let n := spectators M l
-      let z := cellPoint S c
+      let z := reducePosition S c
       let b := oneHoleSmoothMask S n z (δ / 4 / (l : ℝ))
       let Z₀ := twoHoleSiteCharge M l hl z
       ∀ φ : Phys → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ ⊆ ball 0 R →
       ∀ a : ColumnSpace S n, OneHoleLiftTest z (δ / 2 / (l : ℝ)) (δ / 4 / (l : ℝ)) a →
-        (∫ x, ColumnEngine.tagCoulombTest Z₀ φ x • inner ℂ a (b (E.chartColumn c x))) +
+        (∫ x, ColumnRegularity.tagCoulombTest Z₀ φ x • inner ℂ a (b (E.chartColumn c x))) +
           (∫ x, (φ x : ℂ) * E.oneHoleRegularFormPair g z Z₀ x a (b (E.chartColumn c x))) = 0) :
     let S := Λ.supercell l hl
     let n := spectators M l
-    let z := cellPoint S c
+    let z := reducePosition S c
     let b := oneHoleSmoothMask S n z ((δ / 4) / (l : ℝ))
     let κ := shift + oneHoleNuclearPart M l hl g z 0
     let I := Q.evaluation.restrictScalars ℝ
@@ -260,18 +255,18 @@ private theorem half_row_on_cell {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} 
 
 /-- The quarter-width row admits double half-mask tests. These include both
 the target exterior and the weighted auxiliary tests for the first gradient. -/
-theorem oneHole_lift_physical_row_half {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys)
+theorem oneHole_lift_row_half {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys)
     {ρ_c Z δ : ℝ} (hc : OneHoleCentre M c ρ_c Z) (hδ : 0 < δ)
     (η : NeutralSmear) {ρ r_obs : ℝ} (hη : GreenSmear ρ η.profile) (hr : 0 < r_obs)
     (hfit : ‖toCoordCLM Λ‖ * (r_obs + 2 * ρ) < δ) (hclear : r_obs + 2 * ρ ≤ 4 * ρ_c) :
     ∃ (R : ℝ) (L₀ : ℕ), 0 < R ∧ R ≤ ρ_c ∧ R ≤ r_obs + ρ ∧
       ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l → ∀ (E : GroundCell M l hl)
         (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green) (shift : ℝ)
-        (Q : E.OneHoleShiftedExteriorForm g (cellPoint (Λ.supercell l hl) c)
+        (Q : E.OneHoleShiftedExteriorForm g (reducePosition (Λ.supercell l hl) c)
           ((δ / 4) / (l : ℝ)) shift),
         let S := Λ.supercell l hl
         let n := spectators M l
-        let z := cellPoint S c
+        let z := reducePosition S c
         let b := oneHoleSmoothMask S n z ((δ / 4) / (l : ℝ))
         let κ := shift + oneHoleNuclearPart M l hl g z 0
         let I := Q.evaluation.restrictScalars ℝ
@@ -288,7 +283,7 @@ theorem oneHole_lift_physical_row_half {Λ : Lattice} (M : NeutralMotif Λ) (c :
             inner ℝ (∫ x, φ x • u x) a +
               (1/2 : ℝ) * inner ℝ (modeKinetic φ (fun i => du i)) (I a) =
               inner ℝ (∫ x, φ x • (parentPrimaryPole Z P + A) x) (I a) := by
-  -- Eliminate into the fixed conclusion without dependent matches on the row.
+
   refine Exists.elim (half_mask_test M c hδ) (fun r₁ tested => ?_)
   refine Exists.elim tested.2 (fun L₁ test => ?_)
   refine Exists.elim (exists_oneHole_cut_column M c (δ := δ / 4) (by positivity))

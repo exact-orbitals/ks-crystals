@@ -1,34 +1,37 @@
-import ThermalCrystals.Ground.OneHoleStatements
-import ThermalCrystals.Ground.SobolevTraceRadial
-import ThermalCrystals.Ground.TheoremJRadialTransfer
+module
+
+public import ThermalCrystals.Ground.OneHoleForm
+public import ThermalCrystals.Ground.SobolevTraceRadial
+public import ThermalCrystals.Ground.RadialTransfer
+public import ThermalCrystals.Ground.MixedSobolevPointValue
 
 /-! # Column-norm bounds for the one-hole harmonic trace -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Metric Set
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary PhysicalSpectator
+open Interacting Spectator
 
-private theorem stronglyMeasurable_oneHoleRadialMoment {Λ : Lattice} {M : NeutralMotif Λ}
+theorem stronglyMeasurable_oneHoleRadialMoment {Λ : Lattice} {M : NeutralMotif Λ}
     {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl) (c : Phys) (k : ℕ) (a : Fin (2 * k + 1)) :
     StronglyMeasurable (oneHoleRadialMoment E c k a) :=
   stronglyMeasurable_angCoeff ⟨k, a⟩
     (E.column_stronglyMeasurable.comp_measurable
       ((measurable_greenProjection _).comp (measurable_const_add c)))
 
-private theorem ae_radial_eq_on_Ioc {k : ℕ} {H : Type*} [NormedAddCommGroup H]
+theorem ae_radial_eq_on_Ioc {k : ℕ} {H : Type*} [NormedAddCommGroup H]
     {f g : ℝ → H} (hf : StronglyMeasurable f) (hg : StronglyMeasurable g) {r t₀ : ℝ}
     (ht₀ : t₀ < r)
-    (h : ∀ᵐ X ∂(volume : Measure (PartialWaveSpace k)), ‖X‖ < r → f ‖X‖ = g ‖X‖) :
+    (h : ∀ᵐ X ∂(volume : Measure (MixedSobolev.PartialWaveSpace k)), ‖X‖ < r → f ‖X‖ = g ‖X‖) :
     ∀ᵐ t ∂(volume : Measure ℝ), t ∈ Ioc 0 t₀ → f t = g t := by
   let A : Set ℝ := {t | r ≤ t} ∪ {t | f t = g t}
   have hA : MeasurableSet A :=
     (measurableSet_le measurable_const measurable_id).union (hf.measurableSet_eq_fun hg)
-  have ha := ae_of_ae_norm (volume : Measure (PartialWaveSpace k)) hA
+  have ha := ae_of_ae_norm (volume : Measure (MixedSobolev.PartialWaveSpace k)) hA
     (h.mono fun X hX => by
       by_cases hx : r ≤ ‖X‖
       · exact Or.inl hx
@@ -39,31 +42,31 @@ private theorem ae_radial_eq_on_Ioc {k : ℕ} {H : Type*} [NormedAddCommGroup H]
   · exact ((hI.2.trans_lt ht₀).not_ge hfar).elim
   · exact heq
 
-/-- The ambient column jet in Statement (2) supplies the lifted representative bound and
-both radial column-norm estimates in the harmonic trace asymptotics statement, with constants uniform in the cell and state. -/
+/-- A uniform ambient column jet implies the lifted representative bound and the radial column-norm
+asymptotics. -/
 theorem oneHole_column_trace_of_radial_jet (k : ℕ) :
     ∃ A : ℝ, 0 ≤ A ∧
       ∀ {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
         (E : GroundCell M l hl) (c : Phys) {Z δ : ℝ}
         (_hZ : 0 ≤ Z) (_hδ : 0 < δ) (a : Fin (2 * k + 1))
-        (J : List (Fin (2 * k + 3)) → PartialWaveSpace k →
+        (J : List (Fin (2 * k + 3)) → MixedSobolev.PartialWaveSpace k →
           ColumnSpace (Λ.supercell l hl) (spectators M l))
         (r t₀ K : ℝ) (_ht₀ : t₀ < r),
         IsHilbertSobolevJet (k + 4) J →
         (∃ V : ℝ → ColumnSpace (Λ.supercell l hl) (spectators M l),
-          J [] =ᵐ[(volume : Measure (PartialWaveSpace k))] fun X => V ‖X‖) →
-        (∀ᵐ X ∂(volume : Measure (PartialWaveSpace k)), X ∈ ball (0 : PartialWaveSpace k) r →
+          J [] =ᵐ[(volume : Measure (MixedSobolev.PartialWaveSpace k))] fun X => V ‖X‖) →
+        (∀ᵐ X ∂(volume : Measure (MixedSobolev.PartialWaveSpace k)), X ∈ ball (0 : MixedSobolev.PartialWaveSpace k) r →
           J [] X = oneHoleMaskedLiftedProfile E c Z δ k a X) →
         hilbertRep (J []) 0 = oneHoleMaskedTrace E c Z δ k a →
         hilbertJetNormSq J (k + 4) ≤ K →
         let S := Λ.supercell l hl
         let n := spectators M l
-        let κ := oneHoleCuspRate Z k
+        let κ := twoHoleKappa Z k
         let z := oneHoleMaskedTrace E c Z δ k a
-        let b := oneHoleSmoothMask S n (Transport.cellPoint S c) (δ / (l : ℝ))
-        let b_sharp := oneHoleMask S n (Transport.cellPoint S c) (2 * (δ / (l : ℝ)))
+        let b := oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ))
+        let b_sharp := oneHoleMask S n (reducePosition S c) (2 * (δ / (l : ℝ)))
         let C := Real.sqrt (A * K)
-        (∀ X ∈ closedBall (0 : PartialWaveSpace k) t₀,
+        (∀ X ∈ closedBall (0 : MixedSobolev.PartialWaveSpace k) t₀,
           ‖hilbertRep (oneHoleMaskedLiftedProfile E c Z δ k a) X - z‖ ≤
             C * ‖X‖ ^ (3 / 2 : ℝ)) ∧
         (∀ᵐ t ∂(volume : Measure ℝ), t ∈ Ioc 0 t₀ →
@@ -80,10 +83,10 @@ theorem oneHole_column_trace_of_radial_jet (k : ℕ) :
   dsimp only
   let S := Λ.supercell l hl
   let n := spectators M l
-  let κ := oneHoleCuspRate Z k
+  let κ := twoHoleKappa Z k
   let z := oneHoleMaskedTrace E c Z δ k a
-  let b := oneHoleSmoothMask S n (Transport.cellPoint S c) (δ / (l : ℝ))
-  let b_sharp := oneHoleMask S n (Transport.cellPoint S c) (2 * (δ / (l : ℝ)))
+  let b := oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ))
+  let b_sharp := oneHoleMask S n (reducePosition S c) (2 * (δ / (l : ℝ)))
   let C := Real.sqrt (A * K)
   let H := ColumnSpace S n
   let rep := hilbertRep (J [])
@@ -100,8 +103,8 @@ theorem oneHole_column_trace_of_radial_jet (k : ℕ) :
       _ ≤ K := hK
   have hK0 : 0 ≤ K := (hilbertJetNormSq_nonneg J (k + 4)).trans hK
   have hAK : 0 ≤ A * K := mul_nonneg hA hK0
-  have hTaylor (X : PartialWaveSpace k) : ‖rep X - z‖ ≤ C * ‖X‖ ^ (3 / 2 : ℝ) := by
-    have hSq := (hEven H J hShort (even_of_radial hRadial)).2.2 X
+  have hTaylor (X : MixedSobolev.PartialWaveSpace k) : ‖rep X - z‖ ≤ C * ‖X‖ ^ (3 / 2 : ℝ) := by
+    have hSq := (hEven H J hShort (even_of_radial hRadial)).2 X
     have hRpow : (‖X‖ ^ (3 / 2 : ℝ)) ^ (2 : ℕ) = ‖X‖ ^ (3 : ℕ) := by
       rw [← Real.rpow_natCast, ← Real.rpow_mul (norm_nonneg X),
         show (3 / 2 : ℝ) * (2 : ℕ) = (3 : ℕ) by norm_num, Real.rpow_natCast]
@@ -116,7 +119,7 @@ theorem oneHole_column_trace_of_radial_jet (k : ℕ) :
       _ = A * K * ‖X‖ ^ 3 := by ring
   have ⟨hContinuous, hRep⟩ :=
     sobolevEmbed_continuous_ae hShort (show 2 * k + 3 < 2 * (k + 3) by omega)
-  have hLocal : ∀ᵐ X ∂(volume : Measure (PartialWaveSpace k)), X ∈ ball 0 r →
+  have hLocal : ∀ᵐ X ∂(volume : Measure (MixedSobolev.PartialWaveSpace k)), X ∈ ball 0 r →
       oneHoleMaskedLiftedProfile E c Z δ k a X = rep X := by
     filter_upwards [hRep, hProfile] with X hX hP hBall
     exact (hP hBall).symm.trans hX.symm
@@ -124,7 +127,7 @@ theorem oneHole_column_trace_of_radial_jet (k : ℕ) :
   refine ⟨fun X hX => ?_, ?_⟩
   · rw [hAgreement (closedBall_subset_ball ht₀ hX)]
     exact hTaylor X
-  let e₀ : PartialWaveSpace k := EuclideanSpace.single 0 1
+  let e₀ : MixedSobolev.PartialWaveSpace k := EuclideanSpace.single 0 1
   have he₀ : ‖e₀‖ = 1 := by simp [e₀]
   have hRadius (t : ℝ) (ht : 0 ≤ t) : ‖t • e₀‖ = t := by
     simp [norm_smul, he₀, Real.norm_of_nonneg ht]
@@ -135,7 +138,7 @@ theorem oneHole_column_trace_of_radial_jet (k : ℕ) :
       (b.continuous.comp_stronglyMeasurable (stronglyMeasurable_oneHoleRadialMoment E c k a))
   have hG : Continuous fun t : ℝ => rep (t • e₀) :=
     hContinuous.comp (continuous_id.smul continuous_const)
-  have hEq : ∀ᵐ X ∂(volume : Measure (PartialWaveSpace k)), ‖X‖ < r →
+  have hEq : ∀ᵐ X ∂(volume : Measure (MixedSobolev.PartialWaveSpace k)), ‖X‖ < r →
       F ‖X‖ = rep (‖X‖ • e₀) := by
     filter_upwards [hLocal] with X hX hr
     have hIdentity : F ‖X‖ = oneHoleMaskedLiftedProfile E c Z δ k a X := by

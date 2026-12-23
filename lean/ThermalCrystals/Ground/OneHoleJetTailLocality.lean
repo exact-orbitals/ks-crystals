@@ -1,6 +1,8 @@
-import ThermalCrystals.Ground.AngularProjection
-import ThermalCrystals.Ground.GenericAngularSections
-import ThermalCrystals.Ground.GenericAngularChartTest
+module
+
+public import ThermalCrystals.Ground.AngularProjection
+public import ThermalCrystals.Ground.AngularSections
+public import ThermalCrystals.Ground.AngularChartTest
 
 /-! # Locality of the angular tail on a ball
 
@@ -17,13 +19,13 @@ on that ball.
   tails that agree a.e. on the ball.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Metric Set Filter
 
 namespace ThermalCrystals.Ground
 
-open ColumnEngine
+open ColumnRegularity
 
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
 

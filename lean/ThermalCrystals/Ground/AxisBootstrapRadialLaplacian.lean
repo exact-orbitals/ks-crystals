@@ -1,15 +1,18 @@
-import ThermalCrystals.Ground.AxisBootstrapHarmonic
-import ThermalCrystals.Ground.AxisBootstrapRadialPolynomial
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapHarmonic
+public import ThermalCrystals.Ground.AxisBootstrapRadialPolynomial
 
 /-! # The joint Laplacian of a squared-tag-radius polynomial -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
 
 variable {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
+/-- The Laplacian in a single Euclidean factor. -/
 def partialLaplacian {j : ℕ} (b : Dim j → E) (y : Dim j) : E :=
   ∑ i, fderiv ℝ (fun w => fderiv ℝ b w (EuclideanSpace.basisFun _ ℝ i)) y (EuclideanSpace.basisFun _ ℝ i)
 
@@ -85,6 +88,7 @@ theorem partialLaplacian_power {j : ℕ} (a : ℕ) (x : Dim j) :
     push_cast
     ring
 
+/-- The Cartesian Laplacian distributes over finite sums of smooth functions. -/
 theorem cartesianLaplacian_sum {ι : Type*} (s : Finset ι) (F : ι → Chart d → E)
     (hs : ∀ i∈s, ContDiff ℝ ∞ (F i)) (z : Chart d) :
     cartesianLaplacian (fun x => ∑ i∈s, F i x) z = ∑ i∈s, cartesianLaplacian (F i) z := by

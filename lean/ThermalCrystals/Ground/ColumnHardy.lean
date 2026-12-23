@@ -1,29 +1,23 @@
-import ThermalCrystals.CoulombHardy
-import ThermalCrystals.Ground.TaggedCurry
+module
+
+public import ThermalCrystals.CoulombHardy
+public import ThermalCrystals.Ground.TaggedCurry
+public import ThermalCrystals.HilbertBasisSums
 
 /-!
-# Hilbert-valued inverse-square Hardy inequality
+# Hardy's inequality for Hilbert space valued functions
 
-Three-dimensional Hilbert-valued Hardy, `∫ ‖f(x)‖² / |x|² ≤ 4 ∫ ‖∇f(x)‖²`, is applied to
-`f_r = k_r^{1/2} F`, with `F` the tagged column.
+For a square-integrable function `f : ℝ³ → H` with values in a separable complex Hilbert space and
+with a square-integrable weak gradient, `∫ ‖f(x)‖² / |x - R|² ≤ 4 ∫ ‖∇f(x)‖²` for every point `R`.
+The weak gradient is defined by integration against smooth compactly supported real functions
+(`HasHilbertWeakGradient`).
 
-This file proves that inequality for every square-integrable function `f : ℝ³ → H` with values
-in a separable complex Hilbert space and a square-integrable weak gradient in the Bochner sense
-(`HasHilbertWeakGradient`): `∫ (∂_v φ) f = -∫ φ ∑ₐ vₐ gₐ` for every smooth compactly supported
-real test `φ` and direction `v`. The constant `4` is sharp and the pole `R` is arbitrary
-(`hardy_hilbert`, `hardy_hilbert_integrable`, `hardy_hilbert_integral`).
-
-Proof: expand in a Hilbert basis `bᵢ` (countable since `H` is separable). The real and imaginary
-parts of each coordinate `⟪bᵢ, f⟫` are real `H¹(ℝ³)` functions whose weak gradients are the
-corresponding parts of `⟪bᵢ, gₐ⟫` (`component_isH1Gradient`). The scalar sharp Hardy inequality
-of the trunk (`hardy_inverseSquare_h1`) applies to each, and Parseval sums the coordinates.
-No chain rule for `‖f‖` is needed.
-
-`ColumnSpace S n` is separable, so this applies to the tagged column once its lift
-`k_r^{1/2} F` is shown to have a Hilbert weak gradient on `ℝ³` (open; see the g1c report).
+The proof expands `f` in a Hilbert basis. The real and imaginary parts of each coordinate are in
+`H¹(ℝ³)`, with the corresponding parts of the gradient (`component_isH1Gradient`), and the scalar
+inequality holds for each of them. Parseval's identity gives the sum.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Filter
 open scoped ENNReal InnerProductSpace ContDiff
@@ -34,8 +28,7 @@ variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H]
 
 /-- `g a` is the weak derivative of `f : ℝ³ → H` along the `a`-th coordinate, in the Bochner
 sense: `∫ (∂_v φ) • f = -∫ φ • ∑ₐ vₐ • gₐ` for every smooth compactly supported real test `φ`
-and every direction `v`. This is the Hilbert-valued analogue of
-`RealAnalysis.C2WeakGradient.HasWeakGradient`. -/
+and every direction `v`. -/
 def HasHilbertWeakGradient (f : Phys → H) (g : Fin 3 → Phys → H) : Prop :=
   ∀ φ : Phys → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ → ∀ v : Phys,
     ∫ x, fderiv ℝ φ x v • f x = -∫ x, φ x • ∑ a, v a • g a x
@@ -58,18 +51,6 @@ theorem hilbertBasis_countable [TopologicalSpace.SeparableSpace H] {ι : Type*}
     norm_num
   rw [dist_eq_norm] at h1
   nlinarith [norm_nonneg (b i - b j)]
-
-/-- Parseval in squared-norm form. -/
-theorem hilbertBasis_hasSum_norm_inner_sq {ι : Type*} (b : HilbertBasis ι ℂ H) (y : H) :
-    HasSum (fun i => ‖⟪b i, y⟫_ℂ‖ ^ 2) (‖y‖ ^ 2) := by
-  have h := Complex.reCLM.hasSum (b.hasSum_inner_mul_inner y y)
-  have e1 (i : ι) : Complex.reCLM (⟪y, b i⟫_ℂ * ⟪b i, y⟫_ℂ) = ‖⟪b i, y⟫_ℂ‖ ^ 2 := by
-    rw [← inner_conj_symm, Complex.conj_mul']
-    simp [← Complex.ofReal_pow]
-  have e2 : Complex.reCLM ⟪y, y⟫_ℂ = ‖y‖ ^ 2 := by
-    simp [← Complex.ofReal_pow]
-  simp only [e1, e2] at h
-  exact h
 
 /-- Each real coordinate functional of an `H`-valued `H¹` function is a real `H¹` function,
 with the corresponding coordinates of the gradient. -/
@@ -104,8 +85,10 @@ theorem component_isH1Gradient [CompleteSpace H] (L : H →L[ℝ] ℝ) {f : Phys
     refine Finset.sum_congr rfl fun a _ => ?_
     ring
 
+/-- The real part of the inner product with `h`. -/
 private def reInner (h : H) : H →L[ℝ] ℝ := Complex.reCLM.comp ((innerSL ℂ h).restrictScalars ℝ)
 
+/-- The imaginary part of the inner product with `h`. -/
 private def imInner (h : H) : H →L[ℝ] ℝ := Complex.imCLM.comp ((innerSL ℂ h).restrictScalars ℝ)
 
 private theorem reInner_apply (h y : H) : reInner h y = (⟪h, y⟫_ℂ).re := rfl
@@ -166,7 +149,7 @@ theorem hardy_hilbert [CompleteSpace H] [TopologicalSpace.SeparableSpace H] (R :
   have hleft (x : Phys) : ENNReal.ofReal (‖f x‖ ^ 2 / ‖x - R‖ ^ 2) =
       ∑' i, (ENNReal.ofReal ((reInner (b i) (f x)) ^ 2 / ‖x - R‖ ^ 2) +
         ENNReal.ofReal ((imInner (b i) (f x)) ^ 2 / ‖x - R‖ ^ 2)) := by
-    have hs := ((hilbertBasis_hasSum_norm_inner_sq b (f x)).div_const (‖x - R‖ ^ 2))
+    have hs := ((hasSum_norm_inner_sq b (f x)).div_const (‖x - R‖ ^ 2))
     rw [← hs.tsum_eq, ENNReal.ofReal_tsum_of_nonneg (fun _ => by positivity) hs.summable]
     refine tsum_congr fun i => ?_
     rw [reInner_apply, imInner_apply, ofReal_re_im _ _ (hdist x)]
@@ -176,7 +159,7 @@ theorem hardy_hilbert [CompleteSpace H] [TopologicalSpace.SeparableSpace H] (R :
     simp_rw [← Finset.sum_add_distrib]
     rw [Summable.tsum_finsetSum (fun a _ => CompleteLattice.summable)]
     refine Finset.sum_congr rfl fun a _ => ?_
-    have hs := hilbertBasis_hasSum_norm_inner_sq b (g a x)
+    have hs := hasSum_norm_inner_sq b (g a x)
     rw [← ofReal_norm, ← ENNReal.ofReal_pow (norm_nonneg _), ← hs.tsum_eq,
       ENNReal.ofReal_tsum_of_nonneg (fun _ => sq_nonneg _) hs.summable]
     refine tsum_congr fun i => ?_
@@ -242,5 +225,16 @@ theorem hardy_hilbert_integral [CompleteSpace H] [TopologicalSpace.SeparableSpac
   rw [he, ← ENNReal.ofReal_ofNat 4, ← ENNReal.ofReal_mul (by norm_num)] at h
   exact (ENNReal.ofReal_le_ofReal_iff (mul_nonneg (by norm_num)
     (integral_nonneg fun _ => Finset.sum_nonneg fun _ _ => sq_nonneg _))).1 h
+
+/-- The weak gradient depends only on the classes modulo null sets. -/
+theorem weakGrad_congr {u v : Phys → H} {g h : Fin 3 → Phys → H}
+    (wu : HasHilbertWeakGradient u g) (hu : u =ᵐ[(volume : Measure Phys)] v)
+    (hg : ∀ j, g j =ᵐ[(volume : Measure Phys)] h j) : HasHilbertWeakGradient v h := by
+  intro φ hd hc x
+  have h₁ := integral_congr_ae (hu.symm.mono fun y eq => congrArg (fderiv ℝ φ y x • ·) eq)
+  have h₂ : (∫ y : Phys, φ y • ∑ j, x j • g j y) = ∫ y : Phys, φ y • ∑ j, x j • h j y :=
+    integral_congr_ae ((ae_all_iff.mpr hg).mono fun y eq =>
+      congrArg (φ y • ·) (Finset.sum_congr rfl fun j _ => congrArg (x j • ·) (eq j)))
+  exact h₁.trans ((wu φ hd hc x).trans (congrArg Neg.neg h₂))
 
 end ThermalCrystals.Ground

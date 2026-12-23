@@ -1,14 +1,17 @@
-import ThermalCrystals.CutoffCalculus
-import Mathlib.Analysis.Normed.Module.Ball.Pointwise
+module
 
-/-! # Smooth cutoffs between arbitrary compactly nested Euclidean balls -/
+public import ThermalCrystals.CutoffCalculus
+public import Mathlib.Analysis.Normed.Module.Ball.Pointwise
+
+/-! A smooth cutoff function that equals one on a ball and is supported in a given open set. -/
+
 open MeasureTheory Set Metric
 open scoped ContDiff Laplacian
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.AdjointCoulomb
 
-/-- A fixed inner closed ball compactly contained in an open set admits a
-compact smooth plateau and one bound on its first two derivatives. -/
+/-- If a closed ball lies in an open set `U`, there is a smooth function of compact support in `U`
+that equals one on the ball and is bounded with its gradient and Laplacian. -/
 theorem ball_cutoff {c : Phys} {r : ℝ} (hr : 0 < r) {U : Set Phys}
     (hU : IsOpen U) (hsub : closedBall c r ⊆ U) :
     ∃ χ : Phys → ℝ, ContDiff ℝ ∞ χ ∧ HasCompactSupport χ ∧ tsupport χ ⊆ U ∧

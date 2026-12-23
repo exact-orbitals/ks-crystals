@@ -1,64 +1,25 @@
-import ThermalCrystals.Ground.GreenRepSmear
-import ThermalCrystals.Ground.ChartCentre
-import ThermalCrystals.SharedCountCalibratedClassical
+module
 
-/-!
-# The tag force and the smear identity for the tag potential
+public import ThermalCrystals.Ground.GreenRepSmear
+public import ThermalCrystals.Ground.ChartCentre
+public import ThermalCrystals.CountCalibratedClassical
+public import ThermalCrystals.Ground.SmearDipoleKernel
 
-* `GroundCell.tagForce E z q`: the derivative at `v = 0` of
-  `v ↦ tagPotential M l hl E.greenRep (z + greenProjection S v) q`, on the canonical
-  representative `E.greenRep`.
-* `GroundCell.tagPotential_differentiableAt`: that map is differentiable at `0` when no spectator
-  and no nucleus sits at `z` (the first conjunct of `tag_force_statement`).
-* `GroundCell.hasFDerivAt_tagPotential`, `GroundCell.tagForce_eq`:
-  the force is `-(∑ₖ D((q k).1 - z)) - ∑ⱼ ∑ₛ Zₛ • D(z - nucleusCell M l hl j s)`, where
-  `D θ = fderiv (v ↦ E.greenRep (θ + greenProjection S v)) 0` is the derivative of the lift of
-  `E.greenRep` at any lift of `θ`.
-* `GroundCell.norm_greenRep_grad_le`: `‖D θ‖ ≤ C (1 + P_ρ θ)` for `θ ≠ 0`, where
-  `P_ρ = greenPeriodize S (fun w => if ‖w‖ < ρ then 1 / ‖w‖ ^ 2 else 0)` is the periodized
-  inverse-square pole of radius `ρ`. Near the pole it uses the expansion
-  `GroundCell.greenRep_expansion`; away from it, compactness of the torus.
-  `E.greenRep` depends only on the supercell off the pole (`GroundCell.greenRep_eqOn_greenRep`),
-  so `norm_greenRep_grad_le_uniform` takes the constant before the motif and the ensemble.
-* `norm_tagForce_le_uniform`: `‖F‖ ≤ C (∑ₖ (1 + P_ρ(dₖ)) + ∑ⱼ ∑ₛ Zₛ (1 + P_ρ(eⱼₛ)))` with `C`
-  depending on the lattice, the supercell size and `ρ` only. `GroundCell.norm_tagForce_le`:
-  `‖F‖ ≤ C (1 + ∑ₖ P_ρ(dₖ) + ∑ⱼ ∑ₛ Zₛ P_ρ(eⱼₛ))`; here `C` also depends on the motif, through the
-  particle number (the bounded parts of the `2N - 1` terms add up).
-* `integral_smear_tagPotential`: averaging the tag potential of an integrable kernel against a
-  smooth radial smear gives the tag potential of `smearPotential`.
-* `tagged_smear`: Lemma S part (S1) for the tag potential.
+/-! The derivative of the tag potential is bounded by inverse-square Coulomb poles, and radial
+smearing gives the point potential minus the short-range kernels and the Ewald constant. -/
 
-Route of `tagged_smear`. The receiver average of each term of the tag potential is a
-`smearPotential` (`smearPotential_eq_phys_integral`; the nuclear terms after `y ↦ -y`, the smear
-being even). `GroundCell.green_smear` replaces each by
-`E.greenRep θ - greenPeriodize S (smearKernel η) θ + pointShortMass η / S.vol` at the nonzero
-arguments `θ = (q k).1 - z` and `θ = z - nucleusCell M l hl j s`. The tag potential of the
-periodized kernel keeps only the centre nucleus (`tagPotential_greenPeriodize`: `smearKernel η`
-vanishes outside the ball of radius `b`), and the constant has coefficient `(N - 1) - N = -1`
-(`tagPotential_const`).
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric Filter Topology
 open scoped ContDiff
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
-
-open private greenProjection_add greenProjection_zero greenProjection_openQuotient
-  greenLatticeVector_zero from ThermalCrystals.GreenLocalRepresentative
-open private pointShort_eq_smearKernel_aux from ThermalCrystals.Ground.GreenRepSmear
+open Interacting
 
 variable {Λ : Lattice}
 
 /-! ## Projection helpers -/
-
-theorem greenProjection_neg_tsm (S : Lattice) (v : Phys) :
-    greenProjection S (-v) = -greenProjection S v := by
-  refine eq_neg_of_add_eq_zero_right ?_
-  rw [← greenProjection_add, add_neg_cancel, greenProjection_zero]
 
 /-- Near `v = 0` the point `θ + greenProjection S v` stays off the pole. -/
 private theorem eventually_add_greenProjection_ne_zero (S : Lattice) {θ : Cell} (hθ : θ ≠ 0) :
@@ -74,9 +35,9 @@ section Cell
 
 variable {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-/-- **The tag force**: the derivative of the tag potential in the physical tag position,
-taken on the canonical representative. It is the true derivative off coincidences
-(`tag_force_statement`) and junk (`0`) on the null coincidence set. -/
+/-- The Fréchet derivative of the canonical representative of the tag potential
+with respect to the tag displacement. It agrees with the differentiated potential
+at every point off the electron and nuclear coincidences. -/
 def GroundCell.tagForce (E : GroundCell M l hl) (z : Cell)
     (q : Fin (spectators M l) → Cell × Fin 2) : Phys →L[ℝ] ℝ :=
   fderiv ℝ (fun v : Phys =>
@@ -97,7 +58,7 @@ theorem GroundCell.greenRep_translate_sub_hasFDerivAt (E : GroundCell M l hl) {�
   have he : ((fun v : Phys => E.greenRep (θ + greenProjection (Λ.supercell l hl) v)) ∘
       Neg.neg) = fun v : Phys => E.greenRep (θ - greenProjection (Λ.supercell l hl) v) := by
     funext v
-    simp only [Function.comp, greenProjection_neg_tsm, sub_eq_add_neg]
+    simp only [Function.comp, greenProjection_neg, sub_eq_add_neg]
   rw [he] at hc
   convert hc using 1
   ext u
@@ -139,7 +100,7 @@ theorem GroundCell.hasFDerivAt_tagPotential (E : GroundCell M l hl) {z : Cell}
   rw [Finset.sum_neg_distrib] at h
   exact h
 
-/-- Off coincidences the tag potential is differentiable in the physical tag
+/-- Off coincidences the tag potential is differentiable in the tag
 displacement. -/
 theorem GroundCell.tagPotential_differentiableAt (E : GroundCell M l hl) {z : Cell}
     {q : Fin (spectators M l) → Cell × Fin 2} (hq : ∀ k, (q k).1 ≠ z)
@@ -163,7 +124,7 @@ theorem GroundCell.tagForce_eq (E : GroundCell M l hl) {z : Cell}
 /-! ## The gradient of the canonical representative -/
 
 /-- `θ ↦ fderiv (v ↦ E.greenRep (θ + greenProjection S v)) 0` is continuous off the pole. -/
-private theorem greenRep_grad_continuousAt (E : GroundCell M l hl) {θ : Cell} (hθ : θ ≠ 0) :
+theorem greenRep_grad_continuousAt (E : GroundCell M l hl) {θ : Cell} (hθ : θ ≠ 0) :
     ContinuousAt (fun θ' : Cell => fderiv ℝ (fun v : Phys =>
       E.greenRep (θ' + greenProjection (Λ.supercell l hl) v)) 0) θ := by
   set S := Λ.supercell l hl
@@ -203,7 +164,7 @@ private theorem greenRep_lift_fderiv_near (E : GroundCell M l hl) {δ : ℝ}
     ∃ B ≥ (0 : ℝ), ∀ x : Phys, x ≠ 0 → ‖x‖ ≤ δ →
       ‖fderiv ℝ ((Λ.supercell l hl).lift E.greenRep) x‖ ≤ (‖x‖ ^ 2)⁻¹ + B := by
   set S := Λ.supercell l hl
-  obtain ⟨h, hsm, -, hexp⟩ := E.greenRep_expansion
+  obtain ⟨h, hsm, hexp⟩ := E.greenRep_expansion
   let b : Phys → ℝ := fun y => h y + (2 * Real.pi / (3 * S.vol)) * ‖y‖ ^ 2
   have hb : ContDiffOn ℝ ∞ b (ball 0 (greenInjectivityRadius S)) :=
     hsm.add (contDiffOn_const.mul (contDiff_norm_sq ℝ).contDiffOn)
@@ -328,8 +289,8 @@ theorem GroundCell.norm_greenRep_grad_le (E : GroundCell M l hl) {ρ : ℝ} (hρ
 supercell have the same canonical representative there. -/
 theorem GroundCell.greenRep_eqOn_greenRep {M' : NeutralMotif Λ} (E : GroundCell M l hl)
     (E' : GroundCell M' l hl) : EqOn E.greenRep E'.greenRep ({0}ᶜ : Set Cell) :=
-  (green_local_regular green_euclidean_regularity E.cell.green_eq).some.unique
-    (green_local_regular green_euclidean_regularity E'.cell.green_eq).some
+  (green_local_regular E.cell.green_eq).some.unique
+    (green_local_regular E'.cell.green_eq).some
     E.cell.green_eq E'.cell.green_eq
 
 /-- The derivative `D θ` does not depend on the ensemble. -/
@@ -449,7 +410,7 @@ theorem GroundCell.norm_tagForce_le (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ 
       refine mul_le_mul_of_nonneg_left ?_ hC0
       nlinarith
 
-/-! ## Receiver averages of the tag potential -/
+/-! ## Displacement averages of the tag potential -/
 
 /-- The smear average against the kernel at `θ - greenProjection S y` is the smear potential. -/
 private theorem integral_smear_sub {S : Lattice} {G : Cell → ℝ} (hG : Integrable G μcell)
@@ -460,7 +421,7 @@ private theorem integral_smear_sub {S : Lattice} {G : Cell → ℝ} (hG : Integr
   exact ⟨hi, he.symm⟩
 
 /-- The same at `θ + greenProjection S y` (the smear is even). -/
-private theorem integral_smear_add {S : Lattice} {G : Cell → ℝ} (hG : Integrable G μcell)
+theorem integral_smear_add {S : Lattice} {G : Cell → ℝ} (hG : Integrable G μcell)
     {b : ℝ} {η : Phys → ℝ} (hη : GreenSmear b η) (θ : Cell) :
     Integrable (fun y => η y * G (θ + greenProjection S y)) ∧
       ∫ y, η y * G (θ + greenProjection S y) = smearPotential S G η θ := by
@@ -468,12 +429,12 @@ private theorem integral_smear_add {S : Lattice} {G : Cell → ℝ} (hG : Integr
   have hfun : (fun y => η y * G (θ + greenProjection S y)) =
       fun y => η (-y) * G (θ - greenProjection S (-y)) := by
     funext y
-    rw [hη.radial (-y) y (norm_neg y), greenProjection_neg_tsm, sub_neg_eq_add]
+    rw [hη.radial (-y) y (norm_neg y), greenProjection_neg, sub_neg_eq_add]
   rw [hfun]
   exact ⟨hi.comp_neg,
     (integral_neg_eq_self (fun y => η y * G (θ - greenProjection S y)) volume).trans he⟩
 
-/-- **Receiver average of the tag potential.** For an integrable kernel `G` and a smooth radial
+/-- **Displacement average of the tag potential.** For an integrable kernel `G` and a smooth radial
 smear `η`, the average of `y ↦ tagPotential G (z + greenProjection S y) q` against `η` is
 integrable and equals the tag potential of the smear potential `smearPotential S G η`. -/
 theorem integral_smear_tagPotential (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l) {G : Cell → ℝ}
@@ -525,10 +486,10 @@ theorem integral_smear_tagPotential (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ 
 
 end Cell
 
-/-! ## Lemma S, part (S1) -/
+/-! ## The smear identity for the tag potential -/
 
-/-- **(S1) for the tag potential.** The left side averages the raw kernel
-over receivers (insensitive to the representative). The right side uses the canonical
+/-- **The smear average of the tag potential.** The left side averages the raw kernel over the
+displacement variable (insensitive to the representative). The right side uses the canonical
 representative. It holds for every tag point `c + x` that is not a nucleus and every spectator
 configuration with no spectator at the tag, at every supercell size. -/
 theorem tagged_smear {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
@@ -550,8 +511,8 @@ theorem tagged_smear {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ 
   simp_rw [hproj]
   rw [(integral_smear_tagPotential M hl E.cell.green_eq.1 hη _ q).2]
   have hK : ∀ w : Phys, b ≤ ‖w‖ → smearKernel η w = 0 := fun w hw => by
-    rw [← pointShort_eq_smearKernel_aux]
-    exact pointShort_zero_outside newtonEnclosedMassLaw hη hw
+    rw [← pointShort_eq_smearKernel]
+    exact pointShort_zero_outside hη hw
   have hθ : ∀ k, (q k).1 - greenProjection (Λ.supercell l hl) (c + x) ≠ 0 :=
     fun k => sub_ne_zero.mpr (hq k)
   have hφ : ∀ j s, greenProjection (Λ.supercell l hl) (c + x) - nucleusCell M l hl j s ≠ 0 :=

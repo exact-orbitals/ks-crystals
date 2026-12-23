@@ -1,4 +1,6 @@
-import ThermalCrystals.Ground.HarmonicPolynomial
+module
+
+public import ThermalCrystals.Ground.HarmonicPolynomial
 
 /-!
 # Spherical harmonics: orthonormality and completeness in `L²(S²)`
@@ -13,12 +15,12 @@ orthonormal in `L²(S²)` for `Measure.toSphere`, whose span over all `d` is den
 * `eq_zero_of_sphL2_eq_zero`: a homogeneous polynomial vanishing in `L²(S²)` is zero.
 * `finrank_harmSpace`: `dim harmSpace d = 2d + 1`, and `harmUpTo_eq_polyL2`: the restrictions of
   polynomials of degree `≤ D + 1` are the orthogonal sum of the solid harmonics of degree
-  `≤ D + 1` (dimension count; no Fischer decomposition needed).
-* `sphHarm`, `sphHarmLp`, `orthonormal_sphHarmLp`, `sphHarmBasis`: the Hilbert basis of
+  `≤ D + 1`, by counting dimensions.
+* `sphHarm`, `sphHarmLp`, `orthonormal_sphHarm`, `sphHarmBasis`: the Hilbert basis of
   `L²(S²)` indexed by `Σ d, Fin (2*d+1)` (Stone–Weierstrass for density).
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Metric Set Filter MvPolynomial Module Topology
 open scoped ENNReal InnerProductSpace

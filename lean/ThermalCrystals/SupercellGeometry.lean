@@ -1,55 +1,46 @@
-import ThermalCrystals.KatoLp
-import ThermalCrystals.GridRiemann
+module
+
+public import ThermalCrystals.KatoLp
+public import ThermalCrystals.GridRiemann
 
 /-!
-# Physical volume on a supercell and its primitive covering
+# Supercells
 
-Contents:
-
-1. `Lattice.supercell`: for a Bravais lattice `Λ : Lattice` and integer `L ≥ 1`, models the
-   homothetic `L × L × L` supercell via `(L : ℝ) • Λ.A`.
-2. `supercell_volume`: the physical volume `(Λ.supercell L hL).vol` equals `(L : ℝ) ^ 3 * Λ.vol`.
-3. `primitive_cover_integral`: partitioning the half-open unit cube `BZ = [0, 1)³` into `(Fin L)³`
-   translates (`gridCube L j`), rescaling piecewise to primitive reduced unit cubes (up to null
-   faces), and pushing forward to the physical supercell `supercellRegion Λ L hL` gives
-   `(∫ x in supercellRegion Λ L hL, Λ.lift f x) = (L : ℝ) ^ 3 * Λ.vol * (∫ θ, f θ ∂μcell)`
-   for every `f : Cell → ℝ` integrable with respect to `μcell`.
--/
+The supercell of `Λ` with side `L` is the lattice `L • Λ`. Its volume is `L³` times that of `Λ`,
+and the integral over it of a function with the period of `Λ` is `L³` times the integral over a
+primitive cell. The unit cube is divided into `L³` cubes, and each is rescaled to a unit cube. -/
 
 open MeasureTheory Set Filter Topology Complex
 open scoped BigOperators ContDiff ENNReal
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
-/-! ## 1. Homothetic supercell and its physical volume -/
+/-! ## The supercell and its volume -/
 
-/-- The homothetic `L × L × L` supercell of `Λ : Lattice` for `1 ≤ L`, with generator matrix
-`(L : ℝ) • Λ.A`. -/
-def Lattice.supercell (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L) : Lattice where
-  A := (L : ℝ) • Λ.A
-  det_ne_zero := by
-    rw [Matrix.det_smul, Fintype.card_fin]
-    exact mul_ne_zero (pow_ne_zero 3 (Nat.cast_ne_zero.mpr (by omega))) Λ.det_ne_zero
+/-- The inverse of the generator matrix of the supercell. -/
+theorem supercell_inv_A (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) :
+    (Λ.supercell l hl).A⁻¹ = (l : ℝ)⁻¹ • Λ.A⁻¹ := by
+  have hl0 : (l : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  apply Matrix.inv_eq_right_inv
+  change ((l : ℝ) • Λ.A) * ((l : ℝ)⁻¹ • Λ.A⁻¹) = 1
+  rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, mul_inv_cancel₀ hl0, one_smul,
+    Matrix.mul_nonsing_inv _ Λ.det_ne_zero.isUnit]
 
-/-- The physical volume of `Λ.supercell L hL` equals `L³ * Λ.vol`. -/
+/-- The volume of the supercell is `L³` times the volume of the primitive cell. -/
 theorem supercell_volume (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L) :
     (Λ.supercell L hL).vol = (L : ℝ) ^ 3 * Λ.vol := by
   simp only [Lattice.vol, Lattice.supercell, Matrix.det_smul, Fintype.card_fin, abs_mul, abs_pow]
   rw [abs_of_nonneg (by positivity)]
 
-/-- The physical supercell region `fromCoord (Λ.supercell L hL) '' BZ`. -/
+/-- The supercell as a subset of `ℝ³`. -/
 def supercellRegion (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L) : Set Phys :=
   fromCoord (Λ.supercell L hL) '' BZ
 
-/-- Half-open integer-translated reduced unit cube `[m, m + 1)` in `Fin 3 → ℝ`. -/
+/-- The half-open cube with corner `m ∈ ℤ³`. -/
 def halfOpenCube (m : Fin 3 → ℤ) : Set (Fin 3 → ℝ) :=
   Set.pi Set.univ fun i => Ico (m i : ℝ) ((m i : ℝ) + 1)
-
-/-- Quotient projection `Fin 3 → ℝ → Cell`. -/
-def toCell (θ : Fin 3 → ℝ) : Cell :=
-  fun i => (θ i : UnitAddCircle)
 
 lemma toCoord_supercell_fromCoord (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L) (θ : Fin 3 → ℝ) :
     toCoord Λ (fromCoord (Λ.supercell L hL) θ) = (L : ℝ) • θ := by
@@ -67,11 +58,9 @@ lemma lift_supercell_fromCoord {β : Type*} (Λ : Lattice) (L : ℕ) (hL : 1 ≤
   ext i
   exact congrArg (fun v : Fin 3 → ℝ => (v i : UnitAddCircle)) h
 
-/-! ## 2. Measure preservation on unit cubes and piecewise rescaling -/
+/-! ## Unit cubes and rescaling -/
 
-lemma measurableSet_halfOpenCube (m : Fin 3 → ℤ) : MeasurableSet (halfOpenCube m) :=
-  MeasurableSet.univ_pi fun _ => measurableSet_Ico
-
+/-- The part of a closed unit cube where the coordinate `i` equals `c`. -/
 private def faceCube (m : Fin 3 → ℤ) (i : Fin 3) (c : ℝ) : Set (Fin 3 → ℝ) :=
   Set.pi Set.univ fun j => if j = i then {c} else Icc (m j : ℝ) ((m j : ℝ) + 1)
 
@@ -192,6 +181,7 @@ private lemma restrict_image_eq_smul_map {α β : Type*} [MeasurableSpace α] [M
   rw [Set.inter_comm, h1, ← mul_assoc, ← ENNReal.ofReal_mul hc.le, mul_inv_cancel₀ hc.ne',
     ENNReal.ofReal_one, one_mul]
 
+/-- Multiplication by `L` on `ℝ³`. -/
 private def scaleEquiv (L : ℕ) (hL : 1 ≤ L) : (Fin 3 → ℝ) ≃ᵐ (Fin 3 → ℝ) where
   toFun θ := (L : ℝ) • θ
   invFun θ := (L : ℝ)⁻¹ • θ
@@ -285,9 +275,9 @@ private lemma setIntegral_piece_reduced {L : ℕ} (hL : 1 ≤ L) (j : Fin 3 → 
   field_simp [hL0]
   linarith
 
-/-! ## 3. Physical supercell integrability and primitive covering integral -/
+/-! ## The integral over a supercell -/
 
-private lemma restrict_physPiece_eq_smul_map (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L)
+private lemma restrict_cube_image_eq_smul_map (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L)
     (j : Fin 3 → Fin L) :
     (volume : Measure Phys).restrict (fromCoord (Λ.supercell L hL) '' gridCube L j) =
       ENNReal.ofReal (Λ.supercell L hL).vol •
@@ -309,10 +299,10 @@ private lemma integrableOn_lift_gridPiece (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L
   have hmap : Integrable (Λ.lift f)
       (Measure.map (coordMeasurableEquiv S) ((volume : Measure (Fin 3 → ℝ)).restrict (gridCube L j))) :=
     ((coordMeasurableEquiv S).measurableEmbedding.integrable_map_iff).mpr hcomp
-  rw [IntegrableOn, restrict_physPiece_eq_smul_map Λ L hL j]
+  rw [IntegrableOn, restrict_cube_image_eq_smul_map Λ L hL j]
   exact hmap.smul_measure ENNReal.ofReal_ne_top
 
-private lemma integrableOn_biUnion_finset_aux {ι α : Type*} [MeasurableSpace α]
+private lemma integrableOn_biUnion_finset {ι α : Type*} [MeasurableSpace α]
     {μ : Measure α} {f : α → ℝ} {t : Finset ι} {s : ι → Set α}
     (h : ∀ i ∈ t, IntegrableOn f (s i) μ) :
     IntegrableOn f (⋃ i ∈ t, s i) μ := by
@@ -331,10 +321,9 @@ private lemma integrableOn_iUnion_fintype {ι α : Type*} [Finite ι] [Measurabl
   have heq : (⋃ i : ι, s i) = ⋃ i ∈ (Finset.univ : Finset ι), s i := by
     ext x; simp
   rw [heq]
-  exact integrableOn_biUnion_finset_aux fun i _ => h i
+  exact integrableOn_biUnion_finset fun i _ => h i
 
-/-- For `hf : Integrable f μcell`, the periodic lift `Λ.lift f` is integrable over the physical
-supercell `supercellRegion Λ L hL`. -/
+/-- The lift of an integrable function on the cell is integrable over the supercell. -/
 theorem integrableOn_lift_supercell (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L)
     {f : Cell → ℝ} (hf : Integrable f μcell) :
     IntegrableOn (Λ.lift f) (supercellRegion Λ L hL) volume := by
@@ -351,13 +340,13 @@ private lemma setIntegral_lift_gridPiece (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L)
   let S := Λ.supercell L hL
   have hS_pos : 0 < S.vol := vol_pos S
   have hlift_int := integrableOn_lift_gridPiece Λ L hL j hf
-  rw [IntegrableOn, restrict_physPiece_eq_smul_map Λ L hL j] at hlift_int
+  rw [IntegrableOn, restrict_cube_image_eq_smul_map Λ L hL j] at hlift_int
   have hasm : AEStronglyMeasurable (Λ.lift f)
       (Measure.map (coordMeasurableEquiv S)
         ((volume : Measure (Fin 3 → ℝ)).restrict (gridCube L j))) :=
     ((integrable_smul_measure (ENNReal.ofReal_pos.mpr hS_pos).ne'
       ENNReal.ofReal_ne_top).mp hlift_int).aestronglyMeasurable
-  rw [restrict_physPiece_eq_smul_map Λ L hL j, integral_smul_measure,
+  rw [restrict_cube_image_eq_smul_map Λ L hL j, integral_smul_measure,
     ENNReal.toReal_ofReal hS_pos.le, smul_eq_mul,
     integral_map (coordMeasurableEquiv S).measurable.aemeasurable hasm]
   have hcongr : (∫ θ in gridCube L j, Λ.lift f (fromCoord S θ)) =
@@ -369,9 +358,8 @@ private lemma setIntegral_lift_gridPiece (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L)
   have hL0 : (L : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
   field_simp [hL0]
 
-/-- **Primitive covering integral**: for any integrable primitive observable
-`f : Cell → ℝ` and `1 ≤ L`, the physical supercell integral of `Λ.lift f` equals
-`L³ * Λ.vol * (∫ θ, f θ ∂μcell)`. -/
+/-- The integral over the supercell of a function with the period of `Λ` is `L³` times its
+integral over a primitive cell. -/
 theorem primitive_cover_integral (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L)
     {f : Cell → ℝ} (hf : Integrable f μcell) :
     (∫ x in supercellRegion Λ L hL, Λ.lift f x) =

@@ -1,22 +1,23 @@
-import ThermalCrystals.Rellich
+module
+
+public import ThermalCrystals.Rellich
+public import ThermalCrystals.FourierCoefficients
 
 /-!
-# Products of bounded Fourier H¹ cell functions
+# Products of bounded H¹ functions on the cell
 
-The coefficient of a product of two L² functions is an absolutely summable
-convolution. This permits the weak Leibniz rule coefficient by coefficient,
-with all factors represented on the same Haar probability cell.
--/
+The Fourier coefficients of a product of two L² functions are an absolutely convergent
+convolution, and this gives the Leibniz rule for each coefficient. -/
 
 open MeasureTheory Filter
 open scoped ENNReal ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Quotient
 local notation "Modes" => Fin 3 → ℤ
 
-/-- Parseval for the modulated conjugate of one factor gives the convolution
-at every mode, including its summability. Neither factor needs to be smooth. -/
+/-- The Fourier coefficients of a product of two L² functions are the convolution of the
+coefficients. -/
 theorem hasSum_coeff_mul {f g : Cell → ℂ} (hf : MemLp f 2 μcell) (hg : MemLp g 2 μcell)
     (n : Modes) : HasSum (fun k : Modes => coeff f k * coeff g (n-k))
       (coeff (fun x => f x * g x) n) := by
@@ -55,19 +56,7 @@ theorem hasSum_coeff_mul {f g : Cell → ℂ} (hf : MemLp f 2 μcell) (hg : MemL
     coeff_congr_ae (show (F : Cell → ℂ) =ᵐ[μcell] f from hf.coeFn_toLp),hzcoeff]
   ring
 
-theorem coeff_add_integrable {f g : Cell → ℂ} (hf : Integrable f μcell)
-    (hg : Integrable g μcell) (n : Modes) :
-    coeff (fun x => f x + g x) n = coeff f n + coeff g n := by
-  unfold coeff
-  simp only [mul_add]
-  apply integral_add
-  · exact hf.bdd_mul (UnitAddTorus.mFourier (-n)).continuous.aestronglyMeasurable
-      (.of_forall fun x => (norm_mFourier_apply (-n) x).le)
-  · exact hg.bdd_mul (UnitAddTorus.mFourier (-n)).continuous.aestronglyMeasurable
-      (.of_forall fun x => (norm_mFourier_apply (-n) x).le)
-
-/-- A Leibniz identity for possibly different Fourier multipliers. The
-multiplier on the product splits across the two factor frequencies. -/
+/-- The Leibniz rule for Fourier multipliers `a`, `b`, `c` with `c n = a k + b (n-k)`. -/
 theorem coeff_mul_rule_L1 {f g df dg : Cell → ℂ} (hf : MemLp f 2 μcell) (hg : MemLp g 2 μcell)
     (hdf : MemLp df 2 μcell) (hdg : MemLp dg 2 μcell)
     {a b c : Modes → ℂ} (hfa : ∀ n, coeff df n = a n * coeff f n)
@@ -77,17 +66,15 @@ theorem coeff_mul_rule_L1 {f g df dg : Cell → ℂ} (hf : MemLp f 2 μcell) (hg
   have h₁ := hasSum_coeff_mul hdf hg n
   have h₂ := hasSum_coeff_mul hf hdg n
   have h := (hasSum_coeff_mul hf hg n).mul_left (c n)
-  rw [coeff_add_integrable (memLp_one_iff_integrable.mp (hdf.fun_mul (r := 1) hg))
+  rw [coeff_add_of_integrable (memLp_one_iff_integrable.mp (hdf.fun_mul (r := 1) hg))
     (memLp_one_iff_integrable.mp (hf.fun_mul (r := 1) hdg))]
   exact (h₁.add h₂).unique (h.congr_fun fun k => by
     simp only [hfa,hgb,hab n k]
     ring)
 
-/-- A Leibniz identity for possibly different Fourier multipliers. The
-multiplier on the product splits across the two factor frequencies. -/
+/-- The Leibniz rule for Fourier multipliers, for bounded functions. -/
 theorem coeff_mul_rule {f g df dg : Cell → ℂ} (hf : MemLp f 2 μcell) (hg : MemLp g 2 μcell)
     (hdf : MemLp df 2 μcell) (hdg : MemLp dg 2 μcell)
-    (_hfB : MemLp f ∞ μcell) (_hgB : MemLp g ∞ μcell)
     {a b c : Modes → ℂ} (hfa : ∀ n, coeff df n = a n * coeff f n)
     (hgb : ∀ n, coeff dg n = b n * coeff g n)
     (hab : ∀ n k, c n = a k + b (n-k)) (n : Modes) :
@@ -99,8 +86,7 @@ private theorem norm_mode_coeff (i : Fin 3) (n : Modes) (a : ℂ) :
   rw [norm_mul,mul_pow]
   simp
 
-/-- Each reduced-frequency multiplier on H¹ is an actual L² field. The
-physical derivative is assembled from these multipliers and lattice factors. -/
+/-- An H¹ function has a derivative in `L²` in each reduced coordinate. -/
 theorem exists_mode_derivative {f : Cell → ℂ} (hf : MemH1 f) (i : Fin 3) :
     ∃ d : Cell → ℂ, MemLp d 2 μcell ∧ ∀ n : Modes, coeff d n = (n i : ℂ) * coeff f n := by
   let a (n : Modes) := (n i : ℂ) * coeff f n
@@ -119,8 +105,7 @@ theorem exists_mode_derivative {f : Cell → ℂ} (hf : MemH1 f) (i : Fin 3) :
     ((UnitAddTorus.mFourierBasis (d := Fin 3)).repr.symm y)) n = _
   rw [LinearIsometryEquiv.apply_symm_apply]
 
-/-- An L² function with L² Fourier multipliers in all three directions
-belongs to the project's inhomogeneous Fourier H¹ space. -/
+/-- A function in `L²` with derivatives in `L²` in the three reduced coordinates is in H¹. -/
 theorem memH1_of_mode_derivatives {f : Cell → ℂ} (hf : MemLp f 2 μcell)
     (hd : ∀ i : Fin 3, ∃ d : Cell → ℂ, MemLp d 2 μcell ∧
       ∀ n : Modes, coeff d n = (n i : ℂ) * coeff f n) : MemH1 f := by
@@ -131,8 +116,7 @@ theorem memH1_of_mode_derivatives {f : Cell → ℂ} (hf : MemLp f 2 μcell)
   intro n
   simp [add_mul,Finset.sum_mul]
 
-/-- Bounded H¹ functions form an algebra, with no pointwise differentiability
-required and with the exact raw product as the representative. -/
+/-- The product of two bounded H¹ functions is in H¹. -/
 theorem memH1_mul {f g : Cell → ℂ} (hf : MemH1 f) (hg : MemH1 g)
     (hfB : MemLp f ∞ μcell) (hgB : MemLp g ∞ μcell) : MemH1 (fun x => f x*g x) := by
   apply memH1_of_mode_derivatives (hf.1.fun_mul (r := 2) hgB)
@@ -140,22 +124,15 @@ theorem memH1_mul {f g : Cell → ℂ} (hf : MemH1 f) (hg : MemH1 g)
   obtain ⟨df,hdf,hfa⟩ := exists_mode_derivative hf i
   obtain ⟨dg,hdg,hgb⟩ := exists_mode_derivative hg i
   refine ⟨_,(hdf.fun_mul (r := 2) hgB).add (hfB.fun_mul (r := 2) hdg),fun n => ?_⟩
-  exact coeff_mul_rule hf.1 hg.1 hdf hdg hfB hgB hfa hgb
+  exact coeff_mul_rule hf.1 hg.1 hdf hdg hfa hgb
     (c := fun n => (n i : ℂ)) (fun n k => by simp) n
 
-/-- Conjugation reverses Fourier modes. -/
-theorem coeff_conjugate (f : Cell → ℂ) (n : Modes) :
-    coeff (fun x => conj (f x)) n = conj (coeff f (-n)) := by
-  unfold coeff
-  rw [← integral_conj]
-  simp only [neg_neg, map_mul, UnitAddTorus.mFourier_neg]
-
-/-- Complex conjugation preserves the normalized periodic H¹ domain. -/
+/-- The complex conjugate of an H¹ function is in H¹. -/
 theorem memH1_conj {f : Cell → ℂ} (hf : MemH1 f) : MemH1 (fun x => conj (f x)) := by
   refine ⟨hf.1.star, ?_⟩
   have h := hf.2.comp_injective (i := fun n : Modes => -n) neg_injective
   apply h.congr
   intro n
-  simp [coeff_conjugate]
+  simp [coeff_conj]
 
 end ThermalCrystals.Quotient

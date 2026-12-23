@@ -1,18 +1,17 @@
-import Common.Analysis.ProbeFree
+module
 
-/-! # Shared analysis lemmas: IMS
+public import Common.Analysis.ProbeFree
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # The gradient of a product of smooth functions -/
 
 open MeasureTheory Filter Set Topology
 open scoped ContDiff ENNReal InnerProductSpace
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace CoulombSystems
 
-open RealAnalysis.C2WeakGradient RealAnalysis.H1
+open RealAnalysis.WeakGradient RealAnalysis.H1
 
 /-- The classical gradient obeys the product rule for smooth real functions. -/
 theorem gradient_mul {η ζ : R3 → ℝ} (hη : ContDiff ℝ ∞ η) (hζ : ContDiff ℝ ∞ ζ) (x : R3) :

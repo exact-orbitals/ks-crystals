@@ -1,8 +1,10 @@
-import ThermalCrystals.Ground.ColumnHardy
+module
+
+public import ThermalCrystals.Ground.ColumnHardy
 
 /-! # Hilbert-valued weak gradients in the lifted Euclidean dimension -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory
 open scoped ContDiff
 namespace ThermalCrystals.Ground
@@ -10,7 +12,7 @@ namespace ThermalCrystals.Ground
 variable {n : ℕ} {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
 
 /-- The all-directions Bochner weak gradient in an arbitrary Euclidean dimension.
-In dimension three this is the defining identity of the physical column weak gradient. -/
+In dimension three this is the defining identity of the column weak gradient. -/
 def HasHilbertWeakGradientN (f : EuclideanSpace ℝ (Fin n) → H)
     (g : Fin n → EuclideanSpace ℝ (Fin n) → H) : Prop :=
   ∀ φ : EuclideanSpace ℝ (Fin n) → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ →

@@ -1,10 +1,12 @@
-import ThermalCrystals.Ground.LiftDifferenceTranslation
-import Mathlib.MeasureTheory.Function.Holder
-import Mathlib.Analysis.Distribution.AEEqOfIntegralContDiff
+module
 
-/-! # Strong difference quotients for the actual Hilbert-valued weak derivative -/
+public import ThermalCrystals.Ground.LiftDifferenceTranslation
+public import Mathlib.MeasureTheory.Function.Holder
+public import Mathlib.Analysis.Distribution.AEEqOfIntegralContDiff
 
-noncomputable section
+/-! # Strong difference quotients for the Hilbert-valued weak derivative -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Filter ContinuousLinearMap
 open scoped Topology InnerProductSpace Convolution ContDiff ENNReal
 namespace ThermalCrystals.Ground.LiftRegularity
@@ -12,46 +14,46 @@ namespace ThermalCrystals.Ground.LiftRegularity
 variable {n : ℕ} {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H] [CompleteSpace H]
 
 /-- The continuous L² observation obtained by integration against a scalar test. -/
-def probe {φ : Space n → ℝ} (hm : MemLp φ 2 volume) : Column n H →L[ℝ] H :=
+def testPairing {φ : Euclid n → ℝ} (hm : MemLp φ 2 volume) : Column n H →L[ℝ] H :=
   (lsmul ℝ ℝ : ℝ →L[ℝ] H →L[ℝ] H).lpPairing volume 2 2 (hm.toLp φ)
 
-theorem probe_apply {φ : Space n → ℝ} (hm : MemLp φ 2 volume) (f : Column n H) :
-    probe hm f = ∫ x, φ x • f x := by
-  rw [probe,lpPairing_eq_integral]
+theorem testPairing_apply {φ : Euclid n → ℝ} (hm : MemLp φ 2 volume) (f : Column n H) :
+    testPairing hm f = ∫ x, φ x • f x := by
+  rw [testPairing,lpPairing_eq_integral]
   apply integral_congr_ae
   filter_upwards [hm.coeFn_toLp] with x hx
   simp [hx]
 
-private theorem probe_translate {φ : Space n → ℝ} (hm : MemLp φ 2 volume) (f : Column n H) (a : Space n) :
-    probe hm (translate a f) = ((fun z => φ (-z)) ⋆[lsmul ℝ ℝ,volume] (f : Space n → H)) a := by
-  rw [probe_apply,convolution_lsmul_swap]
+private theorem testPairing_translate {φ : Euclid n → ℝ} (hm : MemLp φ 2 volume) (f : Column n H) (a : Euclid n) :
+    testPairing hm (translate a f) = ((fun z => φ (-z)) ⋆[lsmul ℝ ℝ,volume] (f : Euclid n → H)) a := by
+  rw [testPairing_apply,convolution_lsmul_swap]
   calc _ = ∫ x, (fun z => φ (-(a-z)) • f z) (x+a) := by
              apply integral_congr_ae
              filter_upwards [translate_ae a f] with x hx
              simp [hx]
-       _ = _ := integral_add_right_eq_self (μ := (volume : Measure (Space n))) (fun z => φ (-(a-z)) • f z) a
+       _ = _ := integral_add_right_eq_self (μ := (volume : Measure (Euclid n))) (fun z => φ (-(a-z)) • f z) a
 
-private theorem probe_orbit_derivative {φ : Space n → ℝ} (smooth : ContDiff ℝ ∞ φ)
+private theorem testPairing_orbit_derivative {φ : Euclid n → ℝ} (smooth : ContDiff ℝ ∞ φ)
     (compact : HasCompactSupport φ) (f : Column n H) (g : Fin n → Column n H)
     (weak : HasHilbertWeakGradientN f (fun i => g i)) (i : Fin n) (t : ℝ) :
-    let P := probe (H := H) (smooth.continuous.memLp_of_hasCompactSupport compact)
+    let P := testPairing (H := H) (smooth.continuous.memLp_of_hasCompactSupport compact)
     let e := EuclideanSpace.single i (1:ℝ)
     HasDerivAt (fun s : ℝ => P (translate (s • e) f)) (P (translate (t • e) (g i))) t := by
   dsimp only
-  let ρ (x : Space n) := φ (-x)
+  let ρ (x : Euclid n) := φ (-x)
   let e := EuclideanSpace.single i (1:ℝ)
   let L := (lsmul ℝ ℝ : ℝ →L[ℝ] H →L[ℝ] H)
   have hd : ContDiff ℝ ∞ ρ := smooth.comp contDiff_neg
   have hc : HasCompactSupport ρ := compact.comp_homeomorph (Homeomorph.neg _)
   have localF := (Lp.memLp f).locallyIntegrable (by norm_num : 1 ≤ (2:ℝ≥0∞))
-  have hf : ContDiff ℝ ∞ (ρ ⋆[L,volume] (f : Space n → H)) :=
+  have hf : ContDiff ℝ ∞ (ρ ⋆[L,volume] (f : Euclid n → H)) :=
     hc.contDiff_convolution_left L hd localF
   have path : HasDerivAt (fun s : ℝ => s • e) e t := by simpa using (hasDerivAt_id t).smul_const e
-  simp_rw [probe_translate]
+  simp_rw [testPairing_translate]
   exact ((hf.differentiable (by simp) _).hasFDerivAt.comp_hasDerivAt t path).congr_deriv
     (weak.partial_convolution localF hd hc _ i)
 
-/-- A genuine weak derivative integrates along the translation orbit as a Bochner integral
+/-- A weak derivative integrates along the translation orbit as a Bochner integral
 in the ambient L² space. This includes negative increments. -/
 theorem translate_sub_eq_integral (f : Column n H) (g : Fin n → Column n H)
     (weak : HasHilbertWeakGradientN f (fun i => g i)) (i : Fin n) (h : ℝ) :
@@ -64,28 +66,15 @@ theorem translate_sub_eq_integral (f : Column n H) (g : Fin n → Column n H)
   apply ae_eq_of_integral_contDiff_smul_eq ((Lp.memLp _).locallyIntegrable (by norm_num))
     ((Lp.memLp _).locallyIntegrable (by norm_num))
   intro φ hd hc
-  let P := probe (H := H) (hd.continuous.memLp_of_hasCompactSupport hc (p := 2))
-  rw [←probe_apply (hd.continuous.memLp_of_hasCompactSupport hc),←probe_apply (hd.continuous.memLp_of_hasCompactSupport hc)]
+  let P := testPairing (H := H) (hd.continuous.memLp_of_hasCompactSupport hc (p := 2))
+  rw [←testPairing_apply (hd.continuous.memLp_of_hasCompactSupport hc),←testPairing_apply (hd.continuous.memLp_of_hasCompactSupport hc)]
   change P (translate (h • e) f - f) = P (∫ t in (0:ℝ)..h, v t)
   rw [P.map_sub,← P.intervalIntegral_comp_comm (cv.intervalIntegrable _ _)]
   have ft := intervalIntegral.integral_eq_sub_of_hasDerivAt (a := 0) (b := h)
-    (fun t _ => probe_orbit_derivative hd hc f g weak i t) ((P.continuous.comp cv).intervalIntegrable _ _)
+    (fun t _ => testPairing_orbit_derivative hd hc f g weak i t) ((P.continuous.comp cv).intervalIntegrable _ _)
   simpa only [zero_smul,translate_zero] using ft.symm
 
-/-- No step-size loss in the L² estimate, including at step zero. -/
-theorem difference_norm_le (f : Column n H) (g : Fin n → Column n H)
-    (weak : HasHilbertWeakGradientN f (fun i => g i)) (i : Fin n) (h : ℝ) :
-    ‖difference (EuclideanSpace.single i (1:ℝ)) h f‖ ≤ ‖g i‖ := by
-  by_cases hz : h = 0
-  · simp [hz,difference]
-  rw [difference,norm_smul,Real.norm_eq_abs,abs_inv,translate_sub_eq_integral f g weak]
-  apply (inv_mul_le_iff₀ (abs_pos.mpr hz)).2
-  have bound := intervalIntegral.norm_integral_le_of_norm_le_const (a := (0:ℝ)) (b := h)
-    (f := fun t => translate (t • EuclideanSpace.single i (1:ℝ)) (g i))
-    (fun t _ => ((translate _).norm_map (g i)).le)
-  simpa [mul_comm] using bound
-
-/-- Strong convergence to the identified weak Cartesian derivative, in the physical L² norm. -/
+/-- Strong convergence to the identified weak Cartesian derivative, in the L² norm. -/
 theorem difference_tendsto (f : Column n H) (g : Fin n → Column n H)
     (weak : HasHilbertWeakGradientN f (fun i => g i)) (i : Fin n) :
     Tendsto (fun h => difference (EuclideanSpace.single i (1:ℝ)) h f) (𝓝[≠] 0) (𝓝 (g i)) := by

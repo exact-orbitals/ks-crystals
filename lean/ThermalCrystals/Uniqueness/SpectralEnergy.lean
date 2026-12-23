@@ -1,24 +1,24 @@
-import ThermalCrystals.Uniqueness.FormSpace
+module
+
+public import ThermalCrystals.Uniqueness.FormSpace
+public import ThermalCrystals.HilbertBasisSums
+public import ThermalCrystals.MeasurableEigen
+
+/-! The energy of a state in terms of the eigenvalues of a Bloch fibre, and the Gibbs variational
+inequality for the eigenfunctions of another potential. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal InnerProductSpace ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
-
-theorem raw_inner_toLp {f g : Cell → ℂ} (hf : MemLp f 2 μcell) (hg : MemLp g 2 μcell) :
-    inner ℂ (hf.toLp f) (hg.toLp g) = inner2 f g := by
-  rw [L2.inner_def]
-  apply integral_congr_ae
-  filter_upwards [hf.coeFn_toLp, hg.coeFn_toLp] with x hx hy
-  rw [hx, hy]
-  simp [RCLike.inner_apply, mul_comm]
 
 theorem canonical_parseval {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) {ψ : Cell → ℂ} (hψ : MemLp ψ 2 μcell) :
     HasSum (fun i => ‖inner2 (E.φ i) ψ‖ ^ 2) (inner2 ψ ψ).re := by
-  have hh := hasSum_sq_inner (hilbertBasis E) (hψ.toLp ψ)
+  have hh := hasSum_norm_inner_sq (hilbertBasis E) (hψ.toLp ψ)
   have hn : ‖hψ.toLp ψ‖ ^ 2 = (inner2 ψ ψ).re := by
     have he := congrArg Complex.re (inner_self_eq_norm_sq_to_K (𝕜 := ℂ) (hψ.toLp ψ))
-    rw [raw_inner_toLp] at he
+    rw [MeasurableEigen.inner_toLp_eq_inner2] at he
     norm_cast at he
     exact he.symm
   rw [hn] at hh
@@ -26,10 +26,10 @@ theorem canonical_parseval {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
   funext i
   rw [hilbertBasis_apply]
   change ‖inner2 (E.φ i) ψ‖ ^ 2 = ‖inner ℂ ((E.memL2 i).toLp (E.φ i)) (hψ.toLp ψ)‖ ^ 2
-  rw [raw_inner_toLp]
+  rw [MeasurableEigen.inner_toLp_eq_inner2]
 
-/-- The signed, chemical-potential-shifted spectral energy is genuinely
-summable and bounded by the actual canonical form energy. -/
+/-- The sum of the eigenvalues, measured from `μ`, times the squared coefficients of `ψ` converges
+and is at most the form at `ψ`, measured from `μ`. -/
 theorem canonical_shifted_spectral_le {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (hv : AEStronglyMeasurable v μcell) (E : Eigenbasis L v κ) (C μ : ℝ)
     (hbound : ∀ f, FormDom v f → -C * (inner2 f f).re ≤ (form L v κ f f).re)
@@ -54,10 +54,11 @@ theorem overlap_inner2 {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
   unfold overlap
   rw [hilbertBasis_apply, hilbertBasis_apply]
   change ‖inner ℂ ((E.memL2 i).toLp (E.φ i)) ((F.memL2 j).toLp (F.φ j))‖ ^ 2 = _
-  rw [raw_inner_toLp]
+  rw [MeasurableEigen.inner_toLp_eq_inner2]
 
-/-- Actual competitor form energy controls the entire absolutely summable
-cross-spectral energy. No full spectral expansion of the form is assumed. -/
+/-- The double sum of the eigenvalues of `v`, measured from `μ`, against the occupations of the
+eigenfunctions of `w` converges if the energy of these occupations in the form of `v` is finite.
+-/
 theorem canonical_cross_energy_summable {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
     (hv : AEStronglyMeasurable v μcell) (E : Eigenbasis L v κ) (F : Eigenbasis L w κ)
     (C μ : ℝ) (hbound : ∀ f, FormDom v f →
@@ -108,8 +109,8 @@ theorem canonical_cross_energy_summable {L : Lattice} {v w : Cell → ℝ} {κ :
   funext p
   ring
 
-/-- The cross-spectral energy is at most the competitor's actual canonical form
-energy, with all product and scalar series absolutely summable. -/
+/-- This double sum is at most the energy of the occupations in the form of `v`, measured from
+`μ`. -/
 theorem canonical_cross_energy_le {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
     (hv : AEStronglyMeasurable v μcell) (E : Eigenbasis L v κ) (F : Eigenbasis L w κ)
     (C μ : ℝ) (hbound : ∀ f, FormDom v f →
@@ -158,9 +159,8 @@ theorem canonical_cross_energy_le {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3
           tsum_congr fun _ => by ring
         _ = _ := by rw [hQ.tsum_sub (htrace.mul_left μ), tsum_mul_left]
 
-/-- Canonical-form Gibbs lower bound for a competitor in a common form domain.
-This adapter displays the genuine form lower bound, trace, form-energy, entropy
-and reference-grand-potential summability hypotheses. -/
+/-- **The Gibbs variational inequality.** The Fermi–Dirac state of `v` has at most the free energy
+of every state that is diagonal in the eigenfunctions of `w`. -/
 theorem canonical_gibbs_form_le {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
     (hv : AEStronglyMeasurable v μcell) (E : Eigenbasis L v κ) (F : Eigenbasis L w κ)
     {β : ℝ} (hβ : 0 < β) (C μ : ℝ)
@@ -178,25 +178,4 @@ theorem canonical_gibbs_form_le {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 �
     (sub_le_sub_right (canonical_cross_energy_le hv E F C μ hbound hF a
       (fun j => (ha j).1) htrace hQ) _)
 
-/-- The canonical-form lower bound is strict for every distinct occupation
-operator, under the same explicit analytic hypotheses. -/
-theorem canonical_gibbs_form_lt {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (hv : AEStronglyMeasurable v μcell) (E : Eigenbasis L v κ) (F : Eigenbasis L w κ)
-    {β : ℝ} (hβ : 0 < β) (C μ : ℝ)
-    (hbound : ∀ f, FormDom v f → -C * (inner2 f f).re ≤ (form L v κ f f).re)
-    (hF : ∀ j, FormDom v (F.φ j)) (a : ℕ → ℝ) (ha : ∀ j, a j ∈ Icc 0 2)
-    (htrace : Summable a) (hfd : Summable fun i => fd β μ (E.ε i))
-    (hQ : Summable fun j => a j * (form L v κ (F.φ j) (F.φ j)).re)
-    (hS : Summable fun j => fdEntropy (a j))
-    (hgrand : Summable fun i => (E.ε i - μ) * fd β μ (E.ε i) - fdEntropy (fd β μ (E.ε i)) / β)
-    (hne : occupationOperator (hilbertBasis E) (fun i => fd β μ (E.ε i)) hfd ≠
-      occupationOperator (hilbertBasis F) a htrace) :
-    (∑' i, ((E.ε i - μ) * fd β μ (E.ε i) - fdEntropy (fd β μ (E.ε i)) / β)) <
-      (∑' j, a j * (form L v κ (F.φ j) (F.φ j)).re) -
-        μ * (∑' j, a j) - (∑' j, fdEntropy (a j)) / β := by
-  have hE := canonical_cross_energy_summable hv E F C μ hbound hF a (fun j => (ha j).1) htrace hQ
-  exact (gibbs_operator_lt (hilbertBasis E) (hilbertBasis F) hβ E.ε a ha htrace hfd
-    hgrand hE hS hne).trans_le
-    (sub_le_sub_right (canonical_cross_energy_le hv E F C μ hbound hF a
-      (fun j => (ha j).1) htrace hQ) _)
 end ThermalCrystals.Uniqueness

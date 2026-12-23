@@ -1,35 +1,23 @@
-import ThermalCrystals.Ground.OneHoleJetLiftLocalPlateau
+module
 
-/-! # A Cartesian derivative lowers the angular threshold by at most one
+public import ThermalCrystals.Ground.OneHoleJetLiftLocalPlateau
 
-Use the adjoint coordinate selection on a compact plateau, then
-exhaust the tag space. The proof needs only the first weak gradient
-and works equally for every subsequent derivative of a Sobolev jet.
--/
+/-! A weak Cartesian derivative lowers the angular threshold of a column by at most one degree. -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 open scoped Topology InnerProductSpace
 namespace ThermalCrystals.Ground.LiftRegularity
-open ColumnEngine
-open private free_test_ext from ThermalCrystals.Ground.OneHoleJetLiftLocalTailCommutator
-open private raw_id from ThermalCrystals.Ground.OneHoleJetLiftModeTrace
-open private gradient_rowsOf from ThermalCrystals.Ground.LiftChartEnergy
-open private tail_graph from ThermalCrystals.Ground.OneHoleJetLiftLocalTailLaw
-open private tail_pair from ThermalCrystals.Ground.OneHoleJetLiftLocalTailOrder
-open private tail_radial_cut from ThermalCrystals.Ground.OneHoleJetLiftLocalTailRadial
-open private coord_dual from ThermalCrystals.Ground.OneHoleJetLiftLocalTailCoordCommutator
-open private plateau_error from ThermalCrystals.Ground.OneHoleJetLiftLocalPlateau
-open private tailLawGraphInner from ThermalCrystals.Ground.OneHoleJetLiftLocalTailLaw
+open ColumnRegularity
 attribute [local instance] InnerProductSpace.complexToReal
--- Use the same graph pairing as the projected squared-mask law.
+-- Pair the projected energy graph in the real inner product.
 attribute [local instance 2200] tailLawGraphInner
 
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
     [TopologicalSpace.SeparableSpace H]
 
-/-- The tail law of the chart error, from the two graph projections. Kept apart from
-`high_error` so that each has its own heartbeat budget. -/
+omit [TopologicalSpace.SeparableSpace H] in
+/-- The chart error has the angular tail prescribed by the two energy graph projections. -/
 private theorem high_error_law (k : ℕ) (φ : Cutoff 3)
     (w : energyGraph 3 ((ContinuousLinearMap.id ℂ H).restrictScalars ℝ))
     (T P : energyGraph 3 ((ContinuousLinearMap.id ℂ H).restrictScalars ℝ) →
@@ -42,7 +30,7 @@ private theorem high_error_law (k : ℕ) (φ : Cutoff 3)
     angularTail k (chartError ((ContinuousLinearMap.id ℂ H).restrictScalars ℝ) φ w) =
       chartError ((ContinuousLinearMap.id ℂ H).restrictScalars ℝ) φ w := by
   let I := (ContinuousLinearMap.id ℂ H).restrictScalars ℝ
-  apply free_test_ext
+  apply eq_of_inner_energyValue
   intro z
   have same : inner ℝ w (cutEnergy I φ z) = inner ℝ w (cutEnergy I φ (T z)) := by
     calc
@@ -50,7 +38,7 @@ private theorem high_error_law (k : ℕ) (φ : Cutoff 3)
       _ = _ := by rw [dual,other,← dual,keep]
   have a := chart_energy_commutator I φ w (T z)
   rw [← pair,cut,← same] at a
-  rw [tail_pair,← read z]
+  rw [inner_angularTail,← read z]
   linarith only [a,chart_energy_commutator I φ w z]
 
 private theorem high_error (k : ℕ) (i : Fin 3) (τ : Cutoff 3)
@@ -62,11 +50,11 @@ private theorem high_error (k : ℕ) (i : Fin 3) (τ : Cutoff 3)
   intro φ
   let E := ContinuousLinearMap.id ℂ H
   let I := E.restrictScalars ℝ
-  obtain ⟨T,read,pair⟩ := tail_graph k E
-  obtain ⟨P,val,dual⟩ := tail_graph (k+1) E
-  let w := energyOf I u g (by rw [show I.compLpL 2 volume u = u from raw_id u]; exact weak)
-  have wu : energyValue I w = u := raw_id u
-  have wg (j) : energyGradient I j w = g j := gradient_rowsOf u g j
+  obtain ⟨T,read,pair⟩ := exists_angularTail_graph k E
+  obtain ⟨P,val,dual⟩ := exists_angularTail_graph (k+1) E
+  let w := energyOf I u g (by rw [show I.compLpL 2 volume u = u from id_compLpL u]; exact weak)
+  have wu : energyValue I w = u := id_compLpL u
+  have wg (j) : energyGradient I j w = g j := gradientRow_energyRows u g j
   have keep : P w = w := by
     apply energyValue_injective I (fun _ _ h => h)
     rw [val,wu,high]
@@ -83,8 +71,8 @@ private theorem high_error (k : ℕ) (i : Fin 3) (τ : Cutoff 3)
     high_error_law k φ w T P read pair dual keep cut other
   simpa only [chartError,oneHoleCutError,wu,wg] using law
 
-/-- Applied to the high representative itself. No derivative of the
-projection kernel and no trace at the origin are needed. -/
+/-- Weak Cartesian differentiation of a high angular column decreases its angular threshold by at
+most one. -/
 theorem oneHole_tail_derivative (k : ℕ) (u : Column 3 H) (g : Fin 3 → Column 3 H)
     (weak : HasHilbertWeakGradientN u (fun j => g j)) (high : angularTail (k+1) u = u)
     (i : Fin 3) : angularTail k (g i) = g i := by
@@ -97,7 +85,7 @@ theorem oneHole_tail_derivative (k : ℕ) (u : Column 3 H) (g : Fin 3 → Column
       (show r+2 < r+3 by linarith) (show r+3 < r+4 by linarith)
     have p := plateau_error i χ τ (fun x hx => plateau x (sub hx)) u g
     have eq : cutColumn χ (angularTail k (g i)) = cutColumn χ (g i) := by
-      rw [← tail_radial_cut k χ rad,← p,tail_radial_cut k χ rad,
+      rw [← angularTail_radial_cut k χ rad,← p,angularTail_radial_cut k χ rad,
         high_error k i τ rad' u g weak high]
     have ce := cutColumn_ae χ (angularTail k (g i))
     rw [eq] at ce

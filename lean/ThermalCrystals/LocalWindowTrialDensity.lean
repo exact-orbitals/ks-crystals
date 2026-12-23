@@ -1,18 +1,21 @@
-import ThermalCrystals.LocalGatedWindowBank
+module
 
-/-! # Pointwise density of the occupied physical supercell windows -/
-noncomputable section
+public import ThermalCrystals.LocalSlaterFamily
+
+/-! The density of the trial state is the sum of the periodized bumps at every point. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Matrix Finset
-namespace ThermalCrystals.BlobBudget
+namespace ThermalCrystals.Crowding
 
+/-- An orthogonal matrix preserves the sum of squares. -/
 theorem window_rotation_squares {n : ℕ} (Q : Matrix (Fin n) (Fin n) ℝ) (hQ : Q*Qᵀ=1)
     (v : Fin n → ℝ) : (∑ j, (∑ i, Q i j * v i)^2) = ∑ i, (v i)^2 := by
   have eqn : (Qᵀ *ᵥ v) ⬝ᵥ (Qᵀ *ᵥ v) = v ⬝ᵥ v := by
     rw [dotProduct_mulVec,vecMul_transpose,mulVec_mulVec,hQ,one_mulVec]
   simpa only [Matrix.mulVec,Matrix.transpose_apply,dotProduct,← sq] using eqn
 
-/-- Every zero-occupation rotated column vanishes everywhere in physical
-volume. This pointwise identity also identifies its physical derivatives. -/
+/-- A rotated function with zero occupation vanishes identically. -/
 theorem zero_window_column {X : Type} [MeasurableSpace X] {n : ℕ} (S : Lattice)
     (w : Fin n → X → Cell → ℝ) (t : X) (cont : ∀ i, Continuous (w i t))
     (Q : Matrix (Fin n) (Fin n) ℝ) (s : Fin n → ℝ)
@@ -27,11 +30,11 @@ theorem zero_window_column {X : Type} [MeasurableSpace X] {n : ℕ} (S : Lattice
     (c2.integrable_of_hasCompactSupport (.of_compactSpace _))).mp (by simpa [z,sq] using eqn)
   have hz : z =ᵐ[cellMeasure S] 0 := az.mono fun θ he => by simpa using he
   have hz₁ : z =ᵐ[μcell] 0 := (ae_cellMeasure_iff S).mp hz
-  letI : μcell.IsOpenPosMeasure := by unfold μcell; infer_instance
+  let : μcell.IsOpenPosMeasure := by unfold μcell; infer_instance
   exact Measure.eq_of_ae_eq hz₁ cz continuous_const
 
-/-- The spectral occupations and normalized orbitals reproduce the original
-pointwise sum of squares, including rank-deficient configurations. -/
+/-- The sum of the occupations times the squares of the normalized orbitals is the sum of the
+squares of the original functions. -/
 theorem normalized_window_density {X : Type} [MeasurableSpace X] {n : ℕ} (S : Lattice)
     (w : Fin n → X → Cell → ℝ) (t : X) (cont : ∀ i, Continuous (w i t))
     (Q : Matrix (Fin n) (Fin n) ℝ) (s : Fin n → ℝ) (hQ : Q*Qᵀ=1)
@@ -47,4 +50,4 @@ theorem normalized_window_density {X : Type} [MeasurableSpace X] {n : ℕ} (S : 
   · unfold normalizedWindowRow
     rw [mul_pow,inv_pow,Real.sq_sqrt (nonneg j),← mul_assoc,mul_inv_cancel₀ zero,one_mul]
 
-end ThermalCrystals.BlobBudget
+end ThermalCrystals.Crowding

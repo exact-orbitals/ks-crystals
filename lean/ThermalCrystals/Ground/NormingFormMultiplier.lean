@@ -1,25 +1,24 @@
-import ThermalCrystals.Ground.NormingExteriorForm
-import ThermalCrystals.Ground.NormingColumnWeight
+module
 
-/-! # Uniform spectator multipliers on the physical frozen form space -/
+public import ThermalCrystals.Ground.NormingExteriorForm
+public import ThermalCrystals.Ground.NormingColumnWeight
 
-noncomputable section
+/-! # Uniform spectator multipliers on the space of the held form -/
+
+@[expose] public noncomputable section
 open MeasureTheory
 open scoped InnerProductSpace
 namespace ThermalCrystals.Ground
-open PhysicalBoundary GateKinetic
-open private column_diag from ThermalCrystals.Ground.TwoHoleFormPolarization
-open private norm_sq_column from ThermalCrystals.Ground.NormingColumnWeight
-open private shift from ThermalCrystals.WardAbsorptionPilot
+open Interacting SmoothMultiplier
 
 variable {S : Lattice} {n : ℕ}
 
-/-- A bound on the entire physical gradient controls the full column error in IMS. -/
+/-- A bound on the entire physical gradient controls the full column error in localization. -/
 theorem normingColumn_gradient_bound {g : Rep n} (G : FirstDerivatives S g)
     (u : ColumnSpace' S n) {L : ℝ} (bound : ∀ q, ∑ i, ∑ j, (G.d i j q)^2 ≤ L) :
     (∑ i, ∑ j, ‖twoHoleColumnMult S (G.d i j) u‖^2) ≤ L*‖u‖^2 := by
-  let μ := columnMeasure' S n
-  let cost (a : Rep n) (p : ColumnIndex' n) := (a p.2.2.2)^2 * ‖u p‖^2
+  let μ := twoTagColumnMeasure S n
+  let cost (a : Rep n) (p : TwoColumnIndex n) := (a p.2.2.2)^2 * ‖u p‖^2
   have rep (a : Rep n) : (fun p => ‖twoHoleColumnMult S a u p‖^2) =ᵐ[μ] cost a := by
     filter_upwards [twoHoleColumnMult_ae a u] with p hp
     simp [hp,cost,mul_pow,Real.norm_eq_abs]
@@ -40,6 +39,7 @@ theorem normingColumn_gradient_bound {g : Rep n} (G : FirstDerivatives S g)
          simp only [cost,← Finset.sum_mul]
          exact mul_le_mul_of_nonneg_right (bound _) (sq_nonneg _)
 
+/-- The positive complementary multiplier in the quadratic localization partition. -/
 private def complement (g : Rep n) : Rep n :=
   ⟨fun q => Real.sqrt (4-(g q)^2),by fun_prop⟩
 
@@ -47,13 +47,14 @@ private theorem complement_pos {g : Rep n} (hg : ∀ q, |g q|≤1) (q) : 0<4-(g 
   have := sq_le_sq' (abs_le.mp (hg q)).1 (abs_le.mp (hg q)).2
   nlinarith
 
+/-- The derivative rows of the complementary multiplier. -/
 private def complementD {g : Rep n} (G : FirstDerivatives S g) (hg : ∀ q, |g q|≤1) :
     FirstDerivatives S (complement g) where
   d i j := ⟨fun q => -(g q)/(complement g q)*G.d i j q,
     (g.continuous.neg.div (complement g).continuous
       (fun q => (Real.sqrt_pos.mpr (complement_pos hg q)).ne')).mul (G.d i j).continuous⟩
   first i j q t := by
-    let z := shift S i j t q
+    let z := WeightedDerivatives.displaceElectron S i j t q
     have h := (((G.first i j q t).pow 2).const_sub 4).sqrt (complement_pos hg z).ne'
     convert h using 1
     · rfl
@@ -80,17 +81,6 @@ variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1≤l} (Γ : Groun
 local notation "T" => Λ.supercell l hl
 variable {hN : M.q*l^3=n+2} {c R : Cell} {δ C : ℝ}
 
-private theorem eval_injective {gr : GreenLocalRepresentative (Λ.supercell l hl) Γ.cell.green} (Q : Γ.NormingExteriorForm hN gr c R δ C) :
-    Function.Injective Q.evaluation := by
-  intro u v eq
-  apply sub_eq_zero.mp
-  apply (inner_self_eq_zero (𝕜 := ℂ)).mp
-  have h := Q.represents (u-v) (u-v)
-  have z := Q.represents (0:Q.Carrier) (0:Q.Carrier)
-  rw [map_sub,eq,sub_self] at h
-  simp only [map_zero,inner_zero_left] at z
-  exact h.trans z.symm
-
 private theorem mult_ims {gr : GreenLocalRepresentative (Λ.supercell l hl) Γ.cell.green} (Q : Γ.NormingExteriorForm hN gr c R δ C) {g : Rep n}
     (D : FirstDerivatives T g) (symm : ∀ (π : Equiv.Perm (Fin n)) q, g (q ∘ π)=g q)
     (u v w : Q.Carrier) (vdef : Q.evaluation v=twoHoleColumnMult T g (Q.evaluation u))
@@ -98,10 +88,10 @@ private theorem mult_ims {gr : GreenLocalRepresentative (Λ.supercell l hl) Γ.c
     ‖v‖^2=(inner ℂ u w).re+1/2*∑ i, ∑ j, ‖twoHoleColumnMult T (D.d i j) (Q.evaluation u)‖^2 := by
   have dom : TwoHoleFormDomain c R δ (Q.evaluation u) := (Q.mem_domain_iff _).mpr ⟨u,rfl⟩
   have diag := congrArg Complex.re (Q.represents v v)
-  rw [show (inner ℂ v v).re=_ from inner_self_eq_norm_sq (𝕜 := ℂ) v,column_diag,vdef] at diag
+  rw [show (inner ℂ v v).re=_ from inner_self_eq_norm_sq (𝕜 := ℂ) v,twoHoleShiftedFormPair_self,vdef] at diag
   have pair := congrArg Complex.re (Q.represents u w)
   simp only [twoHoleShiftedFormPair,Complex.add_re,Complex.re_ofReal_mul,wdef,vdef] at pair
-  have sa := isSelfAdjoint_spectatorMul' (S := T) (g := fun p : ColumnIndex' n => g p.2.2.2)
+  have sa := isSelfAdjoint_spectatorMul' (S := T) (g := fun p : TwoColumnIndex n => g p.2.2.2)
     (g.continuous.measurable.comp (measurable_snd.comp (measurable_snd.comp measurable_snd)))
     (fun p => g.norm_coe_le_norm p.2.2.2)
   have hs (x y : ColumnSpace' T n) : inner ℂ x (twoHoleColumnMult T g y)=inner ℂ (twoHoleColumnMult T g x) y :=
@@ -112,9 +102,9 @@ private theorem mult_ims {gr : GreenLocalRepresentative (Λ.supercell l hl) Γ.c
   dsimp only at ims
   linarith only [diag,pair,ims]
 
-/-- A symmetric C¹ spectator gate of absolute value at most one costs at most its
+/-- A symmetric C¹ spectator multiplier of absolute value at most one costs at most its
 full squared-gradient bound. The leading constant four comes from the smooth
-partition g² + (√(4−g²))² = 4 and is independent of the physical system. -/
+partition g² + (√(4−g²))² = 4 and is independent of the system. -/
 theorem normingExteriorForm_multiplier {gr : GreenLocalRepresentative (Λ.supercell l hl) Γ.cell.green} (Q : Γ.NormingExteriorForm hN gr c R δ C)
     {g : Rep n} (G : FirstDerivatives T g) (range : ∀ q, |g q|≤1)
     (symm : ∀ (π : Equiv.Perm (Fin n)) q, g (q ∘ π)=g q)
@@ -133,7 +123,7 @@ theorem normingExteriorForm_multiplier {gr : GreenLocalRepresentative (Λ.superc
   obtain ⟨v',hv'⟩ := lift D sy u
   obtain ⟨w',hw'⟩ := lift D sy v'
   have part : w+w'=(4:ℂ)•u := by
-    apply Γ.eval_injective Q
+    apply Q.evaluation_injective
     rw [map_add,map_smul,hw,hw',hv,hv']
     apply Lp.ext
     filter_upwards [Lp.coeFn_add (twoHoleColumnMult T g (twoHoleColumnMult T g (Q.evaluation u)))

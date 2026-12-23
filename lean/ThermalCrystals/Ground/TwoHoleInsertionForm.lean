@@ -1,13 +1,15 @@
-import ThermalCrystals.Ground.TwoHoleInsertionKinetic
-import ThermalCrystals.SharedCountCalibratedForm
+module
+
+public import ThermalCrystals.Ground.TwoHoleInsertionKinetic
+public import ThermalCrystals.CountCalibratedForm
 
 /-! # Insertion of spin orbitals on the whole H¹ form domain -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped InnerProductSpace
 namespace ThermalCrystals.Ground
-open PhysicalBoundary PhysicalSpectator
+open Interacting Spectator
 
 variable {S : Lattice} {n : ℕ}
 
@@ -62,18 +64,18 @@ private theorem memH1_sum {ι : Type*} (s : Finset ι) (v : ι → SpaceSpinL2 S
     exact sectorMemH1_add' (hv i (Finset.mem_insert_self ..))
       (ih fun j hj => hv j (Finset.mem_insert_of_mem hj))
 
-/-- The normalized physical antisymmetric creation operator preserves the full H¹ form
-domain. The projection is the actual signed sum over slots. -/
+/-- The normalized antisymmetric creation operator preserves the full H¹ form
+domain. The projection is the signed sum over the electrons. -/
 theorem memH1_createMode (f : OneMode S) (hf : sectorMemH1 S (oneElectron S f))
     (u : FermionSpace S n) (hu : sectorMemH1 S u.val) :
     sectorMemH1 S (createMode f u).val := by
   let P := (FermionSpace S (n+1)).orthogonalProjectionOnto
   change sectorMemH1 S ((Real.sqrt ((n:ℝ)+1) : ℂ) • (P (insertMode S n f u.val)).val)
-  apply PhysicalSpectator.sectorMemH1_smul
-  rw [insertion_projection_slots]
-  apply PhysicalSpectator.sectorMemH1_smul
+  apply Spectator.sectorMemH1_smul
+  rw [insertion_projection_sum]
+  apply Spectator.sectorMemH1_smul
   apply memH1_sum
   intro i _
-  exact PhysicalSpectator.sectorMemH1_smul _ (sectorMemH1_perm S (Equiv.swap 0 i) (memH1_insertMode f hf u.val hu))
+  exact Spectator.sectorMemH1_smul _ (sectorMemH1_perm S (Equiv.swap 0 i) (memH1_insertMode f hf u.val hu))
 
 end ThermalCrystals.Ground

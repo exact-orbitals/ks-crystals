@@ -1,29 +1,18 @@
-import ThermalCrystals.GreenSmearing
+module
 
-/-!
-# Newton's shell law, proved from Mathlib
+public import ThermalCrystals.RadialSmear
 
-This file proves the premise `ThermalCrystals.NewtonEnclosedMassLaw`
-(`GreenSmearing.lean`) without hypothesis: `ThermalCrystals.newtonEnclosedMassLaw`.
+/-! Newton's theorem for a smooth radial probability density on `ℝ³` (Lieb and Loss, *Analysis*,
+Theorem 9.7). Its Coulomb potential at `x` is `∫ ρ(y) / max(|x|, |y|) dy`, and the radial
+derivative of the potential is minus the enclosed mass divided by `r²`.
 
-Route (Newton's theorem, Lieb–Loss, *Analysis*, 2nd ed., Theorem 9.7, proved here directly):
-
-* `lintegral_axis_radius`: for `F : ℝ × ℝ → ℝ≥0∞` measurable,
-  `∫⁻ y, F (y₀, ‖y‖) = 2π ∫⁻_{r>0} ∫⁻_{u ∈ (-r,r)} r F(u, r)`. Proof: split
-  `ℝ³ = ℝ × ℝ²`, planar polar coordinates (`lintegral_comp_polarCoord_symm`), the
-  substitution `r = √(u² + ρ²)`, and Tonelli on the cone `|u| < r`.
-* `lintegral_chord_coulomb`: `∫_{-r}^{r} (s² - 2su + r²)^{-1/2} du = 2r / max s r`,
-  including the pole-crossing chord `r = s`.
-* `integral_newton_shell`: for a nonnegative measurable radial `ρ` and `x ≠ 0`,
-  `∫ ρ(y)/‖x - y‖ dy = ∫ ρ(y)/max ‖x‖ ‖y‖ dy` (rotate `x` onto the first axis).
-* `hasDerivAt_shell_potential`: `d/dt ∫ ρ(y)/max t ‖y‖ dy = -m(r)/r²` at `t = r > 0`,
-  by Lipschitz differentiation under the integral; the sphere `‖y‖ = r` is null.
--/
+The volume integral of a function of the first coordinate `u` and the radius `r` is reduced to an
+integral over the cone `|u| < r`. The integral of the Coulomb kernel over `u` is then explicit. -/
 
 open MeasureTheory Set Metric Filter Topology
 open scoped ENNReal Convolution
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.NewtonShell
 
@@ -161,7 +150,7 @@ theorem lintegral_axis_radius (F : ℝ × ℝ → ℝ≥0∞) (hF : Measurable F
 
 /-- Explicit normalized angular integral in Newton's shell calculation, for positive
 separation and radius; at equality the pole is an integrable endpoint singularity.
-The same integral as `ThermalCrystals.CoulombBlobComparison.angular_coulomb_integral`. -/
+-/
 theorem angular_coulomb_integral {d a : ℝ} (hd : 0 < d) (ha : 0 < a) :
     (1 / 2) * (∫ t in (-1 : ℝ)..1,
       (d ^ 2 + a ^ 2 - (2 * d * a) * t) ^ (-1 / 2 : ℝ)) = 1 / max d a := by
@@ -253,7 +242,7 @@ radial density on `ℝ³`: its Coulomb potential at `x ≠ 0` is the shell formu
 theorem integral_newton_shell {ρ : Phys → ℝ} (hmeas : Measurable ρ) (hnn : ∀ y, 0 ≤ ρ y)
     (hrad : ∀ x y, ‖x‖ = ‖y‖ → ρ x = ρ y) {x : Phys} (hx : x ≠ 0) :
     (∫ y, ρ y / ‖x - y‖) = ∫ y, ρ y / max ‖x‖ ‖y‖ := by
-  set s := ‖x‖ with hs_def
+  set s := ‖x‖
   have hs : 0 < s := norm_pos_iff.mpr hx
   set e₀ : Phys := EuclideanSpace.single (0 : Fin 3) (1 : ℝ)
   have he₀ : ‖e₀‖ = 1 := by simp [e₀]
@@ -353,8 +342,8 @@ namespace ThermalCrystals
 
 open NewtonShell
 
-/-- The Coulomb convolution of a smooth radial compact unit probability is the shell formula
-off the origin. -/
+/-- Away from the origin the Coulomb potential of a smooth radial probability density with compact
+support is `∫ ρ(y) / max(|x|, |y|) dy`. -/
 theorem greenBareCoulomb_conv_shell {a : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear a ρ) {x : Phys}
     (hx : x ≠ 0) :
     (greenBareCoulomb ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] ρ) x =
@@ -365,11 +354,16 @@ theorem greenBareCoulomb_conv_shell {a : ℝ} {ρ : Phys → ℝ} (hρ : GreenSm
   simp only [ContinuousLinearMap.mul_apply', greenBareCoulomb, sub_sub_cancel]
   ring
 
-/-- Newton's enclosed-mass law for every smooth radial compact
-unit probability on physical space, proved from Mathlib (cylindrical coordinates, the
-explicit chord integral, and differentiation under the integral sign). -/
-theorem newtonEnclosedMassLaw : NewtonEnclosedMassLaw := by
-  intro a ρ hρ
+/-- **Newton's theorem** for a smooth radial probability density `ρ`: its potential at `x` is `∫
+ρ(y) / max(|x|, |y|) dy`, and the radial derivative of the potential is minus the enclosed mass
+divided by `r²`. -/
+theorem newton_enclosed_mass {a : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear a ρ) :
+    (∀ x : Phys, x ≠ 0 →
+      (greenBareCoulomb ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] ρ) x =
+        ∫ y, ρ y / max ‖x‖ ‖y‖) ∧
+    (∀ e : Phys, ‖e‖ = 1 → ∀ r : ℝ, 0 < r →
+      HasDerivAt (fun t => (greenBareCoulomb ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] ρ) (t • e))
+        (-(greenEnclosedMass ρ r) / r ^ 2) r) := by
   refine ⟨fun x hx => greenBareCoulomb_conv_shell hρ hx, fun e he r hr => ?_⟩
   have hD := hasDerivAt_shell_potential hρ.smooth.continuous hρ.nonneg hρ.integrable hr
   refine hD.congr_of_eventuallyEq ?_

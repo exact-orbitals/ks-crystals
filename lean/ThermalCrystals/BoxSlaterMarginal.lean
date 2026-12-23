@@ -1,9 +1,12 @@
-import ThermalCrystals.BoxSlaterDeterminant
-import Mathlib.GroupTheory.Perm.Fin
+module
 
-/-! The one-particle determinant marginal, proved rather than assumed. -/
+public import ThermalCrystals.BoxSlaterDeterminant
+public import Mathlib.GroupTheory.Perm.Fin
+
+/-! The one-particle density of a Slater determinant. -/
+
 open MeasureTheory
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals
 
 /-- A permutation is determined by all but its zeroth value. -/
@@ -17,9 +20,9 @@ theorem box_perm_eq_of_succ {n : ℕ} (σ τ : Equiv.Perm (Fin (n + 1)))
   have h0 : σ 0 = τ 0 := Fin.ext (by omega)
   exact Equiv.ext (Fin.cases h0 h)
 
-/-- An arbitrary first column in the determinant: orthogonality of the other
-columns leaves `n!` times the square norm of that column. This also applies
-to derivative values, without any orthogonality assumption on derivatives. -/
+/-- Let the first column of the determinant be any vector `v`. Integrating the other columns,
+which are orthonormal, gives `(n - 1)! Σᵢ vᵢ²` for a determinant of size `n`. The vector may
+consist of derivatives of the orbitals. -/
 theorem integral_det_sq_column {A : Type*} [MeasurableSpace A]
     (μ : Measure A) [SigmaFinite μ] {n : ℕ} (u : Fin (n + 1) → A → ℝ)
     (hu : ∀ i, MemLp (u i) 2 μ)
@@ -58,12 +61,12 @@ theorem integral_det_sq_column {A : Type*} [MeasurableSpace A]
       simp [sq]
     · have hj : ∃ j : Fin n, σ j.succ ≠ τ j.succ := by
         by_contra hc
-        push_neg at hc
+        push Not at hc
         exact he (box_perm_eq_of_succ σ τ hc)
       obtain ⟨j, hj⟩ := hj
       have hz : (∏ i : Fin n, if σ i.succ = τ i.succ then (1 : ℝ) else 0) = 0 :=
-        Finset.prod_eq_zero (Finset.mem_univ j) (if_neg hj)
-      rw [hz, mul_zero, if_neg he]
+        Finset.prod_eq_zero (Finset.mem_univ j) (ite_eq_right hj)
+      rw [hz, mul_zero, ite_eq_right he]
   let c (σ : Equiv.Perm (Fin (n + 1))) : ℝ := (Equiv.Perm.sign σ : ℤ)
   have hc (σ : Equiv.Perm (Fin (n + 1))) : c σ * c σ = 1 := by
     obtain hs | hs := Int.units_eq_one_or (Equiv.Perm.sign σ) <;> simp [c, hs]
@@ -100,8 +103,7 @@ theorem integral_det_sq_column {A : Type*} [MeasurableSpace A]
       simp only [Fintype.sum_prod_type, Equiv.Perm.decomposeFin_symm_apply_zero]
       simp [Fintype.card_perm, ← Finset.mul_sum]
 
-/-- Integrating all but one coordinate gives the actual fixed-coordinate
-marginal of the determinant square. -/
+/-- The square of the determinant, integrated over all but one coordinate. -/
 theorem integral_det_sq_fixed_first {A : Type*} [MeasurableSpace A]
     (μ : Measure A) [SigmaFinite μ] {n : ℕ} (u : Fin (n + 1) → A → ℝ)
     (hu : ∀ i, MemLp (u i) 2 μ)
@@ -117,8 +119,8 @@ theorem integral_det_sq_fixed_first {A : Type*} [MeasurableSpace A]
   simp_rw [he]
   exact integral_det_sq_column μ u hu horth (fun i => u i z)
 
-/-- The actual one-particle marginal of the normalized Slater determinant.
-Spin may be included in `A`; summing the spin variable yields spatial density. -/
+/-- The density of the Slater determinant is `Σᵢ uᵢ²`. If the one-particle variable contains the
+spin, summing over the spin gives the spatial density. -/
 theorem boxSlater_density_identity {A : Type*} [MeasurableSpace A]
     (μ : Measure A) [SigmaFinite μ] {n : ℕ} (u : Fin (n + 1) → A → ℝ)
     (hu : ∀ i, MemLp (u i) 2 μ)

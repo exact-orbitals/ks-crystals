@@ -1,12 +1,14 @@
-import ThermalCrystals.Ground.FibreRepresentatives
-import ThermalCrystals.Ground.CoolingGroundOccupation
+module
+
+public import ThermalCrystals.Ground.FibreRepresentatives
+public import ThermalCrystals.Ground.CoolingGroundOccupation
 
 /-!
-# Fixed-target cooling: the measurable ground occupation
+# The measurable ground occupation
 
-The cooling limit field
-`Γ` is written, on almost every fibre, in an eigenbasis of the limit fibre Hamiltonian that
-depends measurably on the quasi-momentum.
+The limit `γ(κ)` of the thermal occupations is written, on almost every fibre, in an eigenbasis of
+the limit fibre Hamiltonian that depends measurably on the quasi-momentum. Write `Γ κ` for its
+operator.
 
 The measurable eigenbasis is that of the single operator `R κ + Γ κ`, where `R κ` is the
 shifted resolvent `(h_w(κ) + S)⁻¹`. On each fibre both are diagonal in one joint eigenbasis
@@ -26,7 +28,7 @@ pointwise representatives from `exists_joint_representative`.
 open MeasureTheory Filter Set Topology InnerProductSpace
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Ground
 
 local instance coolFieldOperatorNormedGroup : NormedAddCommGroup
@@ -39,7 +41,7 @@ local notation "Op" => H →L[ℂ] H
 local notation "Z" => Fin 3 → ℤ
 local notation "K" => Fin 3 → ℝ
 
-open Passage Uniqueness
+open SpectralLimit Uniqueness
 
 /-- The shifted inverse energy plus the occupation separates the ground-state pairs. -/
 theorem shifted_occupation_inj {S e₁ e₂ g₁ g₂ : ℝ} (hS : 0 < S) (h₁ : 1 ≤ e₁ + S)
@@ -85,7 +87,7 @@ theorem joint_eigen_of_sum {R Γ : Op} (hR : R.IsSymmetric) (hΓ : Γ.IsSymmetri
     rw [← h, hΓb, inner_smul_left, Complex.conj_ofReal]
   have hcoef (k : ℕ) (hk : inner ℂ (b k) y ≠ 0) : r k + g k = e := by
     have h1 : inner ℂ (b k) ((R + Γ) y) = ((r k + g k : ℝ) : ℂ) * inner ℂ (b k) y := by
-      rw [ContinuousLinearMap.add_apply, inner_add_right, hRi, hΓi]
+      rw [add_apply, inner_add_right, hRi, hΓi]
       push_cast; ring
     rw [he, inner_smul_right] at h1
     exact_mod_cast (mul_right_cancel₀ hk h1).symm
@@ -140,7 +142,7 @@ theorem fibre_selected_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 �
       (∀ i, D'.n i = (inner ℂ (B i) (Γ (B i))).re) ∧ D'.operator = Γ ∧
       ∀ i, (E'.ε i < 0 → D'.n i = 2) ∧ (0 < E'.ε i → D'.n i = 0) := by
   classical
-  have hΓs := isSymmetric_of_capTwo Γ hΓq
+  have hΓs := isSymmetric_of_occupation_bound Γ hΓq
   obtain ⟨D, E, hDE, hDop, hfill⟩ := fibre_ground_matrix L hw hκ Γ hΓq rule
   set b := hilbertBasis E
   let r : ℕ → ℝ := fun k => (E.ε k + S)⁻¹
@@ -167,7 +169,7 @@ theorem fibre_selected_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 �
     set ej := E.ε (j i)
     have hfin : {k | E.ε k ≤ ej}.Finite := finite_energy_le L hw hκ E ej
     have hfin' : {k | E.ε k = ej}.Finite := hfin.subset fun k hk => by
-      simp only [Set.mem_setOf_eq] at hk ⊢
+      simp only [Set.mem_ofPred_eq] at hk ⊢
       exact hk.le
     set J := hfin'.toFinset
     have hJ (k : ℕ) : k ∈ J ↔ E.ε k = ej := by simp [J]
@@ -228,7 +230,7 @@ theorem fibre_selected_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 �
     simp
   have hfinite : {i | D.n (j i) ≠ 0}.Finite := by
     refine (finite_energy_le L hw hκ E' 0).subset fun i hi => ?_
-    simp only [Set.mem_setOf_eq] at hi ⊢
+    simp only [Set.mem_ofPred_eq] at hi ⊢
     by_contra hpos
     exact hi ((hfill (j i)).2 (lt_of_not_ge hpos))
   let D' : DensityMatrix :=
@@ -261,29 +263,27 @@ theorem aestronglyMeasurable_of_columns {K' : Type*} [MeasurableSpace K'] {ν : 
       simpa only [map_smul] using (fourier_hasSum x).mapL (T κ)
     exact h
 
-/-- **Ground occupation from fixed-target cooling.** From the β-uniform cooling bound, the
-weak L² limit `w` of the cooling potentials of the fixed positive H² target `n` carries a
-`GroundOccupation` at chemical level `0` whose filling is `A.vol ∫ n` and whose density is
-exactly `n`; the cubic residual of `w` is finite. RealAnalysis, occupations and the joint density
-are measurable through `exists_measurable_eigenbasis`; no measurable-selection input is used. -/
+/-- **The ground occupation as the limit of thermal occupations.** Suppose that the potentials
+that represent `n` at low temperature are bounded as in `CoolingBound`. Then a weak
+limit `w` of these potentials has a `GroundOccupation` at chemical potential zero with filling
+`A.vol ∫ n` and density `n`, and `w - g / (4 n)` is in `L³`. -/
 theorem cooling_ground_occupation (A : Lattice) {n g : Cell → ℝ} (hn : Continuous n)
     {m : ℝ} (hm : 0 < m) (floor : ∀ x, m ≤ n x) (lap : IsLaplacian A n g)
-    (hg : MemLp g 2 μcell) (bound : FixedTargetCoolingBound A n g) :
+    (hg : MemLp g 2 μcell) (bound : CoolingBound A n g) :
     ∃ (w : Cell → ℝ) (G : GroundOccupation A w 0 (A.vol * ∫ x, n x ∂μcell)),
       MemLp w 2 μcell ∧ MemLp (fun x => w x - g x / (4 * n x)) 3 μcell ∧
       G.density =ᵐ[μcell] n := by
   classical
-  obtain ⟨β, hβ, u, B, w, T, Γ, -, hw, hwr, -, hΓ, -, hpsd, hsum, hint, hle, hkin, hdens,
-    hrule⟩ := cooling_ground_spectral A hn hm floor lap hg bound
+  obtain ⟨w, γ, C, hw, hwr, hγ, hγC, hdens, hrule⟩ := cooling_limit A hn hm floor lap hg bound
   -- the shifted resolvent field of the limit potential
   have hW : 0 ≤ (eLpNorm w 2 μcell).toReal := ENNReal.toReal_nonneg
   have hwW : eLpNorm w 2 μcell ≤ ENNReal.ofReal (eLpNorm w 2 μcell).toReal := by
     rw [ENNReal.ofReal_toReal hw.eLpNorm_ne_top]
-  obtain ⟨S, hS, shift⟩ := ContinuumTarget.joint_fibre_resolvent A hW
+  obtain ⟨S, hS, shift⟩ := PrescribedDensity.joint_fibre_resolvent A hW
   have hw2 : MemLp w (ENNReal.ofReal 2) μcell := by
     rw [show ENNReal.ofReal 2 = 2 by norm_num]; exact hw
   let F : ∀ κ : K, Eigenbasis A w κ := fun κ =>
-    (Passage.exists_eigenbasis_of_memLp A (p := 2) (by norm_num) hw2 κ).some
+    (SpectralLimit.exists_eigenbasis_of_memLp A (p := 2) (by norm_num) hw2 κ).some
   have gF (κ : K) (hκ : κ ∈ BZ) : ∀ i, 1 ≤ (F κ).ε i + S := by
     obtain ⟨-, g, -⟩ := shift (fun _ => ⟨κ, hκ⟩) ⟨κ, hκ⟩ (fun _ => F κ) (F κ) (fun _ => hwW)
       hwW (fun f _ => tendsto_const_nhds) tendsto_const_nhds
@@ -296,26 +296,26 @@ theorem cooling_ground_occupation (A : Lattice) {n g : Cell → ℝ} (hn : Conti
     have hReq : spectralResolvent E S (gE 0) = spectralResolvent (F κ) S (gF κ hκ) :=
       tendsto_nhds_unique tendsto_const_nhds hlim
     refine ⟨gE 0 i, ?_⟩
-    simp only [R, dif_pos hκ]
+    simp only [R, dite_eq_left hκ]
     rw [← hReq, spectralResolvent_basis]
   have hRsym (κ : K) : (R κ : H →ₗ[ℂ] H).IsSymmetric := by
     by_cases hκ : κ ∈ BZ
     · have h := spectralResolvent_isSelfAdjoint (F κ) S (gF κ hκ)
-      have he : R κ = spectralResolvent (F κ) S (gF κ hκ) := by simp only [R, dif_pos hκ]
+      have he : R κ = spectralResolvent (F κ) S (gF κ hκ) := by simp only [R, dite_eq_left hκ]
       rw [he]
       exact ContinuousLinearMap.isSelfAdjoint_iff_isSymmetric.mp h
-    · have he : R κ = 0 := by simp only [R, dif_neg hκ]
+    · have he : R κ = 0 := by simp only [R, dite_eq_right hκ]
       rw [he]
       intro x y
       simp
   have hRmeas (x : H) : AEStronglyMeasurable (fun κ => R κ x) zoneMeasure := by
     have hon : ContinuousOn R BZ := by
-      rw [continuousOn_iff_continuous_restrict]
+      rw [continuousOn_iff_continuous_domRestrict]
       change Continuous fun k : BZ => R k.val
       have he : (fun k : BZ => R k.val) =
           fun k : BZ => spectralResolvent (F k.val) S (gF k.val k.2) := by
         funext k
-        simp only [R, dif_pos k.2]
+        simp only [R, dite_eq_left k.2]
       rw [he]
       apply continuous_iff_continuousAt.mpr
       intro k
@@ -327,29 +327,17 @@ theorem cooling_ground_occupation (A : Lattice) {n g : Cell → ℝ} (hn : Conti
     exact ((ContinuousLinearMap.apply ℂ H x).continuous.comp_continuousOn hon).aestronglyMeasurable
       measurableSet_BZ
   -- the limit occupation operator field
-  let good (κ : K) : Prop := (∀ (S : Finset Z) (c : Z → ℂ), CapTwoOn (fun a b => Γ a b κ) S c) ∧
-    Summable fun a => (Γ a a κ).re
-  let Γop : K → Op := fun κ => if h : good κ then fourierFieldOperator h.1 h.2 else 0
-  have hgood : ∀ᵐ κ ∂zoneMeasure, good κ := by
-    filter_upwards [hpsd, hsum] with κ h1 h2 using ⟨h1, h2⟩
-  have hΓeq (κ : K) (h : good κ) : Γop κ = fourierFieldOperator h.1 h.2 := by
-    simp only [Γop, dif_pos h]
-  have hΓmeas : ∀ x, AEStronglyMeasurable (fun κ => Γop κ x) zoneMeasure := by
-    apply aestronglyMeasurable_of_columns
-    intro b
-    apply aestronglyMeasurable_of_fourier
-    intro a
-    refine (hΓ a b).aestronglyMeasurable.congr ?_
-    filter_upwards [hgood] with κ hκ
-    rw [hΓeq κ hκ, fourierFieldOperator_entry]
+  let Γ : K → Op := fun κ => (γ κ).operator
+  have hΓq (κ : K) (x : H) : (inner ℂ x (Γ κ x)).im = 0 ∧ 0 ≤ (inner ℂ x (Γ κ x)).re ∧
+      (inner ℂ x (Γ κ x)).re ≤ 2 * ‖x‖ ^ 2 :=
+    ⟨(γ κ).operator_quadratic_im_zero x, (γ κ).operator_pauli x⟩
+  have hΓmeas : ∀ x, AEStronglyMeasurable (fun κ => Γ κ x) zoneMeasure :=
+    aestronglyMeasurable_of_columns fun b => aestronglyMeasurable_of_fourier fun a => hγ a b
   -- on almost every fibre the sum is diagonal with separated nonzero eigenvalues
-  have hdiag : ∀ᵐ κ ∂zoneMeasure, Nonempty (DiagData (R κ + Γop κ) 3) := by
-    filter_upwards [hgood, hrule, ae_restrict_mem measurableSet_BZ] with κ hκ hrk hBZ
-    have hq := fourierFieldOperator_quadratic hκ.1 hκ.2
-    have hrk' := hrk hκ.1 hκ.2
-    rw [← hΓeq κ hκ] at hq hrk'
-    obtain ⟨D, E, hDE, hDop, hfill⟩ := fibre_ground_matrix A hw hBZ (Γop κ) hq hrk'
-    have hΓb (i : ℕ) : Γop κ (hilbertBasis E i) = (D.n i : ℂ) • hilbertBasis E i := by
+  have hdiag : ∀ᵐ κ ∂zoneMeasure, Nonempty (DiagData (R κ + Γ κ) 3) := by
+    filter_upwards [hrule, zone_ae_mem_BZ] with κ hrk hBZ
+    obtain ⟨D, E, hDE, hDop, hfill⟩ := fibre_ground_matrix A hw hBZ (Γ κ) (hΓq κ) hrk
+    have hΓb (i : ℕ) : Γ κ (hilbertBasis E i) = (D.n i : ℂ) • hilbertBasis E i := by
       rw [← densityMatrix_vector_eq hDE i, ← hDop, D.operator_vector]
     have hr (i : ℕ) : 0 < (E.ε i + S)⁻¹ ∧ (E.ε i + S)⁻¹ ≤ 1 :=
       ⟨inv_pos.mpr (by linarith [(hRbasis κ hBZ E i).1]),
@@ -360,14 +348,14 @@ theorem cooling_ground_occupation (A : Lattice) {n g : Cell → ℝ} (hn : Conti
               bound := fun i => ?_
               ev_ne := fun i => ?_
               discrete := fun δ hδ => ?_ }⟩
-    · rw [ContinuousLinearMap.add_apply, (hRbasis κ hBZ E i).2, hΓb, ← add_smul]
+    · rw [add_apply, (hRbasis κ hBZ E i).2, hΓb, ← add_smul]
       push_cast
       rfl
     · rw [abs_of_nonneg (by linarith [(hr i).1, D.occ_nonneg i])]
       linarith [(hr i).2, D.occ_le_two i]
     · linarith [(hr i).1, D.occ_nonneg i]
     · refine (finite_energy_le A hw hBZ E (max (2 / δ - S) 0)).subset fun i hi => ?_
-      simp only [Set.mem_setOf_eq] at hi ⊢
+      simp only [Set.mem_ofPred_eq] at hi ⊢
       by_contra hgt
       push Not at hgt
       have hpos : 0 < E.ε i := lt_of_le_of_lt (le_max_right _ _) hgt
@@ -380,20 +368,17 @@ theorem cooling_ground_occupation (A : Lattice) {n g : Cell → ℝ} (hn : Conti
       rw [hn0, add_zero, abs_of_pos (hr i).1] at hi
       linarith
   obtain ⟨Bv, hBm, hBae⟩ := exists_measurable_eigenbasis
-    (T := fun κ => R κ + Γop κ) (fun x => (hRmeas x).add (hΓmeas x)) hdiag
+    (T := fun κ => R κ + Γ κ) (fun x => (hRmeas x).add (hΓmeas x)) hdiag
   choose Φ hΦm hΦ using fun i => exists_joint_representative (hBm i)
   -- the fibres on which the selected eigenbasis gives the occupation
-  let P (κ : K) : Prop := good κ ∧ κ ∈ BZ ∧
+  let P (κ : K) : Prop := κ ∈ BZ ∧
     (∀ (E : Eigenbasis A w κ) (i : ℕ),
-      (E.ε i < 0 → Γop κ (hilbertBasis E i) = (2 : ℂ) • hilbertBasis E i) ∧
-      (0 < E.ε i → Γop κ (hilbertBasis E i) = 0)) ∧
+      (E.ε i < 0 → Γ κ (hilbertBasis E i) = (2 : ℂ) • hilbertBasis E i) ∧
+      (0 < E.ε i → Γ κ (hilbertBasis E i) = 0)) ∧
     Orthonormal ℂ (Bv κ) ∧ ⊤ ≤ (Submodule.span ℂ (Set.range (Bv κ))).topologicalClosure ∧
-    ∀ i, ∃ e : ℝ, (R κ + Γop κ) (Bv κ i) = (e : ℂ) • Bv κ i
+    ∀ i, ∃ e : ℝ, (R κ + Γ κ) (Bv κ i) = (e : ℂ) • Bv κ i
   have hP : ∀ᵐ κ ∂zoneMeasure, P κ := by
-    filter_upwards [hgood, hrule, ae_restrict_mem measurableSet_BZ, hBae] with κ hκ hrk hBZ hB
-    refine ⟨hκ, hBZ, ?_, hB⟩
-    rw [hΓeq κ hκ]
-    exact hrk hκ.1 hκ.2
+    filter_upwards [hrule, zone_ae_mem_BZ, hBae] with κ hrk hBZ hB using ⟨hBZ, hrk, hB⟩
   let G' : Set K := (toMeasurable zoneMeasure {κ | P κ}ᶜ)ᶜ
   have hG'sub (κ : K) (hκ : κ ∈ G') : P κ := by
     by_contra h
@@ -405,33 +390,23 @@ theorem cooling_ground_occupation (A : Lattice) {n g : Cell → ℝ} (hn : Conti
     exact h0
   have hfib (κ : K) (hκ : κ ∈ G') : ∃ (E' : Eigenbasis A w κ) (D' : DensityMatrix),
       E'.φ = (fun i x => Φ i (κ, x)) ∧ D'.φ = (fun i x => Φ i (κ, x)) ∧
-      (∀ i, D'.n i = (inner ℂ (Bv κ i) (Γop κ (Bv κ i))).re) ∧ D'.operator = Γop κ ∧
+      (∀ i, D'.n i = (inner ℂ (Bv κ i) (Γ κ (Bv κ i))).re) ∧ D'.operator = Γ κ ∧
       ∀ i, (E'.ε i < 0 → D'.n i = 2) ∧ (0 < E'.ε i → D'.n i = 0) := by
-    obtain ⟨hκg, hBZ, hrk, hBo, hBd, hBe⟩ := hG'sub κ hκ
-    have hq := fourierFieldOperator_quadratic hκg.1 hκg.2
-    rw [← hΓeq κ hκg] at hq
-    exact fibre_selected_matrix A hw hBZ hS (R κ) (Γop κ) (hRsym κ) (hRbasis κ hBZ) hq hrk
+    obtain ⟨hBZ, hrk, hBo, hBd, hBe⟩ := hG'sub κ hκ
+    exact fibre_selected_matrix A hw hBZ hS (R κ) (Γ κ) (hRsym κ) (hRbasis κ hBZ) (hΓq κ) hrk
       (Bv κ) hBo hBd hBe (fun i x => Φ i (κ, x)) (fun i => hΦ i κ)
-  let D0 : DensityMatrix :=
-    { φ := (F 0).φ
-      n := fun _ => 0
-      memL2 := (F 0).memL2
-      orthonormal := (F 0).orthonormal
-      occ_nonneg := fun _ => le_refl 0
-      occ_le_two := fun _ => by norm_num
-      trace_summable := summable_zero }
-  let D : K → DensityMatrix := fun κ => if hκ : κ ∈ G' then (hfib κ hκ).choose_spec.choose else D0
+  let D : K → DensityMatrix := fun κ => if hκ : κ ∈ G' then (hfib κ hκ).choose_spec.choose else γ κ
   have hDspec (κ : K) (hκ : κ ∈ G') :
       (D κ).φ = (fun i x => Φ i (κ, x)) ∧
-      (∀ i, (D κ).n i = (inner ℂ (Bv κ i) (Γop κ (Bv κ i))).re) ∧ (D κ).operator = Γop κ ∧
+      (∀ i, (D κ).n i = (inner ℂ (Bv κ i) (Γ κ (Bv κ i))).re) ∧ (D κ).operator = Γ κ ∧
       ∃ E' : Eigenbasis A w κ, (D κ).φ = E'.φ ∧
         ∀ i, (E'.ε i < 0 → (D κ).n i = 2) ∧ (0 < E'.ε i → (D κ).n i = 0) := by
     have h := (hfib κ hκ).choose_spec.choose_spec
-    simp only [D, dif_pos hκ]
+    simp only [D, dite_eq_left hκ]
     exact ⟨h.2.1, h.2.2.1, h.2.2.2.1, (hfib κ hκ).choose, h.2.1.trans h.1.symm, h.2.2.2.2⟩
   -- measurability of the occupations, orbitals and joint density
   have hnf (i : ℕ) : AEStronglyMeasurable
-      (fun κ => (inner ℂ (Bv κ i) (Γop κ (Bv κ i))).re) zoneMeasure :=
+      (fun κ => (inner ℂ (Bv κ i) (Γ κ (Bv κ i))).re) zoneMeasure :=
     Complex.continuous_re.comp_aestronglyMeasurable ((hBm i).aestronglyMeasurable.inner
       (aestronglyMeasurable_apply hΓmeas (hBm i).aestronglyMeasurable))
   have mo (i : ℕ) : AEStronglyMeasurable (fun κ => (D κ).n i) zoneMeasure := by
@@ -451,7 +426,7 @@ theorem cooling_ground_occupation (A : Lattice) {n g : Cell → ℝ} (hn : Conti
   have md : AEStronglyMeasurable (fun p : K × Cell => (D p.1).density p.2)
       (zoneMeasure.prod μcell) := by
     let Ψ : K × Cell → ℝ := fun p => (∑' i, ENNReal.ofReal
-      ((inner ℂ (Bv p.1 i) (Γop p.1 (Bv p.1 i))).re * ‖Φ i p‖ ^ 2)).toReal
+      ((inner ℂ (Bv p.1 i) (Γ p.1 (Bv p.1 i))).re * ‖Φ i p‖ ^ 2)).toReal
     have hΨ : AEStronglyMeasurable Ψ (zoneMeasure.prod μcell) := by
       refine (AEMeasurable.ennreal_toReal (AEMeasurable.tsum fun i => ?_)).aestronglyMeasurable
       refine ENNReal.measurable_ofReal.comp_aemeasurable ?_
@@ -461,10 +436,8 @@ theorem cooling_ground_occupation (A : Lattice) {n g : Cell → ℝ} (hn : Conti
     filter_upwards [Measure.quasiMeasurePreserving_fst.ae hG'ae] with p hp
     obtain ⟨hφ, hn, -⟩ := hDspec p.1 hp
     simp only [Ψ, DensityMatrix.density, DensityMatrix.densityENN, hφ, hn]
-  have hentry : ∀ᵐ κ ∂zoneMeasure, ∀ a b, fourierEntry (D κ) a b = Γ a b κ := by
-    filter_upwards [hG'ae] with κ hκ a b
-    obtain ⟨hκg, -⟩ := hG'sub κ hκ
-    rw [fourierEntry, (hDspec κ hκ).2.2.1, hΓeq κ hκg, fourierFieldOperator_entry]
+  have hop : ∀ᵐ κ ∂zoneMeasure, (D κ).operator = (γ κ).operator :=
+    hG'ae.mono fun κ hκ => (hDspec κ hκ).2.2.1
   have hspec : ∀ᵐ κ ∂zoneMeasure, ∃ E : Eigenbasis A w κ, (D κ).φ = E.φ ∧
       ∀ i, (E.ε i < 0 → (D κ).n i = 2) ∧ (0 < E.ε i → (D κ).n i = 0) := by
     filter_upwards [hG'ae] with κ hκ
@@ -473,8 +446,8 @@ theorem cooling_ground_occupation (A : Lattice) {n g : Cell → ℝ} (hn : Conti
     have h := integral_mono (integrable_const m) lap.1 floor
     simp only [integral_const, probReal_univ, smul_eq_mul, one_mul] at h
     linarith
-  obtain ⟨G, -, hG⟩ := groundOccupation_of_limit_field A lap.1 hpos hΓ hint hle hkin hdens D
-    hentry hspec mo mv md
+  obtain ⟨G, hG⟩ := groundOccupation_of_limit A
+    (hn.memLp_of_hasCompactSupport (.of_compactSpace n)) hpos hγ hγC hdens hop hspec mo mv md
   exact ⟨w, G, hw, hwr, hG⟩
 
 end ThermalCrystals.Ground

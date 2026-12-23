@@ -1,22 +1,21 @@
-import ThermalCrystals.LocalSobolev
-import ThermalCrystals.CoulombHardy
-import Common.Analysis.LocalH1
+module
 
-/-!
-# Local elliptic estimates for the scalar adjoint bootstrap
+public import ThermalCrystals.LocalSobolev
+public import ThermalCrystals.CoulombHardy
+public import Common.Analysis.LocalH1
 
-The compactness lemmas below pass actual L² derivative bounds through smooth
-approximations. They introduce no boundary condition or classical input.
--/
+/-! Elliptic regularity in `ℝ³` for functions with compact support. If the Laplacian of `f ∈ L²`
+is bounded on test functions in the `H¹` norm, then `f ∈ H¹`. If `f ∈ H¹` has a square integrable
+Laplacian, then `f ∈ H²`. Both follow from bounds for mollifications. -/
 
 open MeasureTheory Filter Topology Set InnerProductSpace
 open scoped ContDiff ENNReal InnerProductSpace Convolution Laplacian
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.AdjointCoulomb
-open RealAnalysis.C2WeakGradient
+open RealAnalysis.WeakGradient
 
-/-- Strong L² convergence and a uniform weak-gradient bound give a genuine
-weak gradient of the limit, with the same bound. -/
+/-- If `uₙ → f` in `L²` and the weak gradients of `uₙ` are bounded in `L²` by `R`, then `f` has a
+weak gradient bounded by `R`. -/
 theorem weakGradient_of_l2_limit (u : ℕ → Phys → ℝ) (du : ℕ → Phys → Phys)
     {f : Phys → ℝ} (hf : MemLp f 2 volume)
     (hu : ∀ n, MemLp (u n) 2 volume) (hdu : ∀ n, MemLp (du n) 2 volume)
@@ -25,7 +24,7 @@ theorem weakGradient_of_l2_limit (u : ℕ → Phys → ℝ) (du : ℕ → Phys �
     {R : ℝ} (hb : ∀ n, ‖(hdu n).toLp (du n)‖ ≤ R) :
     ∃ g : Phys → Phys, ∃ hg : MemLp g 2 volume,
       HasWeakGradient f g ∧ ‖hg.toLp g‖ ≤ R := by
-  letI : Fact ((2 : ENNReal) ≠ ⊤) := ⟨by norm_num⟩
+  let : Fact ((2 : ENNReal) ≠ ⊤) := ⟨by norm_num⟩
   obtain ⟨G, σ, hσ, hG⟩ := CoulombSystems.LocalH1.weak_subseq_hilbert
     (fun n => (hdu n).toLp (du n)) R hb
   have hR : 0 ≤ R := (norm_nonneg _).trans (hb 0)
@@ -58,7 +57,7 @@ theorem weakGradient_of_l2_limit (u : ℕ → Phys → ℝ) (du : ℕ → Phys �
       apply integral_congr_ae
       filter_upwards [ha.coeFn_toLp, hd.coeFn_toLp] with x h1 h2
       rw [h1, h2]
-      simp [real_inner_comm, mul_comm]
+      simp [mul_comm]
     have heq (n : ℕ) : ⟪(hu n).toLp (u n), t⟫_ℝ = -⟪(hdu n).toLp (du n), w⟫_ℝ := by
       rw [hpF, hpG]
       exact hw n φ hφ hφc v
@@ -80,9 +79,7 @@ theorem weakGradient_of_l2_limit (u : ℕ → Phys → ℝ) (du : ℕ → Phys �
     rwa [hp] at he
   · simpa only [Lp.toLp_coeFn] using hbound
 
-
-/-- A normalized radial bump is self-adjoint under real integral pairing.
-The Fubini step is justified by L¹ integrability and the compact test bound. -/
+/-- Convolution with a normalized radial bump is symmetric. -/
 theorem integral_bump_convolution_mul {f g : Phys → ℝ} (hf : Integrable f volume)
     (hg : Continuous g) (hgc : HasCompactSupport g) (b : ContDiffBump (0 : Phys)) :
     (∫ x, (f ⋆[ContinuousLinearMap.lsmul ℝ ℝ, volume] b.normed volume) x * g x) =
@@ -118,9 +115,8 @@ theorem integral_bump_convolution_mul {f g : Phys → ℝ} (hf : Integrable f vo
       rw [he]
       ring
 
-
-/-- The ordinary Laplacian of a compact smooth function is its distributional
-Laplacian. No elliptic regularity input is used. -/
+/-- For a smooth function with compact support, the Laplacian is also the distributional
+Laplacian. -/
 theorem classical_dist_laplacian {u : Phys → ℝ} (hu : ContDiff ℝ ∞ u)
     (huc : HasCompactSupport u) : CoulombSystems.IsDistLaplacian u (Δ u) := by
   have hΔ : Continuous (Δ u) := by
@@ -140,8 +136,7 @@ theorem classical_dist_laplacian {u : Phys → ℝ} (hu : ContDiff ℝ ∞ u)
   rw [hm] at h2
   linarith
 
-
-/-- A compact smooth scalar has a compact smooth ordinary Laplacian. -/
+/-- The Laplacian of a smooth function with compact support is smooth with compact support. -/
 theorem laplacian_test {u : Phys → ℝ} (hu : ContDiff ℝ ∞ u) (hc : HasCompactSupport u) :
     ContDiff ℝ ∞ (Δ u) ∧ HasCompactSupport (Δ u) := by
   have he := funext (CoulombSystems.LocalH1.laplacian_eq_sum_dir (hu.of_le (by simp)))
@@ -158,9 +153,8 @@ theorem laplacian_test {u : Phys → ℝ} (hu : ContDiff ℝ ∞ u) (hc : HasCom
     funext x
     simp only [Finset.sum_apply]
 
-/-- Testing a distribution with its twice-mollified value gives the gradient
-energy of the once-mollified value. This identity does not assume a weak
-gradient for the original function. -/
+/-- Testing `Δf` with the twice mollified `f` gives minus the squared `L²` norm of the gradient of
+the mollified `f`. -/
 theorem mollified_energy_identity {f : Phys → ℝ} (hf : Integrable f volume)
     (hfc : HasCompactSupport f) (b : ContDiffBump (0 : Phys)) :
     let u := f ⋆[ContinuousLinearMap.lsmul ℝ ℝ, volume] b.normed volume
@@ -189,8 +183,7 @@ theorem mollified_energy_identity {f : Phys → ℝ} (hf : Integrable f volume)
   rw [hs]
   linarith
 
-
-/-- Squared-norm integral estimates transfer to genuine L² quotient norms. -/
+/-- If `∫ ‖f‖² ≤ ∫ ‖g‖²`, then the `L²` norm of `f` is at most that of `g`. -/
 theorem l2Norm_mono {E F : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     [CompleteSpace E] [NormedAddCommGroup F] [InnerProductSpace ℝ F] [CompleteSpace F]
     {f : Phys → E} {g : Phys → F} (hf : MemLp f 2 volume) (hg : MemLp g 2 volume)
@@ -200,7 +193,7 @@ theorem l2Norm_mono {E F : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ 
     CoulombSystems.ProbeFree.integral_norm_sq_eq_norm_toLp hg] at h
   exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).mp h
 
-/-- The actual L² norm of a scalar mollification is bounded by the original norm. -/
+/-- Mollification does not increase the `L²` norm. -/
 theorem bump_right_l2_bound {f : Phys → ℝ} (hf : MemLp f 2 volume)
     (b : ContDiffBump (0 : Phys)) :
     ∃ hu : MemLp (f ⋆[ContinuousLinearMap.lsmul ℝ ℝ, volume] b.normed volume) 2 volume,
@@ -209,10 +202,8 @@ theorem bump_right_l2_bound {f : Phys → ℝ} (hf : MemLp f 2 volume)
   rw [CoulombSystems.LocalH1.conv_swap b f] at hh
   exact ⟨hh.1, l2Norm_mono hh.1 hf hh.2⟩
 
-
-/-- A distributional H⁻¹ bound controls the gradients of every mollification.
-The original function is only L² with compact support; its gradient is not
-assumed. This is the energy step of the first elliptic gain. -/
+/-- If `|∫ f Δφ| ≤ A ‖φ‖ + B ‖∇φ‖` for all test functions, then the gradients of all
+mollifications of `f` are bounded by `A + B + ‖f‖`. -/
 theorem mollified_gradient_bound {f : Phys → ℝ} (hf : MemLp f 2 volume)
     (hfc : HasCompactSupport f) {A B : ℝ} (hA : 0 ≤ A) (hB : 0 ≤ B)
     (hbound : ∀ φ : Phys → ℝ, ∀ hφ : φ ∈ CoulombSystems.testFns Set.univ,
@@ -270,9 +261,7 @@ theorem mollified_gradient_bound {f : Phys → ℝ} (hf : MemLp f 2 volume)
     mul_nonneg hA (norm_nonneg (hf.toLp f)), mul_nonneg hB hA,
     mul_nonneg hB (norm_nonneg (hf.toLp f))]
 
-
-/-- First elliptic gain: a compactly supported L² distribution whose
-Laplacian is bounded on H¹ tests is itself in H¹, quantitatively. -/
+/-- Under the same hypothesis `f` has a weak gradient in `L²`, with norm at most `A + B + ‖f‖`. -/
 theorem h1_of_distribution_bound {f : Phys → ℝ} (hf : MemLp f 2 volume)
     (hfc : HasCompactSupport f) {A B : ℝ} (hA : 0 ≤ A) (hB : 0 ≤ B)
     (hbound : ∀ φ : Phys → ℝ, ∀ hφ : φ ∈ CoulombSystems.testFns Set.univ,
@@ -295,9 +284,7 @@ theorem h1_of_distribution_bound {f : Phys → ℝ} (hf : MemLp f 2 volume)
     simpa only [CoulombSystems.LocalH1.conv_swap] using hh
   exact weakGradient_of_l2_limit u (fun n => gradient (u n)) hf hu hd hw hs hb
 
-
-/-- Commutation of smooth directional derivatives, from the proved symmetry
-of the second Fréchet derivative. -/
+/-- Second directional derivatives of a smooth function commute. -/
 theorem second_partials_commute {u : Phys → ℝ} (hu : ContDiff ℝ ∞ u)
     (v w x : Phys) :
     fderiv ℝ (fun y => fderiv ℝ u y v) x w =
@@ -306,7 +293,7 @@ theorem second_partials_commute {u : Phys → ℝ} (hu : ContDiff ℝ ∞ u)
     CoulombSystems.LocalH1.fderiv_fderiv_apply (hu.of_le (by simp))]
   exact (hu.contDiffAt.isSymmSndFDerivAt (by norm_num)).eq w v
 
-/-- The ordinary Laplacian commutes with a smooth directional derivative. -/
+/-- The Laplacian commutes with directional derivatives. -/
 theorem partial_laplacian_commute {u : Phys → ℝ} (hu : ContDiff ℝ ∞ u)
     (v x : Phys) :
     fderiv ℝ (Δ u) x v = Δ (fun y => fderiv ℝ u y v) x := by
@@ -320,7 +307,7 @@ theorem partial_laplacian_commute {u : Phys → ℝ} (hu : ContDiff ℝ ∞ u)
       ((CoulombSystems.LocalH1.contDiff_dir (CoulombSystems.LocalH1.contDiff_dir hu _) _).differentiable
         (by simp) x).hasFDerivAt)
   rw [he, hd.fderiv]
-  simp only [ContinuousLinearMap.sum_apply]
+  simp only [sum_apply]
   rw [CoulombSystems.LocalH1.laplacian_eq_sum_dir
     ((CoulombSystems.LocalH1.contDiff_dir hu v).of_le (by simp))]
   apply Finset.sum_congr rfl
@@ -331,14 +318,13 @@ theorem partial_laplacian_commute {u : Phys → ℝ} (hu : ContDiff ℝ ∞ u)
     funext (fun y => second_partials_commute hu (e i) v y)
   rw [hc, hh]
 
-
 /-- Each coordinate of an L² vector field is square integrable. -/
 theorem coordinate_memLp {g : Phys → Phys} (hg : MemLp g 2 volume) (i : Fin 3) :
     MemLp (fun x => g x i) 2 volume :=
   hg.of_le ((EuclideanSpace.proj i : Phys →L[ℝ] ℝ).continuous.comp_aestronglyMeasurable
     hg.aestronglyMeasurable) (ae_of_all _ (fun x => PiLp.norm_apply_le (g x) i))
 
-/-- Coordinate extraction contracts the actual L² norm. -/
+/-- The `L²` norm of a component is at most that of the vector field. -/
 theorem coordinate_norm_le {g : Phys → Phys} (hg : MemLp g 2 volume) (i : Fin 3) :
     ‖(coordinate_memLp hg i).toLp (fun x => g x i)‖ ≤ ‖hg.toLp g‖ := by
   apply l2Norm_mono
@@ -347,7 +333,7 @@ theorem coordinate_norm_le {g : Phys → Phys} (hg : MemLp g 2 volume) (i : Fin 
   intro x
   exact pow_le_pow_left₀ (norm_nonneg _) (PiLp.norm_apply_le (g x) i) 2
 
-/-- A whole-space weak gradient supplies each of the shared local partials. -/
+/-- The components of a weak gradient are weak partial derivatives. -/
 theorem weakPartialOn_univ_of_gradient {f : Phys → ℝ} {g : Phys → Phys}
     (hf : MemLp f 2 volume) (hg : MemLp g 2 volume) (hw : HasWeakGradient f g) (i : Fin 3) :
     HasWeakPartialOn f (fun x => g x i) Set.univ i := by
@@ -356,9 +342,8 @@ theorem weakPartialOn_univ_of_gradient {f : Phys → ℝ} {g : Phys → Phys}
   have hh := hw φ hφ hcs (EuclideanSpace.basisFun (Fin 3) ℝ i)
   simpa only [EuclideanSpace.inner_basisFun_real, smul_eq_mul, mul_comm] using hh
 
-
-/-- When Δf is L², the distributional Laplacian of every weak first derivative
-has an H⁻¹ test bound with the L² norm of Δf. -/
+/-- If `Δf = q` is square integrable, the Laplacian of each partial derivative of `f` is bounded
+on test functions by `‖q‖ ‖∇φ‖`. -/
 theorem gradient_component_laplacian_bound {f q : Phys → ℝ} {g : Phys → Phys}
     (hq : MemLp q 2 volume) (hw : HasWeakGradient f g)
     (hdist : CoulombSystems.IsDistLaplacian f q) (i : Fin 3)
@@ -386,10 +371,8 @@ theorem gradient_component_laplacian_bound {f q : Phys → ℝ} {g : Phys → Ph
   exact (abs_integral_mul_le_l2 hq (coordinate_memLp hgφ i)).trans
     (mul_le_mul_of_nonneg_left (coordinate_norm_le hgφ i) (norm_nonneg _))
 
-
-/-- Second elliptic gain for a localization with an explicitly compactly
-supported weak gradient. Each gradient component uses the proved first gain;
-no boundary condition or independent regularity theorem is assumed. -/
+/-- If `f` has a weak gradient `g` of compact support and `Δf = q` is square integrable, then `f ∈
+H²`, with norm at most `‖f‖ + 12 ‖g‖ + 9 ‖q‖`. -/
 theorem compact_h2_of_laplacian {f q : Phys → ℝ} {g : Phys → Phys}
     (hf : MemLp f 2 volume) (hg : MemLp g 2 volume) (hw : HasWeakGradient f g)
     (hgc : HasCompactSupport g) (hq : MemLp q 2 volume)
@@ -438,9 +421,7 @@ theorem compact_h2_of_laplacian {f q : Phys → ℝ} {g : Phys → Phys}
         (Finset.sum_le_sum (fun i _ => Finset.sum_le_sum (fun j _ => hb i j)))
     _ = _ := by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
 
-
-/-- A pointwise norm bound by an L² function gives membership and a bound on
-the genuine L² norm, allowing different target Hilbert spaces. -/
+/-- If `‖g(x)‖ ≤ M ‖f(x)‖` with `f ∈ L²`, then `g ∈ L²` with norm at most `M ‖f‖`. -/
 theorem l2_norm_bound {E F : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     [CompleteSpace E] [NormedAddCommGroup F] [InnerProductSpace ℝ F] [CompleteSpace F]
     {f : Phys → E} {g : Phys → F} (hf : MemLp f 2 volume)
@@ -460,7 +441,7 @@ theorem l2_norm_bound {E F : Type*} [NormedAddCommGroup E] [InnerProductSpace �
   refine hn.trans_eq ?_
   rw [MemLp.toLp_const_smul, norm_smul, Real.norm_of_nonneg hM]
 
-/-- Triangle inequality with actual L² function witnesses. -/
+/-- The triangle inequality in `L²`. -/
 theorem l2Norm_add_le {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
     [CompleteSpace E] {f g : Phys → E} (hf : MemLp f 2 volume) (hg : MemLp g 2 volume) :
     ‖(hf.add hg).toLp (f + g)‖ ≤ ‖hf.toLp f‖ + ‖hg.toLp g‖ := by

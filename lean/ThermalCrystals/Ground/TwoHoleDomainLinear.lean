@@ -1,23 +1,18 @@
-import ThermalCrystals.Ground.TwoHoleColumnIMS
-import ThermalCrystals.Ground.TwoHoleFormDerivatives
+module
+
+public import ThermalCrystals.Ground.TwoHoleColumnIMS
+public import ThermalCrystals.Ground.TwoHoleFormDerivatives
+public import ThermalCrystals.Ground.TwoTagExteriorHilbert
 
 /-! # Linear structure of the two-tag exterior form domain -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ComplexConjugate
 namespace ThermalCrystals.Ground
-open PhysicalBoundary GateKinetic
-open private kinetic_pair_summable from ThermalCrystals.Ground.TwoHoleColumnIMS
+open Interacting SmoothMultiplier
 
 variable {S : Lattice} {n : ℕ} {c R : Cell} {δ : ℝ}
-
-private theorem twoHoleSlice_congr {v : ColumnSpace' S n} {F : ColumnIndex' n → ℂ}
-    (hf : ⇑v =ᵐ[columnMeasure' S n] F) (k : ℕ) (s t : Fin 2) :
-    ⇑(twoHoleSlice v k s t) =ᵐ[fermionConfigMeasure S n] fun q => F (k,s,t,q) := by
-  have hk := forall_of_count_ae (Measure.ae_ae_of_ae_prod hf) k
-  have hs := forall_of_count_ae (Measure.ae_ae_of_ae_prod hk) s
-  exact (twoHoleSlice_ae v k s t).trans (forall_of_count_ae (Measure.ae_ae_of_ae_prod hs) t)
 
 theorem twoHoleSlice_add (v w : ColumnSpace' S n) (k : ℕ) (s t : Fin 2) :
     twoHoleSlice (v+w) k s t = twoHoleSlice v k s t + twoHoleSlice w k s t := by
@@ -33,14 +28,15 @@ theorem twoHoleSlice_smul (a : ℂ) (v : ColumnSpace' S n) (k : ℕ) (s t : Fin 
     Lp.coeFn_smul a (twoHoleSlice v k s t)] with q h u e
   simpa only [e,Pi.smul_apply,u] using h
 
-private theorem kin_add_left {u v w : SpaceSpinL2 S n} (hu : sectorMemH1 S u) (hv : sectorMemH1 S v) (hw : sectorMemH1 S w) :
+theorem kin_add_left {u v w : SpaceSpinL2 S n} (hu : sectorMemH1 S u) (hv : sectorMemH1 S v) (hw : sectorMemH1 S w) :
     sectorKin S (u+v) w = sectorKin S u w + sectorKin S v w := by
   rw [← sectorKin_conj S w (u+v),sectorKin_add_right S _ _ _ hw hu hv,map_add,sectorKin_conj,sectorKin_conj]
 
-private theorem kin_smul_left (a : ℂ) (u v : SpaceSpinL2 S n) :
+theorem kin_smul_left (a : ℂ) (u v : SpaceSpinL2 S n) :
     sectorKin S (a • u) v = conj a * sectorKin S u v := by
   rw [← sectorKin_conj S v (a • u),sectorKin_smul_right,map_mul,sectorKin_conj]
 
+/-- The common exterior form domain is closed under addition. -/
 theorem TwoHoleFormDomain.add {v w : ColumnSpace' S n} (hv : TwoHoleFormDomain c R δ v)
     (hw : TwoHoleFormDomain c R δ w) : TwoHoleFormDomain c R δ (v+w) where
   fermion k s t := by rw [twoHoleSlice_add];exact (FermionSpace S n).add_mem (hv.fermion k s t) (hw.fermion k s t)
@@ -65,10 +61,11 @@ theorem TwoHoleFormDomain.add {v w : ColumnSpace' S n} (hv : TwoHoleFormDomain c
     filter_upwards [hv.exterior,hw.exterior,Lp.coeFn_add v w] with p h₁ h₂ e h
     exact e.trans (by simp only [Pi.add_apply,h₁ h,h₂ h,add_zero])
 
+/-- The common exterior form domain is closed under complex scalar multiplication. -/
 theorem TwoHoleFormDomain.smul {v : ColumnSpace' S n} (hv : TwoHoleFormDomain c R δ v)
     (a : ℂ) : TwoHoleFormDomain c R δ (a • v) where
   fermion k s t := by rw [twoHoleSlice_smul];exact (FermionSpace S n).smul_mem a (hv.fermion k s t)
-  memH1 k s t := by rw [twoHoleSlice_smul];exact PhysicalSpectator.sectorMemH1_smul a (hv.memH1 k s t)
+  memH1 k s t := by rw [twoHoleSlice_smul];exact Spectator.sectorMemH1_smul a (hv.memH1 k s t)
   kin_summable := by
     apply (hv.kin_summable.mul_left (‖a‖^2)).congr
     intro k

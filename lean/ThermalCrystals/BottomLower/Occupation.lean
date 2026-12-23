@@ -1,12 +1,19 @@
-import ThermalCrystals.FermiDirac
-import ThermalCrystals.LatticeSums
+module
+
+public import ThermalCrystals.FermiDirac
+public import ThermalCrystals.LatticeSums
+
+/-! A weighted Hölder inequality bounds the sum of the powers `3/4` of the occupations by the
+kinetic energy. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.BottomLower
 
-/-- Weighted Hölder, with q=3/4. In the application, a is one plus the sorted free
-kinetic level and w is the grid weight, repeated over orbital indices. -/
+/-- The weighted sum of `n ^ (3/4)` is bounded by the weighted sums of `a n` and `a ^ (-3)`. It is
+used with `a` one plus the ordered free kinetic levels and `w` the weights of a grid of
+quasi-momenta. -/
 theorem occupation_three_quarter_bound {ι : Type*} (w a n : ι → ℝ)
     (hw : ∀ i, 0 ≤ w i) (ha : ∀ i, 0 < a i) (hn : ∀ i, 0 ≤ n i)
     (hkin : Summable fun i => w i * a i * n i)

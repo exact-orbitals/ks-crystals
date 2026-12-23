@@ -1,13 +1,14 @@
-import ThermalCrystals.Ground.TwoHoleRadialMean
+module
+
+public import ThermalCrystals.Ground.TwoHoleRadialMean
 
 /-! # Interior comparison of nonnegative functions with physical radial reproduction -/
 
-noncomputable section
+@[expose] public noncomputable section
 open Set Metric MeasureTheory
 open scoped ContDiff
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private radial_integrable from ThermalCrystals.Ground.TwoHoleRadialMean
+open Interacting
 
 /-- Local nonnegative scalar form, after the quadratic periodic background correction. -/
 structure PositiveRadialReproduction (a : ℝ) (F : Phys → ℝ) : Prop where
@@ -15,7 +16,7 @@ structure PositiveRadialReproduction (a : ℝ) (F : Phys → ℝ) : Prop where
   mean : ∀ z {r : ℝ} {ρ : Phys → ℝ}, GreenSmear r ρ → ‖z‖+r < a →
     Integrable (fun t => F (z+t)) (twoHoleRadialLaw ρ) ∧ (∫ t, F (z+t) ∂twoHoleRadialLaw ρ) = F z
 
-private theorem exists_positive_radial_smear {a : ℝ} (ha : 0 < a) :
+theorem exists_positive_radial_smear {a : ℝ} (ha : 0 < a) :
     ∃ ρ : Phys → ℝ, GreenSmear a ρ ∧ ∀ x : Phys, ‖x‖ < a → 0 < ρ x := by
   let f (x : Phys) := expNegInvGlue (a^2-‖x‖^2)
   have smooth : ContDiff ℝ ∞ f := expNegInvGlue.contDiff.comp (contDiff_const.sub (contDiff_norm_sq ℝ))
@@ -32,12 +33,12 @@ private theorem exists_positive_radial_smear {a : ℝ} (ha : 0 < a) :
   let ρ (x : Phys) := m⁻¹*f x
   have hs : ContDiff ℝ ∞ ρ := contDiff_const.mul smooth
   refine ⟨ρ,⟨ha,hs,fun x y h => by simp [ρ,f,h],fun x => mul_nonneg (inv_nonneg.mpr hm.le) (expNegInvGlue.nonneg _),
-    fun x hx => support (fun h => hx (by simp [ρ,h])),hs.continuous.integrable_of_hasCompactSupport compact.mul_left,?_⟩,
+    fun x hx => support (fun h => hx (by simp [ρ,h])),?_⟩,
     fun x hx => mul_pos (inv_pos.mpr hm) (pos x hx)⟩
   change (∫ x, m⁻¹*f x) = 1
   rw [integral_const_mul,show (∫ x, f x)=m from rfl,inv_mul_cancel₀ hm.ne']
 
-private theorem PositiveRadialReproduction.translated {a : ℝ} {F : Phys → ℝ} (h : PositiveRadialReproduction a F)
+theorem PositiveRadialReproduction.translated {a : ℝ} {F : Phys → ℝ} (h : PositiveRadialReproduction a F)
     (z : Phys) {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (hz : ‖z‖+r<a) :
     Integrable (fun t => ρ (t-z)*F t) volume ∧ (∫ t, ρ (t-z)*F t) = F z := by
   obtain ⟨hi,eq⟩ := h.mean z hρ hz
@@ -57,7 +58,7 @@ theorem exists_radial_reproduction_harnack {a : ℝ} (ha : 0 < a) :
   have hr : 0 < r := by dsimp [r]; positivity
   obtain ⟨ρ,hρ,-⟩ := exists_positive_radial_smear hr
   obtain ⟨σ,hσ,hsp⟩ := exists_positive_radial_smear (show 0 < 4*r by positivity)
-  obtain ⟨L,hL⟩ := hρ.smooth.continuous.bddAbove_range_of_hasCompactSupport hρ.hasCompactSupport'
+  obtain ⟨L,hL⟩ := hρ.smooth.continuous.bddAbove_range_of_hasCompactSupport hρ.hasCompactSupport
   obtain ⟨z,hz,hzmin⟩ := (isCompact_closedBall (0:Phys) (3*r)).exists_isMinOn
     (nonempty_closedBall.mpr (by positivity)) hσ.smooth.continuous.continuousOn
   have hzpos : 0 < σ z := hsp _ (lt_of_le_of_lt (mem_closedBall_zero_iff.mp hz) (by linarith))

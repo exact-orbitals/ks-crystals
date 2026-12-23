@@ -1,16 +1,19 @@
-import ThermalCrystals.Ground.AxisBootstrapHarmonicTest
-import Mathlib.Analysis.Calculus.LineDeriv.IntegrationByParts
-import Mathlib.Analysis.Distribution.AEEqOfIntegralContDiff
+module
 
-/-! # Classical joint harmonicity of the physical expansion coefficients -/
+public import ThermalCrystals.Ground.AxisBootstrapHarmonicTest
+public import Mathlib.Analysis.Calculus.LineDeriv.IntegrationByParts
+public import Mathlib.Analysis.Distribution.AEEqOfIntegralContDiff
 
-noncomputable section
+/-! # Classical joint harmonicity of the expansion coefficients -/
+
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff Asymptotics
 namespace ThermalCrystals.Ground.AxisBootstrap
 
 variable {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
+/-- The vector-valued Laplacian in the orthonormal joint coordinates. -/
 def cartesianLaplacian (F : Chart d → E) (z : Chart d) : E :=
   ∑ i : Coord d, fderiv ℝ (fun w => fderiv ℝ F w (axis i)) z (axis i)
 
@@ -68,10 +71,10 @@ theorem cartesianLaplacian_dilate {F : Chart d → E} (hF : ContDiff ℝ ∞ F) 
   rw [fderiv_comp_smul (f := fun p : Chart d => fderiv ℝ F p (axis i)) a,smul_apply,smul_smul,sq]
 
 /-- Each fixed homogeneous term is a harmonic polynomial throughout the joint
-Euclidean space. The harmonic equation follows from the physical PDE on a single neighbourhood. -/
+Euclidean space. The harmonic equation follows from the PDE on a single neighbourhood. -/
 theorem WeakPoissonOn.harmonic_coefficient [CompleteSpace E] {u f : Chart d → E} {L β : ℝ} {m : ℕ}
     (hL : 0<L) (hmβ : (m:ℝ)≤β) (hpde : WeakPoissonOn (ball 0 L) u f) (hf : IntegrableOn f (ball 0 L))
-    (hcont : ContinuousOn u (ball 0 L)) (hsource : VanishingBudget f β)
+    (hcont : ContinuousOn u (ball 0 L)) (hsource : VanishingSource f β)
     {P : FormalMultilinearSeries ℝ (Chart d) E}
     (expansion : (fun z => u z-polynomial P m z) =o[𝓝 0] fun z => radius z^β)
     {k : ℕ} (hk : k≤m) (z : Chart d) : cartesianLaplacian (homogeneousTerm P k) z=0 := by

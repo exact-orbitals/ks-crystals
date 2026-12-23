@@ -1,32 +1,31 @@
-import ThermalCrystals.Ground.SpectatorFormSlice
-import ThermalCrystals.Ground.ColumnRellich
-import ThermalCrystals.Ground.EmptyShellForm
-import ThermalCrystals.GibbsCountMoment
+module
+
+public import ThermalCrystals.Ground.SpectatorFormSlice
+public import ThermalCrystals.Ground.ColumnRellich
+public import ThermalCrystals.Ground.EmptyShellForm
+public import ThermalCrystals.ElectronCount
 
 /-!
-# The spectator form on the column space (column layer)
+# The spectator form on the column space
 
-The empty-shell argument states the form bound (FB) for the spectator quadratic form
-`V_z = K_spec + V(tag at z) - E₀` on vectors of the column space, and applies it to the tagged
-column of the ground ensemble. This file defines that form on `ColumnSpace` and connects it to
-the sector-level statements of `ShellGates.lean`, `EmptyShellForm.lean` and to the stress density
-of `ColumnRellich.lean`.
+The quadratic form of `K_spec + V(tag at z) - E₀` on the column space, for a tag held at `z`, and
+its value on the tagged column of the ground ensemble.
 
 A column vector `v` is an `L²` function of `(k, σ, q)`: level, tag spin and spectator
 configuration. The measure is counting measure in `(k, σ)`, so every slice `v(k, σ, ·)` is a
 vector of the spectator sector (`columnSlice`), and every integral over the column index is a sum
 over `(k, σ)` of slice integrals (`hasSum_integral_columnSlices`).
 
-* `columnKinForm v`: the rest (spectator) kinetic form, the sum over slices of the physical `H¹`
-  kinetic form `sectorKin`.
+* `columnKinForm v`: the kinetic form of the spectators, the sum over slices of the kinetic form
+  `sectorKin`.
 * `GroundCell.columnCoulombForm E z v = ∫ |v|² · coulomb(tag at z)`, with the same `coulomb` and
   `tagJoin` as `GroundCell.potentialColumnFun`.
 * `GroundCell.spectatorForm E z v = columnKinForm v + E.columnCoulombForm z v - E₀ ‖v‖²`.
-* `countForm U v = ∫ (1 + N_U)² |v|²`, with `N_U = taggedCount U` the number of spectators in `U`.
+* `countForm U v = ∫ (1 + N_U)² |v|²`, with `N_U = electronCount U` the number of spectators in `U`.
 * `SpectatorFormDomain E z v`: antisymmetric `H¹` slices with finite kinetic and Coulomb forms at
-  the receiver `z`. The spectator form is meaningful on this domain.
-  `SpectatorOperatorDomain E z v` asks in addition that the slices lie in the `H²` graph domain;
-  there the kinetic part of each slice is `Re ⟪w, sectorKinOp w⟫`.
+  the tag position `z`. The spectator form is meaningful on this domain.
+  `SpectatorOperatorDomain E z v` asks in addition that the slices lie in `H²`; there the kinetic
+  part of each slice is `Re ⟪w, sectorKinOp w⟫`.
 * `GroundCell.hasSum_spectatorForm_operator`, `hasSum_countForm`: the slice decompositions. Each
   summand of the first is the right-hand side of `GroundCell.shell_form_lower` at the slice.
   `GroundCell.spectatorForm_lower_of_sector` lifts a sector-level lower bound to the column space.
@@ -36,14 +35,14 @@ over `(k, σ)` of slice integrals (`hasSum_integral_columnSlices`).
   theorem `ae_tagSlice_restKinOp`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal ComplexConjugate InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary GateKinetic
+open Interacting SmoothMultiplier
 
 /-! ## Almost everywhere and integrals on the column index -/
 
@@ -51,7 +50,7 @@ section ColumnSlices
 
 variable {S : Lattice} {n : ℕ}
 
-private theorem ae_count_prod {α β : Type*} [MeasurableSpace α] [MeasurableSpace β] [Countable α]
+theorem ae_prod_of_forall_countable {α β : Type*} [MeasurableSpace α] [MeasurableSpace β] [Countable α]
     [MeasurableSingletonClass α] {ν : Measure β} [SFinite ν] {P : α × β → Prop}
     (h : ∀ a, ∀ᵐ b ∂ν, P (a, b)) : ∀ᵐ p ∂((Measure.count : Measure α).prod ν), P p := by
   rw [ae_iff]
@@ -68,12 +67,14 @@ theorem ae_columnMeasure_iff {P : ColumnIndex n → Prop} :
       ∀ (k : ℕ) (σ : Fin 2), ∀ᵐ q ∂fermionConfigMeasure S n, P (k, σ, q) := by
   constructor
   · intro h k σ
-    have h1 := ae_count_iff.1 (Measure.ae_ae_of_ae_prod h) k
-    exact ae_count_iff.1 (Measure.ae_ae_of_ae_prod h1) σ
+    have h1 := Measure.ae_count_iff.1 (Measure.ae_ae_of_ae_prod h) k
+    exact Measure.ae_count_iff.1 (Measure.ae_ae_of_ae_prod h1) σ
   · intro h
-    exact ae_count_prod fun k => ae_count_prod fun σ => h k σ
+    exact ae_prod_of_forall_countable fun k => ae_prod_of_forall_countable fun σ => h k σ
 
-private theorem lintegral_columnMeasure {f : ColumnIndex n → ℝ≥0∞} (hf : Measurable f) :
+/-- An integral over the column index is the sum over the level and the tag spin of integrals over
+the spectators. -/
+theorem lintegral_columnMeasure {f : ColumnIndex n → ℝ≥0∞} (hf : Measurable f) :
     ∫⁻ p, f p ∂columnMeasure S n =
       ∑' k, ∑ σ : Fin 2, ∫⁻ q, f (k, σ, q) ∂fermionConfigMeasure S n := by
   rw [lintegral_prod _ hf.aemeasurable, lintegral_count]
@@ -86,8 +87,8 @@ private theorem lintegral_columnMeasure {f : ColumnIndex n → ℝ≥0∞} (hf :
 theorem integrable_columnSlices {G : Type*} [NormedAddCommGroup G]
     {F : ColumnIndex n → G} (hF : Integrable F (columnMeasure S n)) (k : ℕ) (σ : Fin 2) :
     Integrable (fun q => F (k, σ, q)) (fermionConfigMeasure S n) := by
-  have h1 := ae_count_iff.1 hF.prod_right_ae k
-  exact ae_count_iff.1 h1.prod_right_ae σ
+  have h1 := Measure.ae_count_iff.1 hF.prod_right_ae k
+  exact Measure.ae_count_iff.1 h1.prod_right_ae σ
 
 /-- **Fubini on the column index.** The integral of an integrable function is the sum over
 levels and tag spins of its slice integrals. -/
@@ -103,7 +104,7 @@ theorem hasSum_integral_columnSlices {G : Type*} [NormedAddCommGroup G] [NormedS
       ∂((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S n)) =
         ∑ σ : Fin 2, ∫ q, F (k, σ, q) ∂fermionConfigMeasure S n := by
     intro k
-    have h1 := ae_count_iff.1 hF.prod_right_ae k
+    have h1 := Measure.ae_count_iff.1 hF.prod_right_ae k
     rw [integral_prod _ h1, integral_count]
   have htot : ∫ p, F p ∂columnMeasure S n = ∑' k : ℕ, ∫ z, F (k, z)
       ∂((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S n)) := by
@@ -145,22 +146,13 @@ theorem columnSlice_congr {v : ColumnSpace S n} {f : ColumnIndex n → ℂ}
     ⇑(columnSlice v k σ) =ᵐ[fermionConfigMeasure S n] fun q => f (k, σ, q) :=
   (columnSlice_ae v k σ).trans (ae_columnMeasure_iff.1 h k σ)
 
-private theorem lp_norm_sq {α : Type*} [MeasurableSpace α] {μ : Measure α} (f : Lp ℂ 2 μ) :
-    ‖f‖ ^ 2 = ∫ x, ‖f x‖ ^ 2 ∂μ := by
-  have h := norm_sq_toLp (Lp.memLp f)
-  rwa [Lp.toLp_coeFn] at h
-
-private theorem integrable_norm_sq {α : Type*} [MeasurableSpace α] {μ : Measure α}
-    (f : Lp ℂ 2 μ) : Integrable (fun x => ‖f x‖ ^ 2) μ :=
-  (memLp_two_iff_integrable_sq_norm (Lp.aestronglyMeasurable f)).1 (Lp.memLp f)
-
 /-- The squared norm of a column vector is the sum of the squared norms of its slices. -/
 theorem hasSum_norm_sq_columnSlice (v : ColumnSpace S n) :
     HasSum (fun k => ∑ σ : Fin 2, ‖columnSlice v k σ‖ ^ 2) (‖v‖ ^ 2) := by
-  have h := hasSum_integral_columnSlices (integrable_norm_sq v)
-  rw [← lp_norm_sq] at h
+  have h := hasSum_integral_columnSlices (integrable_norm_sq_Lp v)
+  rw [← Spectator.lp_norm_sq] at h
   refine h.congr_fun fun k => Finset.sum_congr rfl fun σ _ => ?_
-  rw [lp_norm_sq]
+  rw [Spectator.lp_norm_sq]
   refine integral_congr_ae ?_
   filter_upwards [columnSlice_ae v k σ] with q hq
   rw [hq]
@@ -179,39 +171,29 @@ theorem hasSum_inner_columnSlice (v w : ColumnSpace S n) :
 
 /-! ## The count form -/
 
-/-- **The count form** `∫ (1 + N_U)² |v|²`, where `N_U = taggedCount U` is the number of
+/-- **The count form** `∫ (1 + N_U)² |v|²`, where `N_U = electronCount U` is the number of
 spectators (of either spin) with position in `U`. -/
 def countForm (U : Set Cell) (v : ColumnSpace S n) : ℝ :=
-  ∫ p, (1 + taggedCount U p.2.2) ^ 2 * ‖v p‖ ^ 2 ∂columnMeasure S n
-
-private theorem countTag_nonneg (U : Set Cell) (q : Fin n → Cell × Fin 2) :
-    0 ≤ taggedCount U q := by
-  unfold taggedCount regionTagCount
-  exact Nat.cast_nonneg _
-
-private theorem countTag_le (U : Set Cell) (q : Fin n → Cell × Fin 2) : taggedCount U q ≤ n := by
-  classical
-  unfold taggedCount regionTagCount
-  exact_mod_cast (Finset.card_filter_le _ _).trans_eq (Fintype.card_fin n)
+  ∫ p, (1 + electronCount U p.2.2) ^ 2 * ‖v p‖ ^ 2 ∂columnMeasure S n
 
 /-- The count weight on the column index is measurable. -/
 theorem measurable_countWeight {U : Set Cell} (hU : MeasurableSet U) :
-    Measurable fun p : ColumnIndex n => (1 + taggedCount U p.2.2) ^ 2 :=
-  (((measurable_taggedCount hU).comp (measurable_snd.comp measurable_snd)).const_add 1).pow_const 2
+    Measurable fun p : ColumnIndex n => (1 + electronCount U p.2.2) ^ 2 :=
+  (((measurable_electronCount hU).comp (measurable_snd.comp measurable_snd)).const_add 1).pow_const 2
 
-private theorem countWeight_bounds (U : Set Cell) (q : Fin n → Cell × Fin 2) :
-    1 ≤ (1 + taggedCount U q) ^ 2 ∧ (1 + taggedCount U q) ^ 2 ≤ (1 + (n : ℝ)) ^ 2 := by
-  have h0 := countTag_nonneg U q
-  have h1 := countTag_le U q
+theorem countWeight_bounds (U : Set Cell) (q : Fin n → Cell × Fin 2) :
+    1 ≤ (1 + electronCount U q) ^ 2 ∧ (1 + electronCount U q) ^ 2 ≤ (1 + (n : ℝ)) ^ 2 := by
+  have h0 := electronCount_nonneg U q
+  have h1 := electronCount_le_card U q
   constructor
   · nlinarith
   · exact pow_le_pow_left₀ (by linarith) (by linarith) 2
 
 /-- The integrand of the count form is integrable: `N_U ≤ n`. -/
 theorem integrable_countForm {U : Set Cell} (hU : MeasurableSet U) (v : ColumnSpace S n) :
-    Integrable (fun p : ColumnIndex n => (1 + taggedCount U p.2.2) ^ 2 * ‖v p‖ ^ 2)
+    Integrable (fun p : ColumnIndex n => (1 + electronCount U p.2.2) ^ 2 * ‖v p‖ ^ 2)
       (columnMeasure S n) := by
-  refine (integrable_norm_sq v).bdd_mul (c := (1 + (n : ℝ)) ^ 2)
+  refine (integrable_norm_sq_Lp v).bdd_mul (c := (1 + (n : ℝ)) ^ 2)
     (measurable_countWeight hU).aestronglyMeasurable (ae_of_all _ fun p => ?_)
   rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
   exact (countWeight_bounds U p.2.2).2
@@ -223,8 +205,8 @@ theorem countForm_nonneg (U : Set Cell) (v : ColumnSpace S n) : 0 ≤ countForm 
 /-- The count form dominates the mass: `1 ≤ (1 + N_U)²`. -/
 theorem norm_sq_le_countForm {U : Set Cell} (hU : MeasurableSet U) (v : ColumnSpace S n) :
     ‖v‖ ^ 2 ≤ countForm U v := by
-  rw [lp_norm_sq, countForm]
-  refine integral_mono (integrable_norm_sq v) (integrable_countForm hU v) fun p => ?_
+  rw [Spectator.lp_norm_sq, countForm]
+  refine integral_mono (integrable_norm_sq_Lp v) (integrable_countForm hU v) fun p => ?_
   have h := (countWeight_bounds U p.2.2).1
   have h0 := sq_nonneg ‖v p‖
   simp only
@@ -233,13 +215,13 @@ theorem norm_sq_le_countForm {U : Set Cell} (hU : MeasurableSet U) (v : ColumnSp
 /-- The count form is at most `(1 + n)² ‖v‖²`: `N_U ≤ n`. -/
 theorem countForm_le {U : Set Cell} (hU : MeasurableSet U) (v : ColumnSpace S n) :
     countForm U v ≤ (1 + (n : ℝ)) ^ 2 * ‖v‖ ^ 2 := by
-  rw [lp_norm_sq, countForm, ← integral_const_mul]
-  refine integral_mono (integrable_countForm hU v) ((integrable_norm_sq v).const_mul _) fun p => ?_
+  rw [Spectator.lp_norm_sq, countForm, ← integral_const_mul]
+  refine integral_mono (integrable_countForm hU v) ((integrable_norm_sq_Lp v).const_mul _) fun p => ?_
   exact mul_le_mul_of_nonneg_right (countWeight_bounds U p.2.2).2 (sq_nonneg _)
 
 /-- **Slice decomposition of the count form.** -/
 theorem hasSum_countForm {U : Set Cell} (hU : MeasurableSet U) (v : ColumnSpace S n) :
-    HasSum (fun k => ∑ σ : Fin 2, ∫ q, (1 + taggedCount U q) ^ 2 * ‖columnSlice v k σ q‖ ^ 2
+    HasSum (fun k => ∑ σ : Fin 2, ∫ q, (1 + electronCount U q) ^ 2 * ‖columnSlice v k σ q‖ ^ 2
       ∂fermionConfigMeasure S n) (countForm U v) := by
   refine (hasSum_integral_columnSlices (integrable_countForm hU v)).congr_fun fun k =>
     Finset.sum_congr rfl fun σ _ => ?_
@@ -249,9 +231,9 @@ theorem hasSum_countForm {U : Set Cell} (hU : MeasurableSet U) (v : ColumnSpace 
 
 /-- The count weight of a slice is integrable. -/
 theorem integrable_countWeight_slice {U : Set Cell} (hU : MeasurableSet U) (w : SpaceSpinL2 S n) :
-    Integrable (fun q => (1 + taggedCount U q) ^ 2 * ‖w q‖ ^ 2) (fermionConfigMeasure S n) := by
-  refine (integrable_norm_sq w).bdd_mul (c := (1 + (n : ℝ)) ^ 2)
-    (((measurable_taggedCount hU).const_add 1).pow_const 2).aestronglyMeasurable
+    Integrable (fun q => (1 + electronCount U q) ^ 2 * ‖w q‖ ^ 2) (fermionConfigMeasure S n) := by
+  refine (integrable_norm_sq_Lp w).bdd_mul (c := (1 + (n : ℝ)) ^ 2)
+    (((measurable_electronCount hU).const_add 1).pow_const 2).aestronglyMeasurable
     (ae_of_all _ fun q => ?_)
   rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
   exact (countWeight_bounds U q).2
@@ -259,19 +241,19 @@ theorem integrable_countWeight_slice {U : Set Cell} (hU : MeasurableSet U) (w : 
 /-! ## The kinetic form -/
 
 /-- **The rest (spectator) kinetic form of a column vector**: the sum over levels and tag spins
-of the physical `H¹` kinetic form of the slices. On `H²` slices each summand is
+of the kinetic form of the slices. On `H²` slices each summand is
 `Re ⟪w, sectorKinOp S w h⟫` (`re_sectorKin_eq`). -/
 def columnKinForm (v : ColumnSpace S n) : ℝ :=
   ∑' k, ∑ σ : Fin 2, (sectorKin S (columnSlice v k σ) (columnSlice v k σ)).re
 
-/-- On the `H²` graph domain the kinetic form is the expectation of the kinetic operator. -/
+/-- On `H²` the kinetic form is the expectation of the kinetic operator. -/
 theorem re_sectorKin_eq (w : SpaceSpinL2 S n) (hw : sectorMemH2 S w) :
     (sectorKin S w w).re = (inner ℂ w (sectorKinOp S w hw)).re := by
   rw [sectorKin_eq_inner_kinOp S w w hw.memH1 hw]
 
 /-! ## Multiplication of a column vector by a spectator multiplier -/
 
-private theorem memLp_columnMult (g : Rep n) (v : ColumnSpace S n) :
+theorem memLp_columnMult (g : Rep n) (v : ColumnSpace S n) :
     MemLp (fun p : ColumnIndex n => (g p.2.2 : ℂ) * v p) 2 (columnMeasure S n) := by
   have hg : Measurable fun p : ColumnIndex n => (g p.2.2 : ℂ) :=
     Complex.measurable_ofReal.comp
@@ -286,12 +268,20 @@ configuration: `(g · v)(k, σ, q) = g q · v(k, σ, q)`. -/
 def columnMult (S : Lattice) (g : Rep n) (v : ColumnSpace S n) : ColumnSpace S n :=
   (memLp_columnMult g v).toLp _
 
-/-- The gated column vector is represented by `p ↦ g p.2.2 * v p`. -/
+/-- The product is represented by `p ↦ g p.2.2 * v p`. -/
 theorem columnMult_ae (g : Rep n) (v : ColumnSpace S n) :
     ⇑(columnMult S g v) =ᵐ[columnMeasure S n] fun p => (g p.2.2 : ℂ) * v p :=
   (memLp_columnMult g v).coeFn_toLp
 
-/-- The slices of a gated column vector are the gated slices. -/
+/-- Taking a slice commutes with complex multiples. -/
+theorem columnSlice_smul_complex (a : ℂ) (v : ColumnSpace S n) (k : ℕ) (σ : Fin 2) :
+    columnSlice (a • v) k σ = a • columnSlice v k σ := by
+  apply Lp.ext
+  filter_upwards [columnSlice_congr (Lp.coeFn_smul a v) k σ, Lp.coeFn_smul a (columnSlice v k σ),
+    columnSlice_ae v k σ] with q h1 h2 h3
+  rw [h1, h2, Pi.smul_apply, Pi.smul_apply, h3]
+
+/-- The slices of the product are the products of the slices. -/
 theorem columnSlice_columnMult (g : Rep n) (v : ColumnSpace S n) (k : ℕ) (σ : Fin 2) :
     columnSlice (columnMult S g v) k σ = mult S g (columnSlice v k σ) := by
   apply Lp.ext
@@ -299,7 +289,7 @@ theorem columnSlice_columnMult (g : Rep n) (v : ColumnSpace S n) (k : ℕ) (σ :
     columnSlice_ae v k σ] with q h1 h2 h3
   rw [h1, h2, h3]
 
-/-- If the slices of `v` are in the `H²` graph domain and their kinetic images are the slices of
+/-- If the slices of `v` are in `H²` and their kinetic images are the slices of
 a column vector `R` (so `R = K_spec v` in the column space), the kinetic form of `v` is
 `Re ⟪v, R⟫`, as a convergent sum over the slices. -/
 theorem hasSum_columnKinForm_of_kinOp {v R : ColumnSpace S n}
@@ -322,16 +312,6 @@ theorem columnKinForm_eq_re_inner {v R : ColumnSpace S n}
     columnKinForm v = (inner ℂ v R).re :=
   (hasSum_columnKinForm_of_kinOp h).tsum_eq
 
-private theorem graph_smul (c : ℂ) {t : SpaceSpinL2 S n} (ht : sectorMemH2 S t) :
-    ∃ h : sectorMemH2 S (c • t), sectorKinOp S (c • t) h = c • sectorKinOp S t ht := by
-  apply GateKinetic.graph_of_coeff
-  intro s m
-  have e1 : sectorCoeff S (c • sectorKinOp S t ht) s m =
-      c * sectorCoeff S (sectorKinOp S t ht) s m := inner_smul_right _ _ _
-  have e2 : sectorCoeff S (c • t) s m = c * sectorCoeff S t s m := inner_smul_right _ _ _
-  rw [e1, e2, sectorCoeff_kinOp]
-  ring
-
 private theorem inner_ofReal_mul_self (r : ℝ) (a : ℂ) :
     inner ℂ a ((r : ℂ) * a) = ((r * ‖a‖ ^ 2 : ℝ) : ℂ) := by
   rw [show (r : ℂ) * a = (r : ℂ) • a from rfl, inner_smul_right, inner_self_eq_norm_sq_to_K]
@@ -344,9 +324,7 @@ end ColumnSlices
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-/-- `coulomb` reads positions only, so the spin of the tag is irrelevant. With tag spin `0` the
-right-hand side is the receiver potential of the empty-shell bound,
-`fun q => coulomb M l hl G (tagJoin (particles_succ M hl) ((z, 0), q))`. -/
+/-- The Coulomb energy depends on the positions only, so the spin of the tag is irrelevant. -/
 theorem coulomb_tagJoin_spin (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) (G : Cell → ℝ) (z : Cell)
     (σ : Fin 2) (q : Fin (spectators M l) → Cell × Fin 2) :
     coulomb M l hl G (tagJoin (particles_succ M hl) ((z, σ), q)) =
@@ -375,42 +353,40 @@ def GroundCell.columnCoulombForm (E : GroundCell M l hl) (z : Cell) (v : ColumnS
   ∫ p, coulomb M l hl E.cell.green (tagJoin hN ((z, p.2.1), p.2.2)) * ‖v p‖ ^ 2
     ∂columnMeasure S n
 
-/-- **The spectator form** `⟪v, (K_spec + V_z - E₀) v⟫` of a column vector, with the tag
-(receiver) at `z`: rest kinetic form plus Coulomb form minus `E₀ ‖v‖²`. It is meaningful on
+/-- **The spectator form** `⟪v, (K_spec + V_z - E₀) v⟫` of a column vector, with the tag at `z`:
+the kinetic form of the spectators plus the Coulomb form minus `E₀ ‖v‖²`. It is meaningful on
 `SpectatorFormDomain E z`. -/
 def GroundCell.spectatorForm (E : GroundCell M l hl) (z : Cell) (v : ColumnSpace S n) : ℝ :=
   columnKinForm v + E.columnCoulombForm z v - E.groundEnergy * ‖v‖ ^ 2
 
-/-- **Form domain of the spectator form at the receiver `z`**: every slice is antisymmetric in
-the spectators and in the physical `H¹` form domain, and the rest kinetic form and the Coulomb
-form with the tag at `z` are finite. -/
+/-- **Form domain of the spectator form at the tag position `z`**: every slice is antisymmetric in
+the spectators and in `H¹`, and the kinetic form of the spectators and the Coulomb form with the
+tag at `z` are finite. -/
 structure SpectatorFormDomain (E : GroundCell M l hl) (z : Cell) (v : ColumnSpace S n) :
     Prop where
   /-- Every slice is antisymmetric in the spectators. -/
   fermion : ∀ (k : ℕ) (σ : Fin 2), columnSlice v k σ ∈ FermionSpace S n
-  /-- Every slice is in the physical `H¹` form domain. -/
+  /-- Every slice is in `H¹`. -/
   memH1 : ∀ (k : ℕ) (σ : Fin 2), sectorMemH1 S (columnSlice v k σ)
-  /-- The rest kinetic form is finite. -/
+  /-- The kinetic form of the spectators is finite. -/
   kin_summable : Summable fun k =>
     ∑ σ : Fin 2, (sectorKin S (columnSlice v k σ) (columnSlice v k σ)).re
   /-- The Coulomb form with the tag at `z` is finite. -/
   coulomb_integrable : Integrable (fun p : ColumnIndex n =>
     coulomb M l hl E.cell.green (tagJoin hN ((z, p.2.1), p.2.2)) * ‖v p‖ ^ 2) (columnMeasure S n)
 
-/-- **Operator domain of the spectator form at the receiver `z`**: the form domain with every
-slice in the physical `H²` graph domain. The sector-level variational principle
-(`GroundCell.variational_lower`) and form bound (`GroundCell.shell_form_lower`) apply to each
-slice. -/
+/-- **Operator domain of the spectator form at the tag position `z`**: the vectors of the form
+domain with every slice in `H²`. -/
 structure SpectatorOperatorDomain (E : GroundCell M l hl) (z : Cell) (v : ColumnSpace S n) : Prop
     extends SpectatorFormDomain E z v where
-  /-- Every slice is in the physical `H²` graph domain. -/
+  /-- Every slice is in `H²`. -/
   memH2 : ∀ (k : ℕ) (σ : Fin 2), sectorMemH2 S (columnSlice v k σ)
 
 /-! ### Slice decompositions -/
 
 /-- **Slice decomposition of the Coulomb form.** The tag spin of each slice is rewritten to `0`
-(`coulomb_tagJoin_spin`), so each summand is the integral of the receiver potential against
-the slice density. -/
+(`coulomb_tagJoin_spin`), so each summand is the integral of the potential against the slice
+density. -/
 theorem GroundCell.hasSum_columnCoulombForm (E : GroundCell M l hl) {z : Cell}
     {v : ColumnSpace S n}
     (h : Integrable (fun p : ColumnIndex n =>
@@ -439,7 +415,7 @@ theorem GroundCell.hasSum_spectatorForm (E : GroundCell M l hl) {z : Cell} {v : 
 
 /-- **Slice decomposition of the spectator form on the operator domain.** Each summand is the
 sector form `Re ⟪w, K w⟫ + ∫ U_z |w|² - E₀ ‖w‖²` of the slice `w = columnSlice v k σ`, with the
-receiver potential `U_z q = coulomb (tagJoin ((z, 0), q))`: the right-hand side of
+potential `U_z q = coulomb (tagJoin ((z, 0), q))`: the right-hand side of
 `GroundCell.shell_form_lower`. -/
 theorem GroundCell.hasSum_spectatorForm_operator (E : GroundCell M l hl) {z : Cell}
     {v : ColumnSpace S n} (hv : SpectatorOperatorDomain E z v) :
@@ -453,13 +429,13 @@ theorem GroundCell.hasSum_spectatorForm_operator (E : GroundCell M l hl) {z : Ce
   rw [re_sectorKin_eq _ (hv.memH2 k σ)]
 
 /-- **Column lift of a sector form bound.** A lower bound `-C ∫ (1 + N_U)² |w|²` for the sector
-form of every antisymmetric spectator vector `w` of the `H²` graph domain gives
+form of every antisymmetric spectator vector `w` of `H²` gives
 `-C · countForm U v ≤ spectatorForm z v` on the operator domain. -/
 theorem GroundCell.spectatorForm_lower_of_sector (E : GroundCell M l hl) {z : Cell}
     {v : ColumnSpace S n} (hv : SpectatorOperatorDomain E z v) {U : Set Cell}
     (hU : MeasurableSet U) {C : ℝ}
     (h : ∀ (w : SpaceSpinL2 S n), w ∈ FermionSpace S n → ∀ hw : sectorMemH2 S w,
-      -C * ∫ q, (1 + taggedCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
+      -C * ∫ q, (1 + electronCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
         (inner ℂ w (sectorKinOp S w hw)).re +
           (∫ q, coulomb M l hl E.cell.green (tagJoin hN ((z, 0), q)) * ‖w q‖ ^ 2
             ∂fermionConfigMeasure S n) - E.groundEnergy * ‖w‖ ^ 2) :
@@ -500,8 +476,8 @@ graph equation of the weighted levels. So `E.potentialColumn x` is represented b
 theorem GroundCell.ae_potentialColumnFun_memLp (E : GroundCell M l hl) :
     ∀ᵐ x ∂cellMeasure S, MemLp (E.potentialColumnFun x) 2 (columnMeasure S n) := by
   have hk : ∀ k, ∀ᵐ x ∂cellMeasure S, ∀ᵐ z ∂(Measure.count.prod (fermionConfigMeasure S n)),
-      E.levelColumnFun (fun k => tagKinOp S (tagSlot hN) (E.cell.ψ k)) x (k, z) +
-        E.levelColumnFun (fun k => restKinOp S (tagSlot hN) (E.cell.ψ k)) x (k, z) +
+      E.levelColumnFun (fun k => tagKinOp S (tagIndex hN) (E.cell.ψ k)) x (k, z) +
+        E.levelColumnFun (fun k => restKinOp S (tagIndex hN) (E.cell.ψ k)) x (k, z) +
           E.potentialColumnFun x (k, z) = (E.groundEnergy : ℂ) * E.columnFun x (k, z) := by
     intro k
     by_cases hw : E.weight k = 0
@@ -509,8 +485,8 @@ theorem GroundCell.ae_potentialColumnFun_memLp (E : GroundCell M l hl) :
         simp [GroundCell.levelColumnFun, GroundCell.potentialColumnFun, GroundCell.columnFun, hw]
     · have hsplit : ∀ᵐ c ∂fermionConfigMeasure S NN,
           sectorKinOp S (E.cell.ψ k) (E.cell.graph k) c =
-            tagKinOp S (tagSlot hN) (E.cell.ψ k) c + restKinOp S (tagSlot hN) (E.cell.ψ k) c := by
-        rw [sectorKinOp_split S (tagSlot hN) (E.cell.graph k)]
+            tagKinOp S (tagIndex hN) (E.cell.ψ k) c + restKinOp S (tagIndex hN) (E.cell.ψ k) c := by
+        rw [sectorKinOp_split S (tagIndex hN) (E.cell.graph k)]
         exact Lp.coeFn_add _ _
       filter_upwards [E.graph_slice hw, ae_tagSlice S hN hsplit] with x h1 h2
       filter_upwards [h1, h2] with z e1 e2
@@ -518,19 +494,19 @@ theorem GroundCell.ae_potentialColumnFun_memLp (E : GroundCell M l hl) :
       rw [e2] at e1
       linear_combination (Real.sqrt (E.weight k * (NN : ℕ)) : ℂ) * e1
   have hT := ae_memLp_slice (E.levelColumnFun_stronglyMeasurable _)
-    (E.levelColumnFun_lintegral_lt_top fun k => tagKinOp S (tagSlot hN) (E.cell.ψ k))
+    (E.levelColumnFun_lintegral_lt_top fun k => tagKinOp S (tagIndex hN) (E.cell.ψ k))
   have hR := ae_memLp_slice (E.levelColumnFun_stronglyMeasurable _)
-    (E.levelColumnFun_lintegral_lt_top fun k => restKinOp S (tagSlot hN) (E.cell.ψ k))
+    (E.levelColumnFun_lintegral_lt_top fun k => restKinOp S (tagIndex hN) (E.cell.ψ k))
   have hC := ae_memLp_slice (E.levelColumnFun_stronglyMeasurable _)
     (E.levelColumnFun_lintegral_lt_top E.cell.ψ)
   filter_upwards [ae_all_iff.2 hk, hT, hR, hC] with x hx hTx hRx hCx
   have heq : ∀ᵐ p ∂columnMeasure S n,
-      E.levelColumnFun (fun k => tagKinOp S (tagSlot hN) (E.cell.ψ k)) x p +
-        E.levelColumnFun (fun k => restKinOp S (tagSlot hN) (E.cell.ψ k)) x p +
+      E.levelColumnFun (fun k => tagKinOp S (tagIndex hN) (E.cell.ψ k)) x p +
+        E.levelColumnFun (fun k => restKinOp S (tagIndex hN) (E.cell.ψ k)) x p +
           E.potentialColumnFun x p = (E.groundEnergy : ℂ) * E.columnFun x p :=
     ae_columnMeasure (P := fun p =>
-      E.levelColumnFun (fun k => tagKinOp S (tagSlot hN) (E.cell.ψ k)) x p +
-        E.levelColumnFun (fun k => restKinOp S (tagSlot hN) (E.cell.ψ k)) x p +
+      E.levelColumnFun (fun k => tagKinOp S (tagIndex hN) (E.cell.ψ k)) x p +
+        E.levelColumnFun (fun k => restKinOp S (tagIndex hN) (E.cell.ψ k)) x p +
           E.potentialColumnFun x p = (E.groundEnergy : ℂ) * E.columnFun x p) hx
   refine ((hCx.const_smul (E.groundEnergy : ℂ)).sub (hTx.add hRx)).ae_eq ?_
   filter_upwards [heq] with p hp
@@ -574,7 +550,7 @@ private theorem GroundCell.ae_coulomb_column (E : GroundCell M l hl) :
   rw [L2.inner_def, integral_congr_ae hpt, integral_complex_ofReal, Complex.ofReal_re]
   rfl
 
-/-- The slices of the ground column are antisymmetric vectors of the `H²` graph domain, and
+/-- The slices of the ground column are antisymmetric vectors of `H²`, and
 their kinetic images are the slices of the rest kinetic column: the Fourier slicing theorem
 `ae_tagSlice_restKinOp` at every level. -/
 theorem GroundCell.ae_columnSlice_column (E : GroundCell M l hl) :
@@ -584,11 +560,11 @@ theorem GroundCell.ae_columnSlice_column (E : GroundCell M l hl) :
         sectorKinOp S (columnSlice (E.column x) k σ) h =
           columnSlice (E.restKinColumn x) k σ := by
   have h1 := E.ae_columnSlice_levelColumn E.cell.ψ
-  have h2 := E.ae_columnSlice_levelColumn fun k => restKinOp S (tagSlot hN) (E.cell.ψ k)
+  have h2 := E.ae_columnSlice_levelColumn fun k => restKinOp S (tagIndex hN) (E.cell.ψ k)
   have h3 : ∀ᵐ x ∂cellMeasure S, ∀ (k : ℕ) (σ : Fin 2),
       ∃ h : sectorMemH2 S (tagSlice S hN (E.cell.ψ k) (x, σ)),
         sectorKinOp S (tagSlice S hN (E.cell.ψ k) (x, σ)) h =
-          tagSlice S hN (restKinOp S (tagSlot hN) (E.cell.ψ k)) (x, σ) :=
+          tagSlice S hN (restKinOp S (tagIndex hN) (E.cell.ψ k)) (x, σ) :=
     ae_all_iff.2 fun k => ae_tagSlice_restKinOp S hN (E.cell.graph k)
   have h4 : ∀ᵐ x ∂cellMeasure S, ∀ (k : ℕ) (σ : Fin 2),
       tagSlice S hN (E.cell.ψ k) (x, σ) ∈ FermionSpace S n :=
@@ -597,16 +573,15 @@ theorem GroundCell.ae_columnSlice_column (E : GroundCell M l hl) :
   have e1' : columnSlice (E.column x) k σ =
       (Real.sqrt (E.weight k * (NN : ℕ)) : ℂ) • tagSlice S hN (E.cell.ψ k) (x, σ) := e1 k σ
   have e2' : columnSlice (E.restKinColumn x) k σ = (Real.sqrt (E.weight k * (NN : ℕ)) : ℂ) •
-      tagSlice S hN (restKinOp S (tagSlot hN) (E.cell.ψ k)) (x, σ) := e2 k σ
+      tagSlice S hN (restKinOp S (tagIndex hN) (E.cell.ψ k)) (x, σ) := e2 k σ
   rw [e1', e2']
   obtain ⟨ht, hK⟩ := e3 k σ
   refine ⟨Submodule.smul_mem _ _ (e4 k σ), ?_⟩
-  obtain ⟨h, hh⟩ := graph_smul (Real.sqrt (E.weight k * (NN : ℕ)) : ℂ) ht
+  obtain ⟨h, hh⟩ := Spectator.graph_smul _ (Real.sqrt (E.weight k * (NN : ℕ)) : ℂ) _ ht
   exact ⟨h, hh.trans (by rw [hK])⟩
 
-/-- The kinetic part of the stress density: for almost every tag position the rest kinetic form
-of the ground column is `Re ⟪F x, K_spec F x⟫` with the rest kinetic column of
-`ColumnGraph.lean`. -/
+/-- The kinetic part of the stress density: for almost every tag position the kinetic form of the
+spectators in the ground column is `Re ⟪F x, K_spec F x⟫`. -/
 theorem GroundCell.columnKinForm_column (E : GroundCell M l hl) :
     ∀ᵐ x ∂cellMeasure S,
       columnKinForm (E.column x) = (inner ℂ (E.column x) (E.restKinColumn x)).re := by
@@ -614,17 +589,15 @@ theorem GroundCell.columnKinForm_column (E : GroundCell M l hl) :
   exact columnKinForm_eq_re_inner fun k σ => (hx k σ).2
 
 /-- The Coulomb part of the stress density: for almost every tag position the Coulomb form of
-the ground column at its own tag position is `Re ⟪F x, V_x F x⟫` with the potential column of
-`ColumnGraph.lean`. -/
+the ground column at its own tag position is `Re ⟪F x, V_x F x⟫`. -/
 theorem GroundCell.columnCoulombForm_column (E : GroundCell M l hl) :
     ∀ᵐ x ∂cellMeasure S,
       E.columnCoulombForm x (E.column x) = (inner ℂ (E.column x) (E.potentialColumn x)).re := by
   filter_upwards [E.ae_coulomb_column] with x hx
   exact hx.2
 
-/-- **`spectatorForm_column`.** For almost every tag position `x`, the spectator form of the
-ground column at the receiver `x` is the stress density `S(x) = Re ⟪F x, (K_spec + V_x - E₀) F x⟫`
-of `ColumnRellich.lean`. -/
+/-- For almost every tag position `x`, the spectator form of the ground column `F x` at `x` is the
+stress density `S(x) = Re ⟪F x, (K_spec + V_x - E₀) F x⟫`. -/
 theorem GroundCell.spectatorForm_column (E : GroundCell M l hl) :
     ∀ᵐ x ∂cellMeasure S, E.spectatorForm x (E.column x) = E.rellichStress x := by
   filter_upwards [E.columnKinForm_column, E.columnCoulombForm_column] with x h1 h2
@@ -641,36 +614,6 @@ theorem GroundCell.column_mem_operatorDomain (E : GroundCell M l hl) :
       kin_summable := (hasSum_columnKinForm_of_kinOp fun k σ => (hx k σ).2).summable
       coulomb_integrable := hc.1
       memH2 := fun k σ => (hx k σ).2.fst }
-
-/-! ### Gates and the IMS localization formula -/
-
-/-! ### Use of the column lift
-
-Two checks of the quantifier shape consumed by the form bound: a sector-level bound that holds
-for every antisymmetric `H²` spectator vector lifts to every vector of the operator domain at
-every receiver `z`, and in particular to the ground column on the almost-everywhere set of
-`GroundCell.column_mem_operatorDomain`. -/
-
-example (E : GroundCell M l hl) {U : Set Cell} (hU : MeasurableSet U) {C : ℝ} (z : Cell)
-    (h : ∀ (w : SpaceSpinL2 S n), w ∈ FermionSpace S n → ∀ hw : sectorMemH2 S w,
-      -C * ∫ q, (1 + taggedCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
-        (inner ℂ w (sectorKinOp S w hw)).re +
-          (∫ q, coulomb M l hl E.cell.green (tagJoin hN ((z, 0), q)) * ‖w q‖ ^ 2
-            ∂fermionConfigMeasure S n) - E.groundEnergy * ‖w‖ ^ 2) :
-    ∀ v : ColumnSpace S n, SpectatorOperatorDomain E z v →
-      -C * countForm U v ≤ E.spectatorForm z v :=
-  fun _ hv => E.spectatorForm_lower_of_sector hv hU h
-
-example (E : GroundCell M l hl) {U : Set Cell} (hU : MeasurableSet U) {C : ℝ}
-    (h : ∀ z : Cell, ∀ (w : SpaceSpinL2 S n), w ∈ FermionSpace S n → ∀ hw : sectorMemH2 S w,
-      -C * ∫ q, (1 + taggedCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
-        (inner ℂ w (sectorKinOp S w hw)).re +
-          (∫ q, coulomb M l hl E.cell.green (tagJoin hN ((z, 0), q)) * ‖w q‖ ^ 2
-            ∂fermionConfigMeasure S n) - E.groundEnergy * ‖w‖ ^ 2) :
-    ∀ᵐ x ∂cellMeasure S, -C * countForm U (E.column x) ≤ E.rellichStress x := by
-  filter_upwards [E.column_mem_operatorDomain, E.spectatorForm_column] with x hx hS
-  rw [← hS]
-  exact E.spectatorForm_lower_of_sector hx hU (h x)
 
 end Forms
 

@@ -1,26 +1,28 @@
-import Mathlib.Analysis.ODE.Gronwall
-import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
+module
+
+public import Mathlib.Analysis.ODE.Gronwall
+public import Mathlib.Analysis.SpecialFunctions.ImproperIntegrals
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+public import Mathlib.Analysis.SpecificLimits.Basic
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
-# The finite-step frequency bootstrap
+# A differential inequality for the frequency
 
-This file formalizes the real-variable bootstrap.
-The initial estimate `Y(t) ≤ A * exp (2t)` is the growth bound supplied by the
-integral anchor (10).  The integrating factor `exp (C * exp (-t))` removes the
-linear term in the differential inequality and is bounded above and below.
+Let `Y ≥ 0` and `z` be functions of `t ≥ 0` with `Y' = z - 3` and `z' ≤ C e^{-t} z + C e^{-t} + C
+e^{-2t} (1 + t + Y)^γ`, where `γ < 2`. The integrating factor `exp (C e^{-t})`, which is bounded
+above and below, removes the linear term. A bound `Y ≤ A e^{a t}` then improves to the exponent `γ
+a - 2`, and after finitely many steps the exponent is not positive.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Set
 open scoped Topology
 
 namespace ThermalCrystals.Ground
 
-private lemma integral_exp_mul_real (a t : ℝ) (ha : a ≠ 0) :
+lemma integral_exp_mul_real (a t : ℝ) (ha : a ≠ 0) :
     ∫ s in 0..t, Real.exp (a * s) = (Real.exp (a * t) - 1) / a := by
   have hderiv : ∀ x ∈ uIcc (0 : ℝ) t,
       HasDerivAt (fun y : ℝ => Real.exp (a * y) / a) (Real.exp (a * x)) x := by
@@ -28,10 +30,10 @@ private lemma integral_exp_mul_real (a t : ℝ) (ha : a ≠ 0) :
     simpa [ha] using ((hasDerivAt_id x).const_mul a).exp.div_const a
   rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hderiv
     (Continuous.intervalIntegrable (μ := volume) (by fun_prop) 0 t)]
-  simp only [mul_zero, Real.exp_zero, zero_div, sub_zero]
+  simp only [mul_zero, Real.exp_zero]
   field_simp
 
-private lemma z_le_integral_of_rpow_bound
+lemma le_integral_of_rpow_bound
     (z Y z' : ℝ → ℝ) (C γ B b : ℝ) (hC : 0 ≤ C) (hB : 0 ≤ B)
     (hz : ∀ t, HasDerivAt z (z' t) t)
     (hzineq : ∀ t ≥ 0, z' t ≤ C * Real.exp (-t) * z t + C * Real.exp (-t) +
@@ -49,7 +51,7 @@ private lemma z_le_integral_of_rpow_bound
       (Real.exp (C * Real.exp (-x)) * (z' x - C * Real.exp (-x) * z x)) x := by
     have he : HasDerivAt (fun t : ℝ => Real.exp (-t)) (-Real.exp (-x)) x := by
       simpa using (hasDerivAt_id x).neg.exp
-    convert he.const_mul C |>.exp.mul (hz x) using 1 <;> ring
+    convert he.const_mul C |>.exp.mul (hz x) using 1; ring
   have hwbound (x : ℝ) (hx : 0 ≤ x) :
       Real.exp (C * Real.exp (-x)) * (z' x - C * Real.exp (-x) * z x) ≤ f x := by
     have hexp : Real.exp (C * Real.exp (-x)) ≤ D := by
@@ -139,7 +141,7 @@ private lemma z_le_integral_of_rpow_bound
       apply Real.exp_le_one_iff.2
       exact neg_nonpos.2 (mul_nonneg hC (Real.exp_pos _).le)
 
-private lemma rpow_bound_of_Y_growth
+lemma rpow_bound_of_integral_growth
     (Y : ℝ → ℝ) (a A γ : ℝ) (ha : 0 < a) (hA : 0 ≤ A) (hγ : 0 ≤ γ)
     (hYnonneg : ∀ t ≥ 0, 0 ≤ Y t)
     (hYa : ∀ t ≥ 0, Y t ≤ A * Real.exp (a * t)) :
@@ -173,42 +175,42 @@ private lemma rpow_bound_of_Y_growth
       congr 2
       ring
 
-private def bootstrapExponent (γ : ℝ) : ℕ → ℝ
+def improvedExponent (γ : ℝ) : ℕ → ℝ
   | 0 => 2
-  | n + 1 => γ * bootstrapExponent γ n - 2
+  | n + 1 => γ * improvedExponent γ n - 2
 
-private lemma exists_bootstrapExponent_nonpos (γ : ℝ) (hγ : 0 < γ) (hγ2 : γ < 2) :
-    ∃ n, bootstrapExponent γ n ≤ 0 := by
+lemma exists_improvedExponent_nonpos (γ : ℝ) (hγ : 0 < γ) (hγ2 : γ < 2) :
+    ∃ n, improvedExponent γ n ≤ 0 := by
   let q : ℝ := γ / 2
   have hq : q < 1 := by dsimp [q]; linarith
   obtain ⟨n, hn⟩ := exists_pow_lt_of_lt_one (show 0 < γ⁻¹ by positivity) hq
-  have hbound : ∀ m : ℕ, (∀ k < m, 0 < bootstrapExponent γ k) →
-      bootstrapExponent γ m ≤ 2 * q ^ m := by
+  have hbound : ∀ m : ℕ, (∀ k < m, 0 < improvedExponent γ k) →
+      improvedExponent γ m ≤ 2 * q ^ m := by
     intro m
     induction m with
-    | zero => simp [bootstrapExponent, q]
+    | zero => simp [improvedExponent, q]
     | succ m ih =>
       intro hpos
-      have hprev : bootstrapExponent γ m ≤ 2 * q ^ m :=
+      have hprev : improvedExponent γ m ≤ 2 * q ^ m :=
         ih fun k hk => hpos k (Nat.lt_trans hk (Nat.lt_succ_self m))
-      have ham : 0 < bootstrapExponent γ m := hpos m (Nat.lt_succ_self m)
+      have ham : 0 < improvedExponent γ m := hpos m (Nat.lt_succ_self m)
       have hqpow : q ^ m ≤ 1 := pow_le_one₀ (by dsimp [q]; positivity) hq.le
-      have ham2 : bootstrapExponent γ m ≤ 2 := hprev.trans (by nlinarith)
-      have hga : γ * bootstrapExponent γ m ≤ 4 := by nlinarith
+      have ham2 : improvedExponent γ m ≤ 2 := hprev.trans (by nlinarith)
+      have hga : γ * improvedExponent γ m ≤ 4 := by nlinarith
       calc
-        bootstrapExponent γ (m + 1) = γ * bootstrapExponent γ m - 2 := rfl
-        _ ≤ q * bootstrapExponent γ m := by dsimp [q]; nlinarith
+        improvedExponent γ (m + 1) = γ * improvedExponent γ m - 2 := rfl
+        _ ≤ q * improvedExponent γ m := by dsimp [q]; nlinarith
         _ ≤ q * (2 * q ^ m) := mul_le_mul_of_nonneg_left hprev (by dsimp [q]; positivity)
         _ = 2 * q ^ (m + 1) := by ring
   by_contra! hpos
   have han := hbound n fun k _ => hpos k
-  have hsmall : bootstrapExponent γ n < 2 / γ := by
+  have hsmall : improvedExponent γ n < 2 / γ := by
     calc
-      bootstrapExponent γ n ≤ 2 * q ^ n := han
+      improvedExponent γ n ≤ 2 * q ^ n := han
       _ < 2 * γ⁻¹ := mul_lt_mul_of_pos_left hn (by norm_num)
       _ = 2 / γ := by ring
-  have hnext : bootstrapExponent γ (n + 1) < 0 := by
-    change γ * bootstrapExponent γ n - 2 < 0
+  have hnext : improvedExponent γ (n + 1) < 0 := by
+    change γ * improvedExponent γ n - 2 < 0
     have := (lt_div_iff₀ hγ).1 hsmall
     nlinarith
   exact (not_lt_of_ge (le_of_lt (hpos (n + 1)))) hnext

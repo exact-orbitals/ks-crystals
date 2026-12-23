@@ -1,23 +1,23 @@
-import ThermalCrystals.Defs
+module
+
+public import ThermalCrystals.Defs
 
 /-!
 # Periodic `L^s` potentials (`s > 3/2`) are Kato
 
-For a Bravais lattice `L`, an exponent `s > 3/2` and `v : Cell → ℝ` in `L^s(μcell)`,
-we prove the explicit local Kato modulus bound on balls of radius `0 < r ≤ 1`:
-`∫⁻ y in Metric.ball x r, ENNReal.ofReal (|L.lift v y| / dist x y) ≤ ENNReal.ofReal (C * r ^ (2 - 3 / s) * ‖v‖_{L^s})`
-with an explicit constant `C = katoConst L s` depending only on `L` and `s`, and deduce
-`Kato L v` (`kato_of_memLp`).
+For a lattice `L`, an exponent `s > 3/2` and a potential `v` in `L^s` of the cell, the integral of
+`|v(y)| / |x - y|` over a ball of radius `0 < r ≤ 1` about `x` is at most `C r^(2 - 3/s) ‖v‖_s`,
+with a constant `C` that depends only on `L` and `s`. In particular `v` is in the Kato class.
 -/
 
 open MeasureTheory Set Filter Topology Real
 open scoped ENNReal
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
-/-! ## Part 1: Inverse-distance `L^{s'}` integral on a ball in `ℝ³` -/
+/-! ## Inverse-distance `L^{s'}` integral on a ball in `ℝ³` -/
 
 section BallKernel
 
@@ -174,15 +174,11 @@ lemma lintegral_inv_dist_rpow_ball {s r : ℝ} (hs : 3 / 2 < s) (hr : 0 < r) (x 
 
 end BallKernel
 
-/-! ## Part 2: Periodic lift `L^s` bound on a unit-scale ball -/
+/-! ## Periodic lift `L^s` bound on a unit-scale ball -/
 
 section PeriodicLift
 
 variable (L : Lattice)
-
-/-- Linear coordinate map from physical space `Phys` to reduced coordinates `Fin 3 → ℝ`,
-sending `x` to `L.A⁻¹ *ᵥ x`. -/
-def toCoord (x : Phys) : Fin 3 → ℝ := L.A⁻¹.mulVec (fun j => x j)
 
 /-- Inverse coordinate map `θ ↦ WithLp.toLp 2 (L.A *ᵥ θ)` from `Fin 3 → ℝ` to `Phys`. -/
 def fromCoord (θ : Fin 3 → ℝ) : Phys := WithLp.toLp 2 (L.A.mulVec θ)
@@ -382,7 +378,7 @@ lemma abs_toCoord_sub_le (u v : Phys) (i : Fin 3) :
           (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _)
           (Finset.mem_univ i)
 
-/-- Integer radius of reduced-coordinate cells met by any unit ball. -/
+/-- A number of cells by which a unit ball extends at most in each reduced coordinate. -/
 def cellRadius : ℤ := ⌈invCoordLip L⌉ + 1
 
 lemma cellRadius_pos : 0 < cellRadius L := by
@@ -511,7 +507,7 @@ lemma setLIntegral_lift_ball_le {x : Phys} {r : ℝ} (hr1 : r ≤ 1) {F : Cell �
 
 end PeriodicLift
 
-/-! ## Part 3: Hölder's inequality and the Kato modulus theorem -/
+/-! ## Hölder's inequality and the Kato modulus theorem -/
 
 section KatoTheorem
 
@@ -530,7 +526,8 @@ lemma katoConst_pos (L : Lattice) {s : ℝ} (hs : 3 / 2 < s) : 0 < katoConst L s
 
 /-- **Explicit Kato modulus bound** for periodic `L^s` potentials (`s > 3/2`) on balls of radius
 `0 < r ≤ 1`:
-`∫⁻ y in Metric.ball x r, ENNReal.ofReal (|L.lift v y| / dist x y) ≤ ENNReal.ofReal (katoConst L s * r ^ (2 - 3 / s) * ‖v‖_{L^s})`. -/
+`∫⁻ y in Metric.ball x r, ENNReal.ofReal (|L.lift v y| / dist x y) ≤ ENNReal.ofReal (katoConst L s * r ^ (2 - 3 / s) * ‖v‖_{L^s})`.
+-/
 theorem katoModulus_of_memLp (L : Lattice) {s r : ℝ} (hs : 3 / 2 < s) (hr0 : 0 < r) (hr1 : r ≤ 1)
     {v : Cell → ℝ} (hv : MemLp v (ENNReal.ofReal s) μcell) (x : Phys) :
     ∫⁻ y in Metric.ball x r, ENNReal.ofReal (|L.lift v y| / dist x y) ≤
@@ -539,7 +536,7 @@ theorem katoModulus_of_memLp (L : Lattice) {s r : ℝ} (hs : 3 / 2 < s) (hr0 : 0
   have hs1 : 1 < s := one_lt_of_three_half_lt hs
   have hpq : s.HolderConjugate (conjExp s) := holderConjugate_conjExp hs
   -- Replace `v` by a measurable representative `v₀ =ᵐ[μcell] v`.
-  set v₀ : Cell → ℝ := hv.aestronglyMeasurable.mk v with hv₀def
+  set v₀ : Cell → ℝ := hv.aestronglyMeasurable.mk v
   have hv₀_meas : Measurable v₀ := hv.aestronglyMeasurable.stronglyMeasurable_mk.measurable
   have hvae : v =ᵐ[μcell] v₀ := hv.aestronglyMeasurable.ae_eq_mk
   have hlift_ae : L.lift v =ᵐ[volume] L.lift v₀ := ae_lift_eq_of_ae L hvae
@@ -604,7 +601,7 @@ theorem katoModulus_of_memLp (L : Lattice) {s r : ℝ} (hs : 3 / 2 < s) (hr0 : 0
   unfold katoConst
   ring
 
-/-- **Periodic `L^s` potentials (`s > 3/2`) are Kato** (part of node R1.2). -/
+/-- **Periodic `L^s` potentials (`s > 3/2`) are Kato**. -/
 theorem kato_of_memLp (L : Lattice) {s : ℝ} (hs : 3 / 2 < s) {v : Cell → ℝ}
     (hv : MemLp v (ENNReal.ofReal s) μcell) : Kato L v := by
   refine ⟨hv.aestronglyMeasurable, fun ε hε => ?_⟩
@@ -641,11 +638,5 @@ theorem kato_of_memLp (L : Lattice) {s : ℝ} (hs : 3 / 2 < s) {v : Cell → ℝ
       _ = ε := mul_div_cancel₀ _ hCN_pos.ne'
 
 end KatoTheorem
-
-/-! ## Part 4: Probes -/
-
-section Probes
-
-end Probes
 
 end ThermalCrystals

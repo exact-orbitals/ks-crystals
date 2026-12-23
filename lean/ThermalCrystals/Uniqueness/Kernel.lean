@@ -1,11 +1,16 @@
-import ThermalCrystals.FermiDirac
+module
+
+public import ThermalCrystals.FermiDirac
+
+/-! Sums over a product index set with a doubly stochastic kernel. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- A nonnegative probability-row kernel preserves absolute summability of a
-row function when it is expanded to the full product index set. -/
+/-- If the rows of a nonnegative kernel sum to one, then the double sum of the kernel times a
+function of the row is the sum of the function. -/
 theorem weighted_rows {ι η : Type*} (P : ι → η → ℝ)
     (hP : ∀ i j, 0 ≤ P i j) (hrow : ∀ i, HasSum (P i) 1)
     {f : ι → ℝ} (hf : Summable f) :
@@ -24,7 +29,7 @@ theorem weighted_rows {ι η : Type*} (P : ι → η → ℝ)
   rw [hs.tsum_prod' (fun i => (hrow i).summable.mul_right (f i))]
   exact tsum_congr fun i => by simpa using ((hrow i).mul_right (f i)).tsum_eq
 
-/-- Column version, proved with genuine product summability. -/
+/-- The same statement for the columns. -/
 theorem weighted_columns {ι η : Type*} (P : ι → η → ℝ)
     (hP : ∀ i j, 0 ≤ P i j) (hcol : ∀ j, HasSum (fun i => P i j) 1)
     {f : η → ℝ} (hf : Summable f) :

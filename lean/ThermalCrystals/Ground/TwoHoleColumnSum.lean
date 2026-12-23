@@ -1,12 +1,14 @@
-import ThermalCrystals.Ground.TwoHoleFrozenForm
+module
+
+public import ThermalCrystals.Ground.TwoHoleHeldForm
 
 /-! # Summing the exterior form over ensemble levels and both distinguished spins -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ENNReal InnerProductSpace
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
+open Interacting
 
 private theorem integrate_finite_spin {X : Type*} [MeasurableSpace X] {μ : Measure X} [SFinite μ]
     (F : Fin 2 × X → ℝ) (h : Integrable F (Measure.count.prod μ)) :
@@ -19,11 +21,11 @@ private theorem integrable_finite_spin {X : Type*} [MeasurableSpace X] {μ : Mea
   exact (integrable_prod_iff hF.stronglyMeasurable.aestronglyMeasurable).2
     ⟨ae_of_all _ h, Integrable.of_finite⟩
 
-/-- Fubini's series for a signed integrable real scalar on the physical two-tag column. -/
-theorem hasSum_twoHole_columnIntegral {S : Lattice} {n : ℕ} {F : ColumnIndex' n → ℝ}
-    (hF : Integrable F (columnMeasure' S n)) :
+/-- Fubini's series for a signed integrable real scalar on the two-tag column. -/
+theorem hasSum_twoHole_columnIntegral {S : Lattice} {n : ℕ} {F : TwoColumnIndex n → ℝ}
+    (hF : Integrable F (twoTagColumnMeasure S n)) :
     HasSum (fun k => ∑ σ : Fin 2, ∑ τ : Fin 2, ∫ q, F (k,σ,τ,q) ∂fermionConfigMeasure S n)
-      (∫ p, F p ∂columnMeasure' S n) := by
+      (∫ p, F p ∂twoTagColumnMeasure S n) := by
   let μ := fermionConfigMeasure S n
   let ν := (Measure.count : Measure (Fin 2)).prod μ
   let υ := (Measure.count : Measure (Fin 2)).prod ν
@@ -54,13 +56,13 @@ theorem hasSum_norm_sq_twoHoleSlice {S : Lattice} {n : ℕ} (v : ColumnSpace' S 
   intro β _
   exact norm_sq_toLp (memLp_twoHoleSlice v k α β)
 
-private theorem twoHole_kinetic_hasSum {S : Lattice} {n : ℕ} {c R : Cell} {δ : ℝ}
+theorem twoHole_kinetic_hasSum {S : Lattice} {n : ℕ} {c R : Cell} {δ : ℝ}
     {v : ColumnSpace' S n} (hv : TwoHoleFormDomain c R δ v) :
     HasSum (fun k => ∑ α : Fin 2, ∑ β : Fin 2,
       (sectorKin S (twoHoleSlice v k α β) (twoHoleSlice v k α β)).re) (twoHoleKineticForm v) := by
   let K (k : ℕ) (α β : Fin 2) := sectorKin S (twoHoleSlice v k α β) (twoHoleSlice v k α β)
   have hK (k : ℕ) (α β : Fin 2) : ((K k α β).re : ℂ) = K k α β :=
-    Complex.ext rfl (by simp [K, (sectorKin_self_nonneg S _ (hv.memH1 k α β)).1])
+    Complex.ext rfl (by simp [K, (sectorKin_self_nonneg S _).1])
   have hKe (k : ℕ) : ((∑ α : Fin 2, ∑ β : Fin 2, (K k α β).re : ℝ) : ℂ) =
       ∑ α : Fin 2, ∑ β : Fin 2, K k α β := by push_cast; simp only [hK]
   have hc := (Complex.ofRealCLM.hasSum hv.kin_summable.hasSum).congr_fun (fun k => (hKe k).symm)
@@ -68,10 +70,10 @@ private theorem twoHole_kinetic_hasSum {S : Lattice} {n : ℕ} {c R : Cell} {δ 
   rw [hc.tsum_eq]
   exact hv.kin_summable.hasSum
 
-private theorem integrable_of_twoHole_slice_majorant {S : Lattice} {n : ℕ} (F : ColumnIndex' n → ℝ)
+theorem integrable_of_twoHole_slice_majorant {S : Lattice} {n : ℕ} (F : TwoColumnIndex n → ℝ)
     (hF : Measurable F) (hi : ∀ k α β, Integrable (fun q => F (k,α,β,q)) (fermionConfigMeasure S n))
     (hs : Summable fun k => ∑ α : Fin 2, ∑ β : Fin 2, ∫ q, |F (k,α,β,q)| ∂fermionConfigMeasure S n) :
-    Integrable F (columnMeasure' S n) := by
+    Integrable F (twoTagColumnMeasure S n) := by
   let μ := fermionConfigMeasure S n
   let ν := (Measure.count : Measure (Fin 2)).prod μ
   let υ := (Measure.count : Measure (Fin 2)).prod ν
@@ -98,11 +100,11 @@ theorem twoHole_column_form_lower {S : Lattice} {n : ℕ} {c R : Cell} {δ : ℝ
       Integrable (fun q => P q * ‖u q‖^2) (fermionConfigMeasure S n) ∧
       (∫ q, |P q| *‖u q‖^2 ∂fermionConfigMeasure S n) ≤ a*(sectorKin S u u).re+b*‖u‖^2 ∧
       -D*‖u‖^2 ≤ (sectorKin S u u).re + ∫ q, P q*‖u q‖^2 ∂fermionConfigMeasure S n) :
-    Integrable (fun p : ColumnIndex' n => P p.2.2.2 * ‖v p‖^2) (columnMeasure' S n) ∧
-    -D*‖v‖^2 ≤ twoHoleKineticForm v + ∫ p : ColumnIndex' n, P p.2.2.2 * ‖v p‖^2 ∂columnMeasure' S n := by
+    Integrable (fun p : TwoColumnIndex n => P p.2.2.2 * ‖v p‖^2) (twoTagColumnMeasure S n) ∧
+    -D*‖v‖^2 ≤ twoHoleKineticForm v + ∫ p : TwoColumnIndex n, P p.2.2.2 * ‖v p‖^2 ∂twoTagColumnMeasure S n := by
   obtain ⟨a,_,b,_,H⟩ := h
   let μ := fermionConfigMeasure S n
-  let F (p : ColumnIndex' n) := P p.2.2.2 * ‖v p‖^2
+  let F (p : TwoColumnIndex n) := P p.2.2.2 * ‖v p‖^2
   let K (k : ℕ) (α β : Fin 2) := (sectorKin S (twoHoleSlice v k α β) (twoHoleSlice v k α β)).re
   let m (k : ℕ) (α β : Fin 2) := ‖twoHoleSlice v k α β‖^2
   have hF : Measurable F := (hP.comp (measurable_snd.comp (measurable_snd.comp measurable_snd))).mul
@@ -116,7 +118,7 @@ theorem twoHole_column_form_lower {S : Lattice} {n : ℕ} {c R : Cell} {δ : ℝ
   have hkin := twoHole_kinetic_hasSum hv
   have hmass := hasSum_norm_sq_twoHoleSlice v
   have hs := ((hkin.mul_left a).add (hmass.mul_left b)).summable
-  have iF : Integrable F (columnMeasure' S n) := by
+  have iF : Integrable F (twoTagColumnMeasure S n) := by
     apply integrable_of_twoHole_slice_majorant F hF hi
     apply hs.of_nonneg_of_le (fun _ => Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ =>
       integral_nonneg fun _ => abs_nonneg _)

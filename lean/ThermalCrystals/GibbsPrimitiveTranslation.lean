@@ -1,25 +1,28 @@
-import ThermalCrystals.GibbsEigenBlocks
-import ThermalCrystals.GibbsFieldComparison
+module
 
-/-! # Primitive translations on the actual canonical graph -/
-noncomputable section
+public import ThermalCrystals.GibbsEigenBlocks
+public import ThermalCrystals.GibbsFieldComparison
+public import ThermalCrystals.GibbsCellMass
+
+/-! The Gibbs law of a supercell is invariant under primitive translations. A translation maps
+each eigenspace to itself, and by Bessel's inequality it does not increase the density of the
+eigenspace. Applied to the inverse translation, this gives equality. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Filter Topology
 open scoped ComplexConjugate ENNReal
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 variable {N : ℕ}
 
-private def leftShift (t : Cell) (x : SectorConfig N) : SectorConfig N :=
-  fun i => (t+(x i).1,(x i).2)
-
 private theorem leftShift_preserving (S : Lattice) (t : Cell) :
-    MeasurePreserving (leftShift (N:=N) t) (fermionConfigMeasure S N) (fermionConfigMeasure S N) := by
+    MeasurePreserving (shifted (N:=N) t) (fermionConfigMeasure S N) (fermionConfigMeasure S N) := by
   have h : MeasurePreserving (t+·) μcell μcell := by unfold μcell; exact measurePreserving_add_left _ t
   exact measurePreserving_pi (fun _ => spaceSpinMeasure S) (fun _ => spaceSpinMeasure S)
     (fun _ => (h.smul_measure _).prod (MeasurePreserving.id (Measure.count : Measure (Fin 2))))
 
-private theorem shift_eq (t : Cell) : leftShift (N:=N) t = translateConfig t := by
+private theorem shift_eq (t : Cell) : shifted (N:=N) t = translateConfig t := by
   funext x i
-  simp only [leftShift,translateConfig,add_comm]
+  simp only [shifted,translateConfig,add_comm]
 
 theorem translateConfig_preserving (S : Lattice) (t : Cell) :
     MeasurePreserving (translateConfig (N:=N) t) (fermionConfigMeasure S N) (fermionConfigMeasure S N) :=
@@ -45,19 +48,20 @@ private theorem trace_translate (S : Lattice) (T : SpinTrace N) (t : Cell) (f : 
         (Lp.compMeasurePreserving_comp_apply f mp (leftShift_preserving S t))
     rw [comm,(mem_fermionSpace f).mp hf σ,map_smul]
 
-private def phase (n : SectorFreq N) (t : Cell) : ℂ := ∏ i, UnitAddTorus.mFourier (n i) t
+/-- The phase of a plane wave under a translation of all electrons. -/
+def translatePhase (n : SectorFreq N) (t : Cell) : ℂ := ∏ i, UnitAddTorus.mFourier (n i) t
 
-private theorem phase_norm (n : SectorFreq N) (t : Cell) : ‖phase n t‖=1 := by
-  simp [phase,norm_prod,norm_mFourier_apply]
+theorem translatePhase_norm (n : SectorFreq N) (t : Cell) : ‖translatePhase n t‖=1 := by
+  simp [translatePhase,norm_prod,norm_mFourier_apply]
 
-private theorem mode_shift (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) (t : Cell) :
-    spatialTranslate S t (sectorMode S s n) = phase n t • sectorMode S s n := by
+private theorem mode_translate (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) (t : Cell) :
+    spatialTranslate S t (sectorMode S s n) = translatePhase n t • sectorMode S s n := by
   apply Lp.ext
   filter_upwards [spatialTranslate_config_ae S t (sectorMode S s n),
     (translateConfig_preserving S t).quasiMeasurePreserving.ae (sectorMode_apply_ae S s n),
-    Lp.coeFn_smul (phase n t) (sectorMode S s n),sectorMode_apply_ae S s n] with x hx hy hz hw
+    Lp.coeFn_smul (translatePhase n t) (sectorMode S s n),sectorMode_apply_ae S s n] with x hx hy hz hw
   rw [hx,hy,hz]
-  change sectorModeValue S s n (translateConfig t x) = phase n t*(sectorMode S s n x)
+  change sectorModeValue S s n (translateConfig t x) = translatePhase n t*(sectorMode S s n x)
   rw [hw]
   change (∏ i, (constantOrbitalValue S * UnitAddTorus.mFourier (n i) ((x i).1+t)) *
       (if (x i).2=s i then (1:ℂ) else 0)) = (∏ i, UnitAddTorus.mFourier (n i) t) *
@@ -71,35 +75,30 @@ private theorem mode_shift (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) (
   rw [χ]
   ring
 
-private theorem coeff_shift (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) (t : Cell)
+theorem sectorCoeff_spatialTranslate (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) (t : Cell)
     (f : SpaceSpinL2 S N) :
-    sectorCoeff S (spatialTranslate S t f) s n = phase n t * sectorCoeff S f s n := by
+    sectorCoeff S (spatialTranslate S t f) s n = translatePhase n t * sectorCoeff S f s n := by
   have h := (spatialTranslate S t).inner_map_map (sectorMode S s n) f
-  rw [mode_shift,inner_smul_left] at h
-  have cancel : phase n t * conj (phase n t) = 1 := by rw [Complex.mul_conj']; simp [phase_norm]
+  rw [mode_translate,inner_smul_left] at h
+  have cancel : translatePhase n t * conj (translatePhase n t) = 1 := by rw [Complex.mul_conj']; simp [translatePhase_norm]
   unfold sectorCoeff
   rw [← h,← mul_assoc,cancel,one_mul]
 
 theorem spatialTranslate_memH2 (S : Lattice) (t : Cell) (f : SpaceSpinL2 S N)
     (hf : sectorMemH2 S f) : sectorMemH2 S (spatialTranslate S t f) := by
   intro s
-  simpa only [coeff_shift,norm_mul,phase_norm,one_mul] using
+  simpa only [sectorCoeff_spatialTranslate,norm_mul,translatePhase_norm,one_mul] using
     (show Summable (fun n => (1+2*sectorSymbol S n)^2 * ‖sectorCoeff S f s n‖^2) from hf s)
 
 theorem spatialTranslate_kinOp (S : Lattice) (t : Cell) (f : SpaceSpinL2 S N) (hf : sectorMemH2 S f) :
     sectorKinOp S (spatialTranslate S t f) (spatialTranslate_memH2 S t f hf) =
       spatialTranslate S t (sectorKinOp S f hf) := by
-  let u := sectorKinOp S (spatialTranslate S t f) (spatialTranslate_memH2 S t f hf)
-  let v := spatialTranslate S t (sectorKinOp S f hf)
-  have hs (s n) : sectorCoeff S u s n = sectorCoeff S v s n := by
-    simp only [u,v,coeff_shift,sectorCoeff_kinOp]
-    ring
-  have trunc (m) : sectorTruncate S m u = sectorTruncate S m v := by simp only [sectorTruncate,hs]
-  exact tendsto_nhds_unique (sectorTruncate_tendsto_L2 S u)
-    ((sectorTruncate_tendsto_L2 S v).congr (fun m => (trunc m).symm))
+  refine sector_ext_coeff S fun s n => ?_
+  simp only [sectorCoeff_spatialTranslate,sectorCoeff_kinOp]
+  ring
 
-/-- Every translated eigenvector lies in the same finite physical energy
-block. The translation acts on the actual bare Hamiltonian of the trace. -/
+/-- The translate of an eigenvector by a primitive period is a combination of eigenvectors with
+the same energy. -/
 theorem GibbsCell.translated_block {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
     {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (t : Cell) (ht : l • t=0) (i : ℕ) :
     let S := Λ.supercell l hl
@@ -115,9 +114,7 @@ theorem GibbsCell.translated_block {Λ : Lattice} {M : NeutralMotif Λ} {β : �
   rw [spatialTranslate_kinOp S t f g,hu,hk,← coulomb_primitive_translation M l hl B.green t ht x]
   exact he
 
-/-- The canonical configuration measure is invariant under every primitive
-translation. Finite energy blocks have constant Boltzmann weight, and the
-comparison of their local densities applies even at exact degeneracies. -/
+/-- The Gibbs law of the configuration is invariant under primitive translations. -/
 theorem GibbsCell.configurationLaw_primitive {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
     {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (t : Cell) (ht : l • t=0) :
     Measure.map (translateConfig t) B.configurationLaw = B.configurationLaw := by
@@ -188,4 +185,4 @@ theorem GibbsCell.configurationLaw_primitive {Λ : Lattice} {M : NeutralMotif Λ
     exact (grp mc e).le.trans ((mul_le_mul_of_nonneg_left (blockBound e) bot_le).trans_eq (grp m e).symm)
   · rw [Measure.map_apply hT.measurable MeasurableSet.univ,Set.preimage_univ]
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

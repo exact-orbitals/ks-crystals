@@ -1,9 +1,11 @@
-import ThermalCrystals.Ground.ColumnGaussRellich
+module
+
+public import ThermalCrystals.Ground.ColumnGaussRellich
 
 /-!
-# Second Gaussian moment and the derivative of the Gaussian frequency (PM)
+# Second Gaussian moment and the derivative of the Gaussian frequency
 
-For the actual tagged column `F = GroundCell.column` with density `n = ‖F‖²` lifted
+For the tagged column `F = GroundCell.column` with density `n = ‖F‖²` lifted
 periodically to physical space, a centre `c` and a radius `r > 0`, write
 
   `μ_k(r) = ∫ |x|^k k_r(x) n(c + x) dx`   (`GroundCell.gaussMoment`),
@@ -25,7 +27,7 @@ Proved here, with no equation of motion used:
   (`GroundCell.pure_moment_identity`).
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Filter
 
@@ -232,10 +234,8 @@ private theorem integral_sq_div_cube (E : GroundCell M l hl) (c : Phys) (s : ℝ
   simp only
   ring
 
-/-- The derivative of the Gaussian mass (`hasDerivAt_gaussMass`) is `μ₂(r)/r³`. The identity
-is linearity of the integral and does not use the positivity of `r`; the hypothesis is kept so
-that the statement has the same shape as its neighbours. -/
-theorem gaussMoment_two_div_eq (E : GroundCell M l hl) (c : Phys) {r : ℝ} (_hr : 0 < r) :
+/-- The derivative of the Gaussian mass (`hasDerivAt_gaussMass`) is `μ₂(r)/r³`. -/
+theorem gaussMoment_two_div_eq (E : GroundCell M l hl) (c : Phys) {r : ℝ} :
     (∫ x : Phys, (‖x‖ ^ 2 / r ^ 3) * gaussKernel r x *
       (Λ.supercell l hl).lift (fun y => ‖E.column y‖ ^ 2) (c + x)) = E.gaussMoment c 2 r / r ^ 3 :=
   integral_sq_div_cube E c r
@@ -303,7 +303,7 @@ theorem frequency_gaussMass_eq (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr 
   have hpos : 0 < (E.gaussMass c r).toReal :=
     ENNReal.toReal_pos (E.gaussMass_pos c r).ne' (E.gaussMass_lt_top c hr).ne
   have hD := E.hasDerivAt_gaussMass c hr
-  rw [E.gaussMoment_two_div_eq c hr] at hD
+  rw [E.gaussMoment_two_div_eq c] at hD
   rw [frequency_eq hD hpos hr]
   have hr0 : r ≠ 0 := hr.ne'
   have hm0 : (E.gaussMass c r).toReal ≠ 0 := hpos.ne'
@@ -319,7 +319,7 @@ theorem hasDerivAt_frequency_gaussMass (E : GroundCell M l hl) (c : Phys) {r : �
   have hpos (s : ℝ) (hs : 0 < s) : 0 < (E.gaussMass c s).toReal :=
     ENNReal.toReal_pos (E.gaussMass_pos c s).ne' (E.gaussMass_lt_top c hs).ne
   have hM := E.hasDerivAt_gaussMass c hr
-  rw [E.gaussMoment_two_div_eq c hr] at hM
+  rw [E.gaussMoment_two_div_eq c] at hM
   have hA := E.hasDerivAt_gaussMoment_two c hr
   have hr0 : r ≠ 0 := hr.ne'
   have hm0 : (E.gaussMass c r).toReal ≠ 0 := (hpos r hr).ne'
@@ -340,7 +340,7 @@ theorem hasDerivAt_frequency_gaussMass (E : GroundCell M l hl) (c : Phys) {r : �
   · field_simp
     ring
 
-/-- **Pure moment identity** (PM):
+/-- **Pure moment identity**:
 `r N' = -2 N² + (9 M - 8 μ₂/r² + μ₄/r⁴)/(2 M)`. -/
 theorem pure_moment_identity (E : GroundCell M l hl) (c : Phys) {r D : ℝ} (hr : 0 < r)
     (hD : HasDerivAt (frequency fun s => (E.gaussMass c s).toReal) D r) :

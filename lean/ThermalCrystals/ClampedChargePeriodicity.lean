@@ -1,38 +1,36 @@
-import ThermalCrystals.UniformSelfSource
-import ThermalCrystals.NeutralMotif
+module
 
-/-! # Exact primitive repetition of the smeared clamped nuclear charge -/
-noncomputable section
+public import ThermalCrystals.SmearedSelfEnergy
+public import ThermalCrystals.NeutralMotif
+public import ThermalCrystals.CellCoordinates
+
+/-! # The smeared nuclear charge of a supercell is periodic with respect to the primitive lattice
+-/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ContDiff
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-private abbrev Index3 := Fin 3 → ℤ
-private abbrev Copies (l : ℕ) := Fin 3 → Fin l
-private def indexNeg : Index3 ≃ Index3 := ⟨Neg.neg, Neg.neg, neg_neg, neg_neg⟩
+abbrev Copies (l : ℕ) := Fin 3 → Fin l
+/-- The map `n ↦ -n`. -/
+private def indexNeg : FourierMode ≃ FourierMode := ⟨Neg.neg, Neg.neg, neg_neg, neg_neg⟩
 
 /-- Decompose every primitive lattice image uniquely as a supercell image
 minus the position of one nucleus-copy index. -/
-private def copyImage (l : ℕ) [NeZero l] : Copies l × Index3 ≃ Index3 :=
+private def copyImage (l : ℕ) [NeZero l] : Copies l × FourierMode ≃ FourierMode :=
   let split := (Equiv.piCongrRight (fun _ : Fin 3 => Int.divModEquiv l)).trans
     (Equiv.arrowProdEquivProdArrow (Fin 3) (fun _ => ℤ) (fun _ => Fin l))
   (Equiv.prodComm _ _).trans ((Equiv.prodCongr indexNeg (Equiv.refl _)).trans
     (split.symm.trans indexNeg))
 
-private theorem copyImage_apply (l : ℕ) [NeZero l] (j : Copies l) (m : Index3) (i : Fin 3) :
+private theorem copyImage_apply (l : ℕ) [NeZero l] (j : Copies l) (m : FourierMode) (i : Fin 3) :
     copyImage l (j,m) i = m i * l - (j i : ℤ) := by
   change -(-m i * (l : ℤ) + (j i : ℤ)) = _
   ring
 
-private theorem fromCoord_add' (S : Lattice) (x y : Fin 3 → ℝ) :
-    fromCoord S (x+y) = fromCoord S x + fromCoord S y := by
-  simp only [fromCoord, Matrix.mulVec_add, WithLp.toLp_add]
-private theorem fromCoord_sub' (S : Lattice) (x y : Fin 3 → ℝ) :
-    fromCoord S (x-y) = fromCoord S x - fromCoord S y := by
-  simp only [fromCoord, Matrix.mulVec_sub, WithLp.toLp_sub]
-
-/-- Sum over the actual nuclear positions of a single motif site. This is a
-pointwise identity in physical coordinates and holds even on cell faces. -/
+/-- The smeared charges of all copies of one motif site in the supercell add up to the periodic
+smeared charge of the primitive lattice, at every point. -/
 theorem periodized_nuclear_site (Λ : Lattice) (M : NeutralMotif Λ) (η : NeutralSmear)
     (l : ℕ) (hl : 1 ≤ l) (a : M.Site) (v : Phys) :
     let S := Λ.supercell l hl
@@ -42,19 +40,19 @@ theorem periodized_nuclear_site (Λ : Lattice) (M : NeutralMotif Λ) (η : Neutr
   intro S
   let _ : NeZero l := ⟨by omega⟩
   let u := toCoord Λ (v-M.site a)
-  let g := fun m : Index3 => η.profile (fromCoord Λ (u + fun i => (m i : ℝ)))
+  let g := fun m : FourierMode => η.profile (fromCoord Λ (u + fun i => (m i : ℝ)))
   let e := copyImage l
   have hs : Summable (g ∘ e) := e.summable_iff.mpr (summable_smear_translates Λ η u)
   have each (j : Copies l) :
       periodizedSmear S η.profile (toCell (toCoord S v) - toCell (toCoord S (M.nuclearPosition l j a))) =
-      ∑' m : Index3, g (e (j,m)) := by
+      ∑' m : FourierMode, g (e (j,m)) := by
     have sub (p q : Fin 3 → ℝ) : toCell p - toCell q = toCell (p-q) := rfl
     rw [sub, periodizedSmear_toCell]
     apply tsum_congr
     intro m
     apply congrArg η.profile
-    rw [fromCoord_add', fromCoord_sub', fromCoord_toCoord, fromCoord_toCoord,
-      fromCoord_add', fromCoord_toCoord]
+    rw [fromCoord_add, fromCoord_sub, fromCoord_toCoord, fromCoord_toCoord,
+      fromCoord_add, fromCoord_toCoord]
     have scale : fromCoord S (fun i => (m i : ℝ)) =
         fromCoord Λ (fun i => (m i : ℝ) * l) := by
       simp only [fromCoord, S, Lattice.supercell, Matrix.smul_mulVec]
@@ -71,17 +69,16 @@ theorem periodized_nuclear_site (Λ : Lattice) (M : NeutralMotif Λ) (η : Neutr
       simp [e, copyImage_apply]
     change v - M.nuclearPosition l j a + fromCoord S (fun i => (m i : ℝ)) =
       v - M.site a + fromCoord Λ (fun i => (e (j,m) i : ℝ))
-    rw [scale, shift, split, fromCoord_sub']
+    rw [scale, shift, split, fromCoord_sub]
     abel
   simp_rw [each]
   calc
-    _ = ∑' j : Copies l, ∑' m : Index3, g (e (j,m)) := (tsum_fintype _).symm
+    _ = ∑' j : Copies l, ∑' m : FourierMode, g (e (j,m)) := (tsum_fintype _).symm
     _ = ∑' jm, (g ∘ e) jm := (hs.tsum_prod' (fun j => hs.prod_factor j)).symm
     _ = ∑' m, g m := e.tsum_eq g
     _ = _ := (periodizedSmear_toCell Λ η.profile u).symm
 
-/-- All clamped sites of one supercell in exactly the order used by the
-full configuration charge list. -/
+/-- All nuclear charges of the supercell with their positions, in the order of `chargeList`. -/
 def clampedCharges {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) :
     List (ℝ × Cell) := by
   classical
@@ -89,6 +86,7 @@ def clampedCharges {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l)
   exact ((Finset.univ : Finset ((Fin 3 → Fin l) × M.Site)).toList.map fun ja =>
     (M.charge ja.2, toCell (toCoord (Λ.supercell l hl) (M.nuclearPosition l ja.1 ja.2))))
 
+/-- The smeared nuclear charge on the primitive cell. -/
 def primitiveNuclearDensity {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSmear)
     (θ : Cell) : ℝ := by
   let _ := M.fintypeSite
@@ -125,8 +123,7 @@ theorem fold_toCell (l : ℕ) (x : Fin 3 → ℝ) :
   change l • (x i : UnitAddCircle) = (((l : ℝ)*x i : ℝ) : UnitAddCircle)
   rw [← AddCircle.coe_nsmul, nsmul_eq_mul]
 
-/-- Multiplication by the number of primitive cells along each axis
-preserves normalized torus volume, for every positive supercell size. -/
+/-- Multiplication by `l` on the unit torus preserves its volume. -/
 theorem cellFold_preserving (l : ℕ) (hl : 1 ≤ l) :
     MeasurePreserving (fun θ : Cell => l • θ) μcell μcell := by
   let _ : μcell.IsAddHaarMeasure := by unfold μcell; infer_instance
@@ -162,6 +159,7 @@ theorem integral_fold (l : ℕ) (hl : 1 ≤ l) {f : Cell → ℝ} (hf : Continuo
   simpa only [mp.map_eq] using
     (integral_map (μ := μcell) mp.measurable.aemeasurable hf.aestronglyMeasurable).symm
 
+/-- The nuclear charges of the motif with their positions in the primitive cell. -/
 def motifCharges {Λ : Lattice} (M : NeutralMotif Λ) : List (ℝ × Cell) := by
   classical
   let _ := M.fintypeSite
@@ -189,4 +187,4 @@ theorem clamped_charge_fold {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSm
     primitiveNuclearDensity M η (l • toCell (toCoord S (fromCoord S u))) at h
   simpa only [toCoord_fromCoord] using h
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

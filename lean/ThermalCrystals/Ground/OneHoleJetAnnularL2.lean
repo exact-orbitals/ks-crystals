@@ -1,26 +1,18 @@
-import ThermalCrystals.Ground.OneHoleResidualAnnularTest
-import ThermalCrystals.Ground.PartialWaveLiftDomain
+module
 
-/-!
-# The annular test against `L²` columns, and the lifted-annulus shell transfer
+public import ThermalCrystals.Ground.OneHoleResidualAnnularTest
+public import ThermalCrystals.Ground.PartialWaveLiftDomain
 
-Two estimates for piece 1 of the one-hole residual increment (J4).
+/-! Annular tests of lifted columns are bounded by their shell mass, including the columns obtained
+from gauged angular coefficients. -/
 
-* `oneHoleResidualAnnularTest_L2_bound`: if a column has mass at most `A² ε^{2k+3}` on the
-  annulus `3ε/5 ≤ ‖X‖ ≤ 4ε/5` of the lifted space, its tested average is integrable and at most
-  `√c₂ · A`, with `c₂` the squared mass of the unit test.
-* `oneHole_gauged_annulus_le_shell`: the lifted-annulus mass of the gauged angular coefficient
-  `e^{κ‖X‖} ‖X‖^{-k} angCoeff_{k,a} F ‖X‖` is at most the sphere area times `e^{2|κ|ε}` times the
-  physical shell mass of `F` on the same radii.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set
 open scoped ENNReal
 namespace ThermalCrystals.Ground
 
 /-- The annulus `3ε/5 ≤ ‖X‖ ≤ 4ε/5` that carries the annular test at scale `ε`. -/
-def oneHoleAnnulus (k : ℕ) (ε : ℝ) : Set (PartialWaveSpace k) :=
+def oneHoleAnnulus (k : ℕ) (ε : ℝ) : Set (MixedSobolev.PartialWaveSpace k) :=
   {X | (3 / 5 : ℝ) * ε ≤ ‖X‖ ∧ ‖X‖ ≤ (4 / 5 : ℝ) * ε}
 
 theorem measurableSet_oneHoleAnnulus (k : ℕ) (ε : ℝ) : MeasurableSet (oneHoleAnnulus k ε) :=
@@ -28,7 +20,7 @@ theorem measurableSet_oneHoleAnnulus (k : ℕ) (ε : ℝ) : MeasurableSet (oneHo
     (measurableSet_le measurable_norm measurable_const)
 
 /-- The test at scale `ε` is the unit test rescaled with the normalization `ε^{-(2k+3)}`. -/
-theorem oneHoleResidualAnnularTest_scale (k : ℕ) (ε : ℝ) (X : PartialWaveSpace k) :
+theorem oneHoleResidualAnnularTest_scale (k : ℕ) (ε : ℝ) (X : MixedSobolev.PartialWaveSpace k) :
     oneHoleResidualAnnularTest k ε X =
       (ε ^ (2 * k + 3))⁻¹ * oneHoleResidualAnnularTest k 1 (ε⁻¹ • X) := by
   simp only [oneHoleResidualAnnularTest, one_pow, inv_one, one_smul, one_mul]
@@ -38,7 +30,7 @@ theorem oneHoleResidualAnnularTest_scale (k : ℕ) (ε : ℝ) (X : PartialWaveSp
 theorem oneHoleResidualAnnularTest_sq_integral (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
     (∫ X, oneHoleResidualAnnularTest k ε X ^ 2) =
       (ε ^ (2 * k + 3))⁻¹ * ∫ X, oneHoleResidualAnnularTest k 1 X ^ 2 := by
-  have hdim : Module.finrank ℝ (PartialWaveSpace k) = 2 * k + 3 := by simp
+  have hdim : Module.finrank ℝ (MixedSobolev.PartialWaveSpace k) = 2 * k + 3 := by simp
   simp_rw [oneHoleResidualAnnularTest_scale k ε, mul_pow]
   rw [integral_const_mul,
     Measure.integral_comp_inv_smul_of_nonneg volume
@@ -52,7 +44,7 @@ annulus of scale `ε` is at most `A² ε^{2k+3}`, then the tested average of `u`
 at most `√c₂ · A`, where `c₂` is the squared mass of the unit test. -/
 theorem oneHoleResidualAnnularTest_L2_bound (k : ℕ) {H : Type*} [NormedAddCommGroup H]
     [NormedSpace ℝ H] {ε A : ℝ} (hε : 0 < ε) (hA : 0 < A)
-    {u : PartialWaveSpace k → H} (hu : AEStronglyMeasurable u volume)
+    {u : MixedSobolev.PartialWaveSpace k → H} (hu : AEStronglyMeasurable u volume)
     (hint : IntegrableOn (fun X => ‖u X‖ ^ 2) (oneHoleAnnulus k ε) volume)
     (hmass : (∫ X in oneHoleAnnulus k ε, ‖u X‖ ^ 2) ≤ A ^ 2 * ε ^ (2 * k + 3)) :
     let f := fun X => oneHoleResidualAnnularTest k ε X • u X
@@ -71,7 +63,7 @@ theorem oneHoleResidualAnnularTest_L2_bound (k : ℕ) {H : Type*} [NormedAddComm
   have hc2 : 0 ≤ ∫ X, oneHoleResidualAnnularTest k 1 X ^ 2 :=
     integral_nonneg fun _ => sq_nonneg _
   have hn : 0 < ε ^ (2 * k + 3) := pow_pos hε _
-  let g : PartialWaveSpace k → ℝ := (oneHoleAnnulus k ε).indicator fun X => ‖u X‖ ^ 2
+  let g : MixedSobolev.PartialWaveSpace k → ℝ := (oneHoleAnnulus k ε).indicator fun X => ‖u X‖ ^ 2
   have hg : Integrable g volume := hint.integrable_indicator (measurableSet_oneHoleAnnulus k ε)
   have hφ0 : ∀ X, X ∉ oneHoleAnnulus k ε → oneHoleResidualAnnularTest k ε X = 0 := fun X hX =>
     image_eq_zero_of_notMem_tsupport fun h => hX (hts h)
@@ -113,7 +105,7 @@ theorem oneHoleResidualAnnularTest_L2_bound (k : ℕ) {H : Type*} [NormedAddComm
     rw [integral_indicator (measurableSet_oneHoleAnnulus k ε)]
     exact hmass
   by_cases hc : (∫ X, oneHoleResidualAnnularTest k 1 X ^ 2) = 0
-  · -- degenerate unit test: let the parameter grow
+  · -- For a test of zero squared mass, let the free parameter tend to infinity.
     refine le_of_forall_pos_lt_add fun η hη => ?_
     have := key (A ^ 2 * ε ^ (2 * k + 3) / η) (by positivity)
     rw [hc, mul_zero, mul_zero, zero_add] at this
@@ -183,7 +175,7 @@ theorem oneHole_gauged_annulus_le_shell (k : ℕ) (a : Fin (2 * k + 1)) (F : Phy
       (stronglyMeasurable_angCoeff ⟨k, a⟩ sm)).indicator hI
   have lhs : (∫⁻ X in oneHoleAnnulus k ε,
       ‖(Real.exp (κ * ‖X‖) * (‖X‖ ^ k)⁻¹) • angCoeff ⟨k, a⟩ F ‖X‖‖ₑ ^ 2) =
-      ∫⁻ z : PartialWaveSpace k, ‖(‖z‖⁻¹) ^ k • A ‖z‖‖ₑ ^ 2 := by
+      ∫⁻ z : MixedSobolev.PartialWaveSpace k, ‖(‖z‖⁻¹) ^ k • A ‖z‖‖ₑ ^ 2 := by
     rw [← lintegral_indicator (measurableSet_oneHoleAnnulus k ε)]
     refine lintegral_congr fun z => ?_
     by_cases hz : z ∈ oneHoleAnnulus k ε

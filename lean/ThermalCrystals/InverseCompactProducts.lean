@@ -1,32 +1,29 @@
-import ThermalCrystals.Passage
-import ThermalCrystals.PhysicalH1Embedding
-import Mathlib.MeasureTheory.Function.UniformIntegrable
+module
 
-/-!
-# Compact families of potential-form tests
+public import ThermalCrystals.SpectralLimitCompactness
+public import ThermalCrystals.H1Embedding
+public import Mathlib.MeasureTheory.Function.UniformIntegrable
 
-On the unit Haar cell the
-Rellich subsequence converges in measure. A higher finite moment gives uniform
-integrability at every strictly lower exponent, so the *same* subsequence
-converges in the required strong topology. The Fourier energy and its radius
-are independent of the Bloch parameter.
+/-! Compactness of the products `f̄ g` with `f` and `g` in a ball of `H¹` of the cell. A bounded
+set in `H¹` is compact in every `L^q` below an exponent `s` for which the `L^s` norms are bounded.
 -/
 
 open MeasureTheory Set Filter Topology
 open scoped ENNReal NNReal
 
-noncomputable section
+@[expose] public noncomputable section
 
-namespace ThermalCrystals.Passage
+namespace ThermalCrystals.SpectralLimit
 
 /-- The Fourier energy used in the cell Rellich theorem. -/
 def fourierEnergy (f : Cell → ℂ) : ℝ :=
   ∑' n, (1 + ∑ i, (n i : ℝ) ^ 2) * ‖coeff f n‖ ^ 2
 
-/-- The same Fourier-energy ball viewed as classes in a specified Lebesgue space. -/
+/-- The ball of `H¹` with squared norm at most `C`, as a subset of `L^q`. -/
 def fourierBall (q : ℝ≥0∞) (C : ℝ) : Set (Lp ℂ q μcell) :=
   {f | MemH1 (f : Cell → ℂ) ∧ fourierEnergy f ≤ C}
 
+/-- A sequence bounded in `L^s` is uniformly integrable in `L^q` for `q < s`. -/
 theorem unifIntegrable_of_higher_moment {q s : ℝ≥0∞} (hq : 1 ≤ q)
     (hqs : q < s) (hs : s ≠ ∞) (f : ℕ → Cell → ℂ)
     (hm : ∀ n, AEStronglyMeasurable (f n) μcell)
@@ -56,7 +53,7 @@ theorem unifIntegrable_of_higher_moment {q s : ℝ≥0∞} (hq : 1 ≤ q)
     _ ≤ B * ε ^ a := mul_le_mul'
       ((eLpNorm_restrict_le _ _ _ _).trans (hb n)) (ENNReal.rpow_le_rpow ht ha.le)
 
-/-- Compactness in a stronger topology than L², with an arbitrary finite moment above it. -/
+/-- If the ball of `H¹` is bounded in `L^s`, it is compact in `L^q` for every finite `q < s`. -/
 theorem isCompact_fourierBall_of_higher_moment {q s : ℝ≥0∞} [hq : Fact (1 ≤ q)]
     (hqs : q < s) (hs : s ≠ ∞) (C : ℝ)
     (hbound : ∃ B : ℝ≥0, ∀ f : Cell → ℂ, MemH1 f → fourierEnergy f ≤ C →
@@ -87,25 +84,19 @@ theorem isCompact_fourierBall_of_higher_moment {q s : ℝ≥0∞} [hq : Fact (1 
   filter_upwards [heq] with θ hθ
   simp only [Pi.sub_apply, Function.comp_apply, hθ]
 
-/-- The actual conjugate-product classes entering the potential form. -/
+/-- The products `f̄ g` with `f` and `g` in the ball of `H¹`, as a subset of `L^t` with `1/t =
+2/q`. -/
 def formProducts (q t : ℝ≥0∞) [ENNReal.HolderTriple q q t] [Fact (1 ≤ q)] [Fact (1 ≤ t)]
     (C : ℝ) : Set (Lp ℂ t μcell) :=
   (fun z : Lp ℂ q μcell × Lp ℂ q μcell ↦
     ((ContinuousLinearMap.mul ℝ ℂ).comp (Complex.conjCLE : ℂ →L[ℝ] ℂ)).holderL
       μcell q q t z.1 z.2) '' (fourierBall q C ×ˢ fourierBall q C)
 
+/-- The set of these products is compact, as a continuous image of a compact set. -/
 theorem isCompact_formProducts_of_ball (q t : ℝ≥0∞) [ENNReal.HolderTriple q q t]
     [Fact (1 ≤ q)] [Fact (1 ≤ t)] (C : ℝ) (h : IsCompact (fourierBall q C)) :
     IsCompact (formProducts q t C) :=
   (h.prod h).image (((ContinuousLinearMap.mul ℝ ℂ).comp
     (Complex.conjCLE : ℂ →L[ℝ] ℂ)).holderL μcell q q t).continuous₂
 
-private instance : Fact (1 ≤ (3 / 2 : ℝ≥0∞)) :=
-  ⟨by apply (ENNReal.toReal_le_toReal (by simp) (by finiteness)).mp; norm_num [ENNReal.toReal_div]⟩
-
-private instance : ENNReal.HolderTriple 3 3 (3 / 2) := by
-  constructor
-  apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by rw [ENNReal.inv_ne_top]; exact (zero_lt_one.trans_le (Fact.out : 1 ≤ (3 / 2 : ℝ≥0∞))).ne')).mp
-  norm_num [ENNReal.toReal_add, ENNReal.toReal_inv, ENNReal.toReal_div]
-
-end ThermalCrystals.Passage
+end ThermalCrystals.SpectralLimit

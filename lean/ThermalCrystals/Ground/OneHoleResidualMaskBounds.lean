@@ -1,26 +1,21 @@
-import ThermalCrystals.Ground.OneHoleResidualSourceStatements
-import ThermalCrystals.Ground.GenericAngularSpectatorMaskScale
-import ThermalCrystals.Ground.AuxiliaryHoleRemoval
+module
+
+public import ThermalCrystals.Ground.OneHoleResidualSourceForms
+public import ThermalCrystals.Ground.AngularSpectatorMaskScale
+public import ThermalCrystals.Ground.NuclearCutoffLoss
 
 /-! # Physical support and size of the diagonal one-hole mask derivatives -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Metric Set
 open scoped Topology
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary PhysicalSpectator GateKinetic Transport
-open private profile profile_smooth profile_compact compact_jets alongFactor factor_on_axis
-  factor_curve along_large from ThermalCrystals.Ground.GenericAngularSpectatorMaskScale
-open private oneHoleFactorDeriv oneHoleFactorSecondDeriv oneHoleFactorDeriv_proj
-  oneHoleFactorAlong
-  from ThermalCrystals.Ground.OneHoleFrozenForm
-open private greenProjection_openQuotient greenProjection_zero
-  from ThermalCrystals.GreenLocalRepresentative
+open Interacting Spectator SmoothMultiplier Transport
 
-private theorem oneHoleFactorSecondDeriv_eq_axis (S : Lattice) (c θ : Cell) (δ : ℝ) (j : Fin 3) :
+theorem oneHoleFactorSecondDeriv_eq_axis (S : Lattice) (c θ : Cell) (δ : ℝ) (j : Fin 3) :
     oneHoleFactorSecondDeriv S c δ j θ =
       deriv (deriv (fun t : ℝ => holeFactor c δ
         (greenProjection S (t • EuclideanSpace.single j (1 : ℝ)) + θ))) 0 := by
@@ -29,28 +24,28 @@ private theorem oneHoleFactorSecondDeriv_eq_axis (S : Lattice) (c θ : Cell) (δ
   have h : (fun t : ℝ => oneHoleFactorDeriv S c δ j (greenProjection S (t • e) + greenProjection S x)) =
       deriv (fun t : ℝ => holeFactor c δ (greenProjection S (t • e) + greenProjection S x)) := by
     funext t
-    rw [← oneHole_greenProjection_add, oneHoleFactorDeriv_proj]
+    rw [← greenProjection_add, oneHoleFactorDeriv_proj]
     exact (oneHoleFactorAlong S c δ j x t).deriv.symm
   exact congrArg (fun f : ℝ → ℝ => deriv f 0) h
 
 private theorem oneHoleFactorSecondDeriv_bound :
     ∃ B ≥ (0 : ℝ), ∀ (S : Lattice) (c θ : Cell) {δ : ℝ}, 0 < δ → ∀ j : Fin 3,
       |oneHoleFactorSecondDeriv S c δ j θ| ≤ B * (‖toCoordCLM S‖ / δ) ^ 2 := by
-  obtain ⟨A, hA, hBound⟩ := compact_jets profile profile_smooth profile_compact
+  obtain ⟨A, hA, hBound⟩ := exists_two_derivative_bound holeProfile holeProfile_smooth holeProfile_compact
   refine ⟨2 * A * Real.pi ^ 2, by positivity, ?_⟩
   intro S c θ δ hδ j
   let e : Phys := EuclideanSpace.single j 1
   let v := toCoordCLM S e
-  obtain ⟨u, hu⟩ := factor_on_axis S c θ δ e
+  obtain ⟨u, hu⟩ := holeFactor_eq_along S c θ δ e
   rw [oneHoleFactorSecondDeriv_eq_axis, show (fun t : ℝ => holeFactor c δ
-    (greenProjection S (t • EuclideanSpace.single j (1 : ℝ)) + θ)) = alongFactor δ u v from funext hu]
+    (greenProjection S (t • EuclideanSpace.single j (1 : ℝ)) + θ)) = holeFactorAlong δ u v from funext hu]
   by_cases hSmall : δ ≤ 1
   · have hv : ‖v‖ ≤ ‖toCoordCLM S‖ := by simpa [v, e] using (toCoordCLM S).le_opNorm e
     calc
-      _ ≤ 2 * A * (Real.pi * ‖v‖ / δ) ^ 2 := (factor_curve hδ hSmall hBound u v 0).2.2
+      _ ≤ 2 * A * (Real.pi * ‖v‖ / δ) ^ 2 := (holeFactorAlong_derivatives hδ hSmall hBound u v 0).2.2
       _ ≤ 2 * A * (Real.pi * ‖toCoordCLM S‖ / δ) ^ 2 := by gcongr
       _ = _ := by ring
-  · have hz : alongFactor δ u v = fun _ => 0 := funext (along_large (le_of_not_ge hSmall) u v)
+  · have hz : holeFactorAlong δ u v = fun _ => 0 := funext (holeFactorAlong_eq_zero (le_of_not_ge hSmall) u v)
     rw [hz]
     simp only [deriv_const', deriv_const, abs_zero]
     positivity
@@ -70,19 +65,19 @@ private theorem oneHoleFactorSecondDeriv_zero_of_far (S : Lattice) (c θ : Cell)
   rw [oneHoleFactorSecondDeriv_eq_axis]
   simpa only [Function.comp_def, g, deriv_const', deriv_const] using heq.deriv.deriv_eq
 
-/-- Each diagonal second derivative has physical size independent of cell size or spectator count,
-and vanishes outside the transition window of its own slot. -/
+/-- Each diagonal second derivative has size independent of cell size or spectator count,
+and vanishes outside the transition window of its own electron. -/
 theorem oneHole_residual_mask_second_bound :
     ∃ B ≥ (0 : ℝ), ∀ (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) (n : ℕ) (c : Phys)
       {δ : ℝ}, 0 < δ → ∀ i j (q : SectorConfig n),
       let S := Λ.supercell l hl
-      let D := oneHoleSmoothDerivatives S n (cellPoint S c) (δ / (l : ℝ))
+      let D := oneHoleSmoothDerivatives S n (reducePosition S c) (δ / (l : ℝ))
       |D.dd i j q| ≤ B * (‖toCoordCLM Λ‖ / δ) ^ 2 ∧
-        (4 * (δ / (l : ℝ)) < dist (cellPoint S c) (q i).1 → D.dd i j q = 0) := by
+        (4 * (δ / (l : ℝ)) < dist (reducePosition S c) (q i).1 → D.dd i j q = 0) := by
   obtain ⟨B, hB, h⟩ := oneHoleFactorSecondDeriv_bound
   refine ⟨B, hB, ?_⟩
   intro Λ l hl n c δ hδ i j q S D
-  let c₀ := cellPoint S c
+  let c₀ := reducePosition S c
   let a := δ / (l : ℝ)
   have hl0 : 0 < (l : ℝ) := by exact_mod_cast (show 0 < l by omega)
   have ha : 0 < a := div_pos hδ hl0
@@ -103,41 +98,42 @@ theorem oneHole_residual_mask_second_bound :
   · intro hFar
     rw [oneHoleFactorSecondDeriv_zero_of_far S c₀ (q i).1 ha hFar j, mul_zero]
 
-/-- The spectator Laplacian of the mask costs a count in one fixed physical window. -/
+/-- The spectator Laplacian of the mask is bounded by the occupation count in a fixed physical
+window. -/
 theorem oneHole_residual_mask_laplacian_count {Λ : Lattice} (c : Phys) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (r C : ℝ), 0 < r ∧ 0 ≤ C ∧ ∀ (l : ℕ) (hl : 1 ≤ l) (n : ℕ) (q : SectorConfig n),
       let S := Λ.supercell l hl
-      let D := oneHoleSmoothDerivatives S n (cellPoint S c) (δ / (l : ℝ))
-      |∑ i, ∑ j, D.dd i j q| ≤ C * taggedCount (radialCoreBall S c r) q := by
+      let D := oneHoleSmoothDerivatives S n (reducePosition S c) (δ / (l : ℝ))
+      |∑ i, ∑ j, D.dd i j q| ≤ C * electronCount (torusBall S c r) q := by
   classical
   obtain ⟨B, hB, hBound⟩ := oneHole_residual_mask_second_bound
-  let r := s3aBoxConst Λ * (2 * δ)
+  let r := nuclearBoxConst Λ * (2 * δ)
   let A := B * (‖toCoordCLM Λ‖ / δ) ^ 2
   have hA : 0 ≤ A := by dsimp [A]; positivity
-  refine ⟨r, 3 * A, mul_pos (s3aBoxConst_pos Λ) (by positivity), by positivity, ?_⟩
+  refine ⟨r, 3 * A, mul_pos (nuclearBoxConst_pos Λ) (by positivity), by positivity, ?_⟩
   intro l hl n q S D
-  let U := radialCoreBall S c r
+  let U := torusBall S c r
   let b (i : Fin n) := U.indicator (fun _ => (1 : ℝ)) (q i).1
   have hind (i : Fin n) (j : Fin 3) : |D.dd i j q| ≤ A * b i := by
     obtain ⟨hdd, hzero⟩ := hBound Λ l hl n c hδ i j q
     by_cases hi : (q i).1 ∈ U
     · simpa only [b, indicator_of_mem hi, mul_one] using hdd
-    · have hFar : 4 * (δ / (l : ℝ)) < dist (cellPoint S c) (q i).1 := by
+    · have hFar : 4 * (δ / (l : ℝ)) < dist (reducePosition S c) (q i).1 := by
         by_contra! hn
         have hl0 : 0 < (l : ℝ) := by exact_mod_cast (show 0 < l by omega)
         have hh : 4 * (δ / (l : ℝ)) < 4 * ((2 * δ) / (l : ℝ)) := by gcongr; linarith
         exact hi (mem_radialCoreBall_of_dist_lt_supercell Λ hl c (by positivity) le_rfl (hn.trans_lt hh))
       have hzero' : D.dd i j q = 0 := hzero hFar
       simp [b, hi, hzero']
-  have hcount : taggedCount U q = ∑ i, b i := by
-    simp [taggedCount, regionTagCount, b, Set.indicator, Finset.sum_boole]
+  have hcount : electronCount U q = ∑ i, b i := by
+    simp [electronCount, b, Set.indicator, Finset.sum_boole]
   have htri : |∑ i, ∑ j, D.dd i j q| ≤ ∑ i, ∑ j, |D.dd i j q| := by
     refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => ?_)
     exact Finset.abs_sum_le_sum_abs _ _
   calc
     _ ≤ ∑ i, ∑ j : Fin 3, A * b i := htri.trans
       (Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => hind i j)
-    _ = 3 * A * taggedCount U q := by
+    _ = 3 * A * electronCount U q := by
       rw [hcount, Finset.mul_sum]
       refine Finset.sum_congr rfl fun i _ => ?_
       simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_ofNat]
@@ -147,11 +143,11 @@ theorem oneHole_residual_mask_laplacian_count {Λ : Lattice} (c : Phys) {δ : �
 theorem oneHole_residual_laplacian_column_bound {Λ : Lattice} (c : Phys) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (r C : ℝ), 0 < r ∧ 0 ≤ C ∧ ∀ (l : ℕ) (hl : 1 ≤ l) (n : ℕ),
       let S := Λ.supercell l hl
-      let D := oneHoleSmoothDerivatives S n (cellPoint S c) (δ / (l : ℝ))
-      let W := radialCoreBall S c r
+      let D := oneHoleSmoothDerivatives S n (reducePosition S c) (δ / (l : ℝ))
+      let W := torusBall S c r
       ∀ v : ColumnSpace S n,
         ‖∑ i, ∑ j, columnMult S (D.dd i j) v‖ ^ 2 ≤
-          C ^ 2 * ∫ p, (1 + taggedCount W p.2.2) ^ 2 * ‖v p‖ ^ 2 ∂columnMeasure S n := by
+          C ^ 2 * ∫ p, (1 + electronCount W p.2.2) ^ 2 * ‖v p‖ ^ 2 ∂columnMeasure S n := by
   classical
   obtain ⟨r, C, hr, hC, hBound⟩ := oneHole_residual_mask_laplacian_count c hδ
   refine ⟨r, C, hr, hC, ?_⟩
@@ -170,25 +166,25 @@ theorem oneHole_residual_laplacian_column_bound {Λ : Lattice} (c : Phys) {δ : 
     simp only [Finset.sum_apply, g, ContinuousMap.sum_apply]
     push_cast
     simp only [Finset.sum_mul]
-  have hPoint (p : ColumnIndex n) : |g p.2.2| ≤ C * taggedCount W p.2.2 := by
+  have hPoint (p : ColumnIndex n) : |g p.2.2| ≤ C * electronCount W p.2.2 := by
     simpa only [g, ContinuousMap.sum_apply] using hBound l hl n p.2.2
   have hDom : Integrable (fun p : ColumnIndex n =>
-      (1 + taggedCount W p.2.2) ^ 2 * ‖v p‖ ^ 2) (columnMeasure S n) := by
-    have hm : Measurable fun p : ColumnIndex n => (1 + taggedCount W p.2.2) ^ 2 :=
-      (((measurable_taggedCount (measurableSet_radialCoreBall S c r)).comp
+      (1 + electronCount W p.2.2) ^ 2 * ‖v p‖ ^ 2) (columnMeasure S n) := by
+    have hm : Measurable fun p : ColumnIndex n => (1 + electronCount W p.2.2) ^ 2 :=
+      (((measurable_electronCount (measurableSet_radialCoreBall S c r)).comp
         (measurable_snd.comp measurable_snd)).const_add 1).pow_const 2
     refine ((Lp.memLp v).norm.integrable_sq).bdd_mul (c := (1 + (n : ℝ)) ^ 2)
       hm.aestronglyMeasurable (ae_of_all _ fun p => ?_)
-    obtain ⟨hp0, hp⟩ := taggedCount_le W p.2.2
+    obtain ⟨hp0, hp⟩ := electronCount_le W p.2.2
     rw [Real.norm_of_nonneg (sq_nonneg _)]
     exact pow_le_pow_left₀ (by linarith) (by linarith) _
   have hInt : Integrable (fun p : ColumnIndex n => ‖V p‖ ^ 2) (columnMeasure S n) :=
     (Lp.memLp V).norm.integrable_sq
   have hComp : ∀ᵐ p ∂columnMeasure S n,
-      ‖V p‖ ^ 2 ≤ C ^ 2 * ((1 + taggedCount W p.2.2) ^ 2 * ‖v p‖ ^ 2) := by
+      ‖V p‖ ^ 2 ≤ C ^ 2 * ((1 + electronCount W p.2.2) ^ 2 * ‖v p‖ ^ 2) := by
     filter_upwards [hV] with p hp
     rw [hp, norm_mul, Complex.norm_real, Real.norm_eq_abs, mul_pow]
-    have hAbs : |g p.2.2| ≤ C * (1 + taggedCount W p.2.2) :=
+    have hAbs : |g p.2.2| ≤ C * (1 + electronCount W p.2.2) :=
       (hPoint p).trans (mul_le_mul_of_nonneg_left (by linarith) hC)
     refine (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (abs_nonneg _) hAbs 2)
       (sq_nonneg _)).trans_eq ?_

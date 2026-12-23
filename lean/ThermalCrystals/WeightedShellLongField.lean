@@ -1,26 +1,26 @@
-import ThermalCrystals.SharedTaggedHessianLongField
-import ThermalCrystals.SharedTaggedHessianAnchorTerms
+module
 
-/-! # Physical long-field cost on a count-weighted shell
+public import ThermalCrystals.TaggedHessianLongField
+public import ThermalCrystals.TaggedHessianAnchorTerms
 
-The macroscopic count gate and the energy collar stay fixed. At count cap K,
-use tag-to-anchor spacing h₀/(√(Kᵐ) K). Apply the unweighted relocation
-estimate at initial scale h₀/√(Kᵐ); the extra shell weight Kᵐ cancels
-exactly against the square of this scale in the field term.
--/
+/-!
+# The smeared Coulomb energy on one shell
 
-noncomputable section
+On the shell with count bound `K` the cubes have side `h₀/(K^{m/2} K)`. The square of the side
+cancels the weight `K^m` in the bound by the field energy. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ENNReal Convolution
-namespace ThermalCrystals.PhysicalBoundary
-open WardShell
+namespace ThermalCrystals.Interacting
+open CubePartition
 
-/-- The tag-to-anchor scale on a shell with cap K and count weight Kᵐ. -/
+/-- The side of the cubes on the shell with count bound `K` and weight `K^m`. -/
 def weightedShellSpacing (h₀ K : ℝ) (m : ℕ) : ℝ := h₀ / Real.sqrt (K^m) / K
 
-/-- Count-weighted, squared *physical Hamiltonian* difference, averaged over
-each anchor's own probability law. The same macroscopic patch supplies the
-count cap at all exponents; the old-field coefficient is independent of K and m. -/
+/-- The squared changes of the smeared Coulomb energy when an electron moves within a small cube,
+summed over the cubes and electrons with the weight `K^{m+1}`, are bounded by the field energy,
+with a constant independent of `K` and `m`. -/
 theorem weighted_tagged_long_anchor_square (Λ : Lattice) (η : NeutralSmear) :
     ∃ C ≥ (0:ℝ), ∀ (M : NeutralMotif Λ) l (hl : 1 ≤ l) β (B : GibbsCell M β l hl)
       (x : SectorConfig (M.q*l^3)) (p : Fin 3 → ℝ) (R h₀ K : ℝ) (m : ℕ) {O : Set Phys},
@@ -35,9 +35,9 @@ theorem weighted_tagged_long_anchor_square (Λ : Lattice) (η : NeutralSmear) :
         let H := S.lift (fun q => coulomb M l hl B.green (moveTag x i q))
         let V := η.profile ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] H
         ∫ t, V (fromCoord S p+t) * (η.profile (t-z) - η.profile (t-y))
-      0 < h₀ → 1 ≤ K → IsCompact O → WardPilot.patchN (patch S b R h₀) x ≤ K →
+      0 < h₀ → 1 ≤ K → IsCompact O → electronCount (patch S b R h₀) x ≤ K →
       (∀ c ∈ F, ∀ v ∈ Metric.closedBall (center h c) (4*h), ∀ t ∈ tsupport η.profile, v-t ∈ O) →
-      ∀ (P : Index → Measure Phys), (∀ c, IsProbabilityMeasure (P c)) →
+      ∀ (P : FourierMode → Measure Phys), (∀ c, IsProbabilityMeasure (P c)) →
       (∀ c ∈ F, ∀ᵐ z ∂P c, z ∈ Metric.closedBall (center h c) (4*h)) →
       ENNReal.ofReal (K^(m+1)) * (∑ c ∈ F, ∑ i, ENNReal.ofReal ((w c i)^2) *
         ∫⁻ z, ENNReal.ofReal ((I i z)^2) ∂P c) ≤
@@ -55,7 +55,7 @@ theorem weighted_tagged_long_anchor_square (Λ : Lattice) (η : NeutralSmear) :
     intro q hq d
     exact ⟨(hq d).1, (hq d).2.trans (by linarith)⟩
   have old := anchor_bound M l hl β B x p R scale K hp hK hO
-    ((patchN_mono sub x).trans cap) collar P prob anchors
+    ((electronCount_mono sub x).trans cap) collar P prob anchors
   have balance : K^m * scale^2 = h₀^2 := by
     unfold scale
     rw [div_pow, Real.sq_sqrt (pow_nonneg (zero_le_one.trans hK) _)]
@@ -75,4 +75,4 @@ theorem weighted_tagged_long_anchor_square (Λ : Lattice) (η : NeutralSmear) :
     _ = 125*(128*(K^m*scale^2)*smearMass η.profile*fieldEnergy O φ + C*(K^m*scale^4)) := by ring
     _ ≤ _ := by rw [balance]; gcongr
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

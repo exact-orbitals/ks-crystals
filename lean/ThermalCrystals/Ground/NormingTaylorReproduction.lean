@@ -1,13 +1,14 @@
-import ThermalCrystals.Ground.NormingTaylorField
+module
+
+public import ThermalCrystals.Ground.NormingTaylorField
 
 /-! # Local radial reproduction for the restored one-tag potential -/
 
-noncomputable section
+@[expose] public noncomputable section
 open Set MeasureTheory Filter Metric
 open scoped ContDiff Topology Convolution
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private greenProjection_add from ThermalCrystals.GreenLocalRepresentative
+open Interacting
 
 section
 variable {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1≤l)

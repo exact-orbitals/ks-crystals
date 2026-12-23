@@ -1,9 +1,11 @@
-import ThermalCrystals.Ground.TheoremJBSourceTaylor
-import ThermalCrystals.Ground.GenericAngularPolynomial
-import ThermalCrystals.Ground.GenericAngularTaylorSelection
+module
+
+public import ThermalCrystals.Ground.FirstTagSourceTaylor
+public import ThermalCrystals.Ground.AngularPolynomial
+public import ThermalCrystals.Ground.AngularTaylorSelection
 
 /-!
-# Sphere coupling of two spherical harmonics with a smooth weight (`J4`)
+# Sphere coupling of two spherical harmonics with a smooth weight
 
 For `d < k` and a weight `f` that is `C^{k-d}` on `ball 0 ρ` with `‖D^{k-d} f‖ ≤ C`,
 
@@ -16,24 +18,20 @@ and `Y_{d,i}` vanishes (`integral_Yk_polynomial_Yk`). The remainder satisfies
 `|xy| ≤ (x² + y²)/2` and the normalization `∫ Y² = 1`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Metric Set MvPolynomial
 open scoped Nat
 
 namespace ThermalCrystals.Ground
 
-open ColumnEngine
+open ColumnRegularity
 
 private theorem integrable_of_continuous_sphere {F : sphere (0 : Phys) 1 → ℝ}
     (hF : Continuous F) : Integrable F sphMeasure := by
-  haveI : CompactSpace (sphere (0 : Phys) 1) :=
+  have : CompactSpace (sphere (0 : Phys) 1) :=
     isCompact_iff_compactSpace.mp (isCompact_sphere 0 1)
   exact hF.integrable_of_hasCompactSupport (isClosed_tsupport F).isCompact
-
-private theorem continuous_Yk_sphere (e : SphIdx) :
-    Continuous (fun ω : sphere (0 : Phys) 1 => Yk e ω) :=
-  (continuous_Yk e).comp continuous_subtype_val
 
 private theorem integral_abs_Yk_mul_Yk_le_one (e e' : SphIdx) :
     ∫ ω : sphere (0 : Phys) 1, |Yk e ω * Yk e' ω| ∂sphMeasure ≤ 1 := by

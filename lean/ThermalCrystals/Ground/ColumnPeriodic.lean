@@ -1,78 +1,39 @@
-import ThermalCrystals.Ground.TaggedColumn
-import ThermalCrystals.PhysicalSpectatorRemovalLocal
+module
 
-noncomputable section
+public import ThermalCrystals.Ground.TaggedColumn
+public import ThermalCrystals.SpectatorRemovalLocal
+public import ThermalCrystals.HilbertBasisSums
+
+/-! # The density of the column has the period of the lattice
+
+A ground state commutes with the translations of all electrons by the vectors of the lattice. So the
+squared norm of its column has the period of the lattice as a function of the position of the tag
+(`GroundCell.columnDensity_translate`). -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal ComplexConjugate InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
-open PhysicalSpectator
-
-private theorem columnPeriodic_tsum_inner_sq {H ι : Type*} [NormedAddCommGroup H]
-    [InnerProductSpace ℂ H] [CompleteSpace H] (b : HilbertBasis ι ℂ H) (f : H) :
-    (∑' i, ‖inner ℂ (b i) f‖ ^ 2) = ‖f‖ ^ 2 := by
-  have h := lp.norm_rpow_eq_tsum (p := 2) (by norm_num) (b.repr f)
-  have h' : ‖b.repr f‖ ^ 2 = ∑' i, ‖b.repr f i‖ ^ 2 := by
-    simpa only [ENNReal.toReal_ofNat, Real.rpow_two] using h
-  rw [b.repr.norm_map] at h'
-  simpa only [HilbertBasis.repr_apply_apply] using h'.symm
-
-private theorem columnPeriodic_weighted_summable {H : Type*} [NormedAddCommGroup H]
-    [InnerProductSpace ℂ H] (w : ℕ → ℝ) (v : ℕ → H) (hw : ∀ i, 0 ≤ w i)
-    (hs : Summable (fun i => w i * ‖v i‖ ^ 2)) (B : H →L[ℂ] H) :
-    Summable (fun i => w i * ‖B (v i)‖ ^ 2) := by
-  refine Summable.of_nonneg_of_le (fun i => mul_nonneg (hw i) (sq_nonneg _))
-    (fun i => ?_) (hs.mul_left (‖B‖ ^ 2))
-  have hp := pow_le_pow_left₀ (norm_nonneg (B (v i))) (B.le_opNorm (v i)) 2
-  have hm := mul_le_mul_of_nonneg_left hp (hw i)
-  simpa only [mul_pow, mul_left_comm] using hm
-
-private theorem columnPeriodic_trace {H ι : Type*} [NormedAddCommGroup H]
-    [InnerProductSpace ℂ H] [CompleteSpace H] (b : HilbertBasis ι ℂ H)
-    (w : ℕ → ℝ) (v : ℕ → H) (hw : ∀ i, 0 ≤ w i)
-    (hs : Summable (fun i => w i * ‖v i‖ ^ 2)) (B : H →L[ℂ] H)
-    (hB : ∀ f g, inner ℂ f (B g) = inner ℂ (B f) g) :
-    (∑' j, ∑' i, w i * ‖inner ℂ (v i) (B (b j))‖ ^ 2) =
-      ∑' i, w i * ‖B (v i)‖ ^ 2 := by
-  have hrow (i : ℕ) : Summable (fun j => w i * ‖inner ℂ (v i) (B (b j))‖ ^ 2) := by
-    simpa only [hB, norm_inner_symm] using
-      (b.orthonormal.inner_products_summable (B (v i))).mul_left (w i)
-  have heq (i : ℕ) : (∑' j, w i * ‖inner ℂ (v i) (B (b j))‖ ^ 2) =
-      w i * ‖B (v i)‖ ^ 2 := by
-    rw [tsum_mul_left]
-    congr 1
-    calc
-      _ = ∑' j, ‖inner ℂ (b j) (B (v i))‖ ^ 2 := by
-        apply tsum_congr
-        intro j
-        rw [hB, norm_inner_symm]
-      _ = _ := columnPeriodic_tsum_inner_sq b (B (v i))
-  have hsum := columnPeriodic_weighted_summable w v hw hs B
-  have hprod : Summable (fun x : ℕ × ι => w x.1 * ‖inner ℂ (v x.1) (B (b x.2))‖ ^ 2) :=
-    (summable_prod_of_nonneg (fun x => mul_nonneg (hw x.1) (sq_nonneg _))).mpr
-      ⟨hrow, by simpa only [heq] using hsum⟩
-  have hcomm := Summable.tsum_comm
-    (f := fun (i : ℕ) (j : ι) => w i * ‖inner ℂ (v i) (B (b j))‖ ^ 2) hprod
-  exact hcomm.trans (tsum_congr heq)
+open Interacting
+open Spectator
 
 namespace GroundCell
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-private theorem columnPeriodic_weighted_translate (E : GroundCell M l hl) (t : Cell)
-    (ht : l • t = 0) {a : Cell → ℝ} (ha : Measurable a) {K : ℝ} (hK : ∀ x, |a x| ≤ K) :
-    ∑' k, E.weight k * ‖tagMult (Λ.supercell l hl) (tagSlot (particles_succ M hl)) ha hK
-        (spatialTranslate (Λ.supercell l hl) (-t) (E.cell.ψ k))‖ ^ 2 =
-      ∑' k, E.weight k * ‖tagMult (Λ.supercell l hl) (tagSlot (particles_succ M hl)) ha hK
-        (E.cell.ψ k)‖ ^ 2 := by
-  obtain ⟨ι, b, hb⟩ := exists_hilbertBasis ℂ
+/-- **Translation invariance of the ground state.** For every symmetric bounded operator `B` and
+every primitive translation, `∑ w_k ‖B (T ψ_k)‖² = ∑ w_k ‖B ψ_k‖²`. -/
+theorem weighted_operator_translate (E : GroundCell M l hl) (t : Cell) (ht : l • t = 0)
+    (B : SpaceSpinL2 (Λ.supercell l hl) (M.q * l ^ 3) →L[ℂ]
+      SpaceSpinL2 (Λ.supercell l hl) (M.q * l ^ 3))
+    (hB : ∀ f g, inner ℂ f (B g) = inner ℂ (B f) g) :
+    ∑' k, E.weight k * ‖B (spatialTranslate (Λ.supercell l hl) (-t) (E.cell.ψ k))‖ ^ 2 =
+      ∑' k, E.weight k * ‖B (E.cell.ψ k)‖ ^ 2 := by
+  obtain ⟨ι, b, -⟩ := exists_hilbertBasis ℂ
     (SpaceSpinL2 (Λ.supercell l hl) (M.q * l ^ 3))
-  let B := tagMult (Λ.supercell l hl) (tagSlot (particles_succ M hl)) ha hK
-  have hB : ∀ f g, inner ℂ f (B g) = inner ℂ (B f) g :=
-    fun f g => (tagMult_inner (tagSlot (particles_succ M hl)) ha hK f g).symm
   have hs : Summable (fun k => E.weight k * ‖E.cell.ψ k‖ ^ 2) := by
     simpa only [E.cell.ortho.norm_eq_one, one_pow, mul_one] using E.weight_sum.summable
   have hnorm (k : ℕ) : ‖spatialTranslate (Λ.supercell l hl) (-t) (E.cell.ψ k)‖ = 1 :=
@@ -99,25 +60,25 @@ private theorem columnPeriodic_weighted_translate (E : GroundCell M l hl) (t : C
   calc
     _ = ∑' j, ∑' k, E.weight k * ‖inner ℂ
         (spatialTranslate (Λ.supercell l hl) (-t) (E.cell.ψ k)) (B (b j))‖ ^ 2 :=
-      (columnPeriodic_trace b E.weight
+      (tsum_weighted_norm_inner_sq b E.weight
         (fun k => spatialTranslate (Λ.supercell l hl) (-t) (E.cell.ψ k))
         E.weight_nonneg hst B hB).symm
     _ = ∑' j, ∑' k, E.weight k * ‖inner ℂ (E.cell.ψ k) (B (b j))‖ ^ 2 :=
       tsum_congr hinv
-    _ = _ := columnPeriodic_trace b E.weight E.cell.ψ E.weight_nonneg hs B hB
+    _ = _ := tsum_weighted_norm_inner_sq b E.weight E.cell.ψ E.weight_nonneg hs B hB
 
 private theorem columnPeriodic_tagMult_translate (t : Cell)
     {a : Cell → ℝ} (ha : Measurable a) {K : ℝ} (hK : ∀ x, |a x| ≤ K)
     (f : SpaceSpinL2 (Λ.supercell l hl) (M.q * l ^ 3)) :
-    ENNReal.ofReal (‖tagMult (Λ.supercell l hl) (tagSlot (particles_succ M hl)) ha hK
+    ENNReal.ofReal (‖tagMult (Λ.supercell l hl) (tagIndex (particles_succ M hl)) ha hK
       (spatialTranslate (Λ.supercell l hl) (-t) f)‖ ^ 2) =
-    ∫⁻ c, ENNReal.ofReal (a ((c (tagSlot (particles_succ M hl))).1 + t) ^ 2) *
+    ∫⁻ c, ENNReal.ofReal (a ((c (tagIndex (particles_succ M hl))).1 + t) ^ 2) *
       ENNReal.ofReal (‖f c‖ ^ 2)
       ∂fermionConfigMeasure (Λ.supercell l hl) (M.q * l ^ 3) := by
-  rw [← tagMult_lintegral (tagSlot (particles_succ M hl)) ha hK
+  rw [← tagMult_lintegral (tagIndex (particles_succ M hl)) ha hK
     (spatialTranslate (Λ.supercell l hl) (-t) f)]
   have hG : Measurable (fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
-      ENNReal.ofReal (a ((c (tagSlot (particles_succ M hl))).1 + t) ^ 2) *
+      ENNReal.ofReal (a ((c (tagIndex (particles_succ M hl))).1 + t) ^ 2) *
         ENNReal.ofReal (‖f c‖ ^ 2)) :=
     ((ha.comp ((measurable_fst.comp (measurable_pi_apply _)).add measurable_const)).pow_const 2
       |>.ennreal_ofReal).mul
@@ -131,23 +92,23 @@ private theorem columnPeriodic_tagMult_translate (t : Cell)
 private theorem columnPeriodic_ofReal_weighted (E : GroundCell M l hl) {a : Cell → ℝ}
     (ha : Measurable a) {K : ℝ} (hK : ∀ x, |a x| ≤ K) :
     ENNReal.ofReal (∑' k, E.weight k *
-      ‖tagMult (Λ.supercell l hl) (tagSlot (particles_succ M hl)) ha hK (E.cell.ψ k)‖ ^ 2) =
-    ∫⁻ c, ENNReal.ofReal (a (c (tagSlot (particles_succ M hl))).1 ^ 2)
+      ‖tagMult (Λ.supercell l hl) (tagIndex (particles_succ M hl)) ha hK (E.cell.ψ k)‖ ^ 2) =
+    ∫⁻ c, ENNReal.ofReal (a (c (tagIndex (particles_succ M hl))).1 ^ 2)
       ∂E.configurationLaw := by
   have hs : Summable (fun k => E.weight k * ‖E.cell.ψ k‖ ^ 2) := by
     simpa only [E.cell.ortho.norm_eq_one, one_pow, mul_one] using E.weight_sum.summable
   have hG : Measurable (fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
-      ENNReal.ofReal (a (c (tagSlot (particles_succ M hl))).1 ^ 2)) :=
+      ENNReal.ofReal (a (c (tagIndex (particles_succ M hl))).1 ^ 2)) :=
     (ha.comp (measurable_fst.comp (measurable_pi_apply _))).pow_const 2 |>.ennreal_ofReal
   rw [ENNReal.ofReal_tsum_of_nonneg
     (fun k => mul_nonneg (E.weight_nonneg k) (sq_nonneg _))
-    (columnPeriodic_weighted_summable E.weight E.cell.ψ E.weight_nonneg hs _),
-    E.lintegral_configurationLaw hG]
+    (summable_weighted_norm_sq E.weight E.cell.ψ E.weight_nonneg hs _),
+    E.lintegral_observable _ hG]
   apply tsum_congr
   intro k
   rw [ENNReal.ofReal_mul (E.weight_nonneg k)]
   congr 1
-  rw [← tagMult_lintegral (tagSlot (particles_succ M hl)) ha hK (E.cell.ψ k)]
+  rw [← tagMult_lintegral (tagIndex (particles_succ M hl)) ha hK (E.cell.ψ k)]
   apply lintegral_congr
   intro c
   rw [mul_comm]
@@ -155,9 +116,9 @@ private theorem columnPeriodic_ofReal_weighted (E : GroundCell M l hl) {a : Cell
 private theorem columnPeriodic_ofReal_weighted_translate (E : GroundCell M l hl) (t : Cell)
     {a : Cell → ℝ} (ha : Measurable a) {K : ℝ} (hK : ∀ x, |a x| ≤ K) :
     ENNReal.ofReal (∑' k, E.weight k * ‖tagMult (Λ.supercell l hl)
-      (tagSlot (particles_succ M hl)) ha hK
+      (tagIndex (particles_succ M hl)) ha hK
       (spatialTranslate (Λ.supercell l hl) (-t) (E.cell.ψ k))‖ ^ 2) =
-    ∫⁻ c, ENNReal.ofReal (a ((c (tagSlot (particles_succ M hl))).1 + t) ^ 2)
+    ∫⁻ c, ENNReal.ofReal (a ((c (tagIndex (particles_succ M hl))).1 + t) ^ 2)
       ∂E.configurationLaw := by
   have hs : Summable (fun k => E.weight k *
       ‖spatialTranslate (Λ.supercell l hl) (-t) (E.cell.ψ k)‖ ^ 2) := by
@@ -165,14 +126,14 @@ private theorem columnPeriodic_ofReal_weighted_translate (E : GroundCell M l hl)
       ((spatialTranslate (Λ.supercell l hl) (-t)).norm_map _).trans (E.cell.ortho.norm_eq_one k)
     simpa only [hn, one_pow, mul_one] using E.weight_sum.summable
   have hG : Measurable (fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
-      ENNReal.ofReal (a ((c (tagSlot (particles_succ M hl))).1 + t) ^ 2)) :=
+      ENNReal.ofReal (a ((c (tagIndex (particles_succ M hl))).1 + t) ^ 2)) :=
     (ha.comp ((measurable_fst.comp (measurable_pi_apply _)).add measurable_const)).pow_const 2
       |>.ennreal_ofReal
   rw [ENNReal.ofReal_tsum_of_nonneg
     (fun k => mul_nonneg (E.weight_nonneg k) (sq_nonneg _))
-    (columnPeriodic_weighted_summable E.weight
+    (summable_weighted_norm_sq E.weight
       (fun k => spatialTranslate (Λ.supercell l hl) (-t) (E.cell.ψ k)) E.weight_nonneg hs _),
-    E.lintegral_configurationLaw hG]
+    E.lintegral_observable _ hG]
   apply tsum_congr
   intro k
   rw [ENNReal.ofReal_mul (E.weight_nonneg k)]
@@ -184,14 +145,17 @@ private theorem columnPeriodic_ofReal_weighted_translate (E : GroundCell M l hl)
 
 private theorem columnPeriodic_bounded (E : GroundCell M l hl) (t : Cell) (ht : l • t = 0)
     {a : Cell → ℝ} (ha : Measurable a) {K : ℝ} (hK : ∀ x, |a x| ≤ K) :
-    (∫⁻ c, ENNReal.ofReal (a ((c (tagSlot (particles_succ M hl))).1 + t) ^ 2)
+    (∫⁻ c, ENNReal.ofReal (a ((c (tagIndex (particles_succ M hl))).1 + t) ^ 2)
       ∂E.configurationLaw) =
-    ∫⁻ c, ENNReal.ofReal (a (c (tagSlot (particles_succ M hl))).1 ^ 2)
+    ∫⁻ c, ENNReal.ofReal (a (c (tagIndex (particles_succ M hl))).1 ^ 2)
       ∂E.configurationLaw := by
-  have h := congrArg ENNReal.ofReal (columnPeriodic_weighted_translate E t ht ha hK)
+  have h := congrArg ENNReal.ofReal (E.weighted_operator_translate t ht
+    (tagMult (Λ.supercell l hl) (tagIndex (particles_succ M hl)) ha hK)
+    fun f g => (tagMult_inner (tagIndex (particles_succ M hl)) ha hK f g).symm)
   rw [columnPeriodic_ofReal_weighted_translate, columnPeriodic_ofReal_weighted] at h
   exact h
 
+/-- The square root of `g`, cut off at the height `n`. -/
 private def columnPeriodic_root (g : Cell → ℝ≥0∞) (n : ℕ) (x : Cell) : ℝ :=
   Real.sqrt (min (g x) (n : ℝ≥0∞)).toReal
 
@@ -223,6 +187,7 @@ private theorem columnPeriodic_iSup_min (a : ℝ≥0∞) : a = ⨆ n : ℕ, min 
       exact le_iSup_of_le n (by rw [min_eq_left hn.le])
   · exact iSup_le fun n => min_le_left _ _
 
+/-- The squared norm of the column is invariant under translations by lattice vectors. -/
 theorem columnDensity_translate (E : GroundCell M l hl) (t : Cell) (ht : l • t = 0)
     {g : Cell → ℝ≥0∞} (hg : Measurable g) :
     ∫⁻ x, g (x + t) * ‖E.column x‖ₑ ^ 2 ∂cellMeasure (Λ.supercell l hl) =

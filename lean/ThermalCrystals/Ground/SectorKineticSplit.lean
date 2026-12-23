@@ -1,4 +1,6 @@
-import ThermalCrystals.Ground.TaggedColumn
+module
+
+public import ThermalCrystals.Ground.TaggedColumn
 
 /-!
 # Kinetic symbol of a tagged mode
@@ -8,7 +10,7 @@ spectators. `tagJoinTuple` uses exactly the index map of `tagJoin`, for values i
 type; specializing it to Fourier labels gives the symbol of a joined mode.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.Ground
 
@@ -17,10 +19,10 @@ def tagJoinTuple {N n : ℕ} {α : Type*} (hN : N = n + 1) (tag : α)
     (spectators : Fin n → α) : Fin N → α :=
   fun i => (Fin.cons tag spectators : Fin (n + 1) → α) (Fin.cast hN i)
 
-@[simp] theorem tagJoinTuple_tagSlot {N n : ℕ} {α : Type*} (hN : N = n + 1)
+@[simp] theorem tagJoinTuple_tagIndex {N n : ℕ} {α : Type*} (hN : N = n + 1)
     (tag : α) (spectators : Fin n → α) :
-    tagJoinTuple hN tag spectators (tagSlot hN) = tag := by
-  simp [tagJoinTuple, tagSlot]
+    tagJoinTuple hN tag spectators (tagIndex hN) = tag := by
+  simp [tagJoinTuple, tagIndex]
 
 /-- Split a kinetic symbol into one tagged term and the spectator sum. -/
 theorem sectorSymbol_split (S : Lattice) {N : ℕ} (m : SectorFreq N) (tag : Fin N) :
@@ -30,12 +32,12 @@ theorem sectorSymbol_split (S : Lattice) {N : ℕ} (m : SectorFreq N) (tag : Fin
   exact (Finset.add_sum_erase Finset.univ (fun i => S.kin 0 (m i))
     (Finset.mem_univ tag)).symm
 
-/-- The kinetic split at the tagged slot used by the ground column. -/
-theorem sectorSymbol_split_tagSlot (S : Lattice) {N n : ℕ} (hN : N = n + 1)
+/-- The kinetic split at the tagged electron used by the ground column. -/
+theorem sectorSymbol_split_tagIndex (S : Lattice) {N n : ℕ} (hN : N = n + 1)
     (m : SectorFreq N) :
-    sectorSymbol S m = S.kin 0 (m (tagSlot hN)) +
-      ∑ i ∈ Finset.univ.erase (tagSlot hN), S.kin 0 (m i) :=
-  sectorSymbol_split S m (tagSlot hN)
+    sectorSymbol S m = S.kin 0 (m (tagIndex hN)) +
+      ∑ i ∈ Finset.univ.erase (tagIndex hN), S.kin 0 (m i) :=
+  sectorSymbol_split S m (tagIndex hN)
 
 /-- The symbol of a joined Fourier mode is the tag symbol plus the spectator symbol. -/
 theorem sectorSymbol_tagJoinTuple (S : Lattice) {N n : ℕ} (hN : N = n + 1)

@@ -1,13 +1,17 @@
-import ThermalCrystals.Ground.SobolevTraceEmbedding
+module
+
+public import ThermalCrystals.Ground.SobolevTraceEmbedding
 
 /-!
 # First-order Taylor expansion of Hilbert-valued jets at the critical order
 
 For a complex Hilbert space `H` whose real structure is the restriction of the complex one, and
-a jet `J` of order `p` on `ℝⁿ` with `2p = n + 3` (`IsHilbertSobolevJet p J`), this file proves,
-with `E_p = hardyJetIntegral J p []` and `rep = hilbertRep (J [])`:
+a jet `J` of order `p` on `ℝⁿ` with `2p = n + 3` (`IsHilbertSobolevJet p J`), let
+`E_p = hardyJetIntegral J p []` and `rep = hilbertRep (J [])`.
 
 * `jet_grad_holder`: `Σⱼ ‖hilbertRep (J [j]) x - hilbertRep (J [j]) y‖² ≤ C ‖x - y‖ E_p`.
+* `jet_taylor_littleO_at`: the remainder of the first-order Taylor expansion of `rep` at a point
+  is `o(‖h‖^{3/2})`.
 
 The first levels are inverse Fourier transforms (`sobolevTaylor_hilbertRep_level_eq`):
 `hilbertRep (J [j]) = 𝓕⁻ (ξ ↦ 2πi ξⱼ • l2Fourier (J []) ξ)`. So the remainder at base point `x`
@@ -18,10 +22,10 @@ it is bounded by `∫ min 2 (2π‖h‖‖ξ‖) · 4π‖h‖‖ξ‖ ‖𝓕f 
 For the little-o the integral is split at `‖ξ‖ = ‖h‖^{-1/4}`: the low part is at most
 `8π² ‖h‖^{7/4} ∫ ‖ξ‖ ‖𝓕f ξ‖`, and the high part is at most `‖h‖^{3/2}` times the square root of a
 multiple of the tail `∫_{‖ξ‖ > ‖h‖^{-1/4}} ‖ξ‖^{2p} ‖𝓕f ξ‖²`, which tends to `0` by dominated
-convergence. The gradient bound is A2 (`jet_holder`) for the jets `fun w => J (w ++ [j])`.
+convergence. The gradient bound is `jet_holder` for the jets `fun w => J (w ++ [j])`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Filter Topology FourierTransform TemperedDistribution Set
 open scoped FourierTransform
 
@@ -31,8 +35,6 @@ namespace ThermalCrystals.Ground
 
 local notation:max "Euc" n:max => EuclideanSpace ℝ (Fin n)
 
-open private holderKernel holderKernel_nonneg holder_integral_sq_le
-  from ThermalCrystals.Ground.SobolevTraceEmbedding
 
 /-! ## The Taylor kernel bound -/
 
@@ -84,7 +86,7 @@ private theorem taylor_integral_sq_le {E : Type*} [NormedAddCommGroup E] {N p : 
       (volume : Measure (Euc (N + 1))) := by
     simp_rw [hpow]
     exact hp.const_mul _
-  have hb := holder_integral_sq_le hpN' hGm hGp hh
+  have hb := sq_integral_phase_le hpN' hGm hGp hh
   simp_rw [hpow] at hb
   simp_rw [hG0] at hb
   rw [integral_const_mul] at hb
@@ -217,7 +219,7 @@ theorem sobolevTaylor_norm_fourierInv_remainder_le {g : Euc n → H}
 
 end Complex
 
-/-! ## The first levels and the remainder of a jet (the jet owner's real structure) -/
+/-! ## The first levels and the remainder of a jet -/
 
 section Jet
 
@@ -290,11 +292,11 @@ private theorem jet_remainder_le {J : List (Fin n) → Euc n → H} (hJ : IsHilb
 
 end Jet
 
-/-! ## The exported statements -/
+/-! ## The Hölder bound of the gradient and the Taylor expansion -/
 
 /-- The first levels are Hölder-1/2 with the top seminorm. For `2p = n + 3`:
 `Σⱼ ‖hilbertRep (J [j]) x - hilbertRep (J [j]) y‖² ≤ C ‖x - y‖ E_p`, with `C` depending on `n`
-only. This is A2 (`jet_holder`) for the jets `fun w => J (w ++ [j])` of order `p - 1`. -/
+only. This is `jet_holder` for the jets `fun w => J (w ++ [j])` of order `p - 1`. -/
 theorem jet_grad_holder (n p : ℕ) (hnp : 2 * p = n + 3) : ∃ C : ℝ, 0 ≤ C ∧
     ∀ (H : Type u) [NormedAddCommGroup H] [InnerProductSpace ℂ H] [InnerProductSpace ℝ H]
       [IsScalarTower ℝ ℂ H] [CompleteSpace H] (J : List (Fin n) → Euc n → H),

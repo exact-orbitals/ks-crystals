@@ -1,13 +1,18 @@
-import ThermalCrystals.FermiDirac
-import ThermalCrystals.Uniqueness.Overlap
+module
+
+public import ThermalCrystals.FermiDirac
+public import ThermalCrystals.Uniqueness.Overlap
+
+/-! Operators given by summable occupations of a Hilbert basis. -/
+
 open MeasureTheory Filter Set Topology InnerProductSpace
 open scoped ENNReal InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
 
-/-- A summable real occupation family gives an absolutely convergent nuclear
-operator series in a complete orthonormal basis. -/
+/-- The series of projections onto the basis vectors, weighted by summable occupations, converges
+in norm. -/
 theorem occupationOperator_summable {ι : Type*} (b : HilbertBasis ι ℂ H)
     (a : ι → ℝ) (hs : Summable a) :
     Summable (fun i => (a i : ℂ) • rankOne ℂ (b i) (b i)) := by
@@ -17,8 +22,7 @@ theorem occupationOperator_summable {ι : Type*} (b : HilbertBasis ι ℂ H)
   change ‖(a i : ℂ) • (rankOne ℂ (b i) (b i) : H →L[ℂ] H)‖ = ‖a i‖
   rw [norm_smul, norm_rankOne, b.orthonormal.norm_eq_one, mul_one, mul_one, Complex.norm_real]
 
-/-- Density operator in a full spectral basis, with actual trace summability
-carried by the definition. Zero occupations are allowed. -/
+/-- The operator with eigenvectors `b i` and summable eigenvalues `a i`. -/
 def occupationOperator {ι : Type*} (b : HilbertBasis ι ℂ H) (a : ι → ℝ)
     (_hs : Summable a) : H →L[ℂ] H :=
   ∑' i, (a i : ℂ) • rankOne ℂ (b i) (b i)
@@ -42,7 +46,7 @@ theorem occupationOperator_basis {ι : Type*} (b : HilbertBasis ι ℂ H)
     · simp
   rw [heq, tsum_ite_eq]
 
-/-- Coefficients of the operator in its spectral basis. -/
+/-- The coefficients of the image of a vector under this operator. -/
 theorem occupationOperator_coeff {ι : Type*} (b : HilbertBasis ι ℂ H)
     (a : ι → ℝ) (hs : Summable a) (x : H) (i : ι) :
     inner ℂ (b i) (occupationOperator b a hs x) = (a i : ℂ) * inner ℂ (b i) x := by
@@ -61,8 +65,8 @@ theorem occupationOperator_coeff {ι : Type*} (b : HilbertBasis ι ℂ H)
     · simp [h, Ne.symm h]
   simp_rw [hterm]
   rw [tsum_ite_eq]
-/-- Matching occupations on every nonzero overlap identify the whole density
-operators, not merely their diagonals. -/
+/-- Two such operators agree if and only if the eigenvalues agree for each pair of basis vectors
+that are not orthogonal. -/
 theorem occupationOperator_eq_iff {ι η : Type*} (b : HilbertBasis ι ℂ H)
     (c : HilbertBasis η ℂ H) (f : ι → ℝ) (a : η → ℝ)
     (hf : Summable f) (ha : Summable a) :

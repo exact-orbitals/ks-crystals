@@ -1,47 +1,41 @@
-import ThermalCrystals.Ground.GroundVariational
-import ThermalCrystals.Ground.ShellGates
+module
+
+public import ThermalCrystals.Ground.GroundVariational
+public import ThermalCrystals.Ground.LocalizationFormula
+public import ThermalCrystals.L2Norm
 
 /-!
-# The empty-shell form bound
+# Inserting an electron into an empty shell
 
-At a nucleus-free receiver `z` the spectator form satisfies
-`V_z ≥ -C a⁻² (1 + N_{B_{2a}(z)})²`. Its proof localizes the spectator vector with a squared
-partition of smooth symmetric gates (`ShellGates.lean`), inserts in each gated piece a radial
-packet in a shell that the gate keeps empty of spectators, and tests the ground energy
-(`GroundVariational.lean`).
+If one electron is held at a point `z` that is not near a nucleus, then the energy of the other
+electrons in its field is at least `E₀ - C a⁻² (1 + N)²`, where `N` is the number of other
+electrons near `z`. For the proof, let `v` be a state of the other electrons.
 
-## The assembly (`shell_form_lower`)
-
-This section proves the localization-plus-insertion step on the physical spectator sector
-from a `ShellFamily`: a finite squared partition `χ_α` of smooth permutation-symmetric gates with
-packets `f_α` and cores `C_α` such that
-
-* `f_α` and its kinetic image vanish outside `C_α`, and `χ_α` vanishes whenever a spectator
-  lies in `C_α` (the empty shell);
-* the IMS cost `½ ∑_α |∇_Y χ_α|²` and, on the support of each gate, the packet kinetic energy
-  `Re ⟪f_α, K f_α⟫` are at most `c · L` for a count weight `L`.
-
-Given, for each gated piece, the packet-average inequality of the Coulomb energy (the
-spherical-mean fact `hpack`), the conclusion is
-
-`Re ⟪w, K w⟫ + ∫ U_z |w|² - E₀ ‖w‖² ≥ -2c ∫ L |w|²`
-
-for every antisymmetric spectator graph vector `w`. With `L = a⁻² (1 + N_U)²` this is (FB).
+* Smooth symmetric functions `χ_α` with `∑_α χ_α² = 1` localize the configurations. If `χ_α ≠ 0`,
+  then a shell `C_α` about `z` contains no electron.
+* An orbital `f_α`, radial about `z` and supported in `C_α`, takes one more electron. The energy
+  of the antisymmetrized product of `f_α` and `χ_α v` is at least `E₀` times its squared norm.
+* The average of the potential over the shell is at most its value at `z`. So the inserted
+  electron may be replaced by the held one.
+* The localization costs `½ ∑_α |∇χ_α|²`, and the orbital has a kinetic energy. If both are at
+  most `c L` for a function `L` of the configuration, then the bound is `-2c ⟨v, L v⟩`
+  (`shell_form_lower`). With `L = a⁻² (1 + N)²` this is the bound above.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory
 open scoped InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
-open PhysicalSpectator GateKinetic PhysicalBoundary
+open Spectator SmoothMultiplier Interacting
 
 variable {S : Lattice} {n : ℕ}
 
-/-- A squared partition of smooth symmetric spectator gates with one inserted packet per gate.
-The gate `χ_α` keeps the core `C_α` of its packet free of spectators. -/
+/-- Smooth symmetric functions `χ_α` of the configuration with `∑_α χ_α² = 1`, and for each of
+them an orbital `f_α` supported in a set `core α` that contains no electron if `χ_α ≠ 0`. The
+localization error and the kinetic energies of the orbitals are at most `c L`. -/
 structure ShellFamily (S : Lattice) (n : ℕ) (L : (Fin n → Cell × Fin 2) → ℝ) (c : ℝ) where
   ι : Type
   [fintype : Fintype ι]
@@ -55,44 +49,31 @@ structure ShellFamily (S : Lattice) (n : ℕ) (L : (Fin n → Cell × Fin 2) →
   f_norm : ∀ α, ‖f α‖ = 1
   core : ι → Set (Cell × Fin 2)
   f_core : ∀ α, ∀ᵐ p ∂spaceSpinMeasure S, p ∉ core α → f α p = 0
-  Kf_core : ∀ α, ∀ᵐ p ∂spaceSpinMeasure S, p ∉ core α → probeKinOp S (f α) (f_graph α) p = 0
-  gate_core : ∀ α q, (∃ j, q j ∈ core α) → χ α q = 0
-  kin_bound : ∀ α q, χ α q ≠ 0 → (inner ℂ (f α) (probeKinOp S (f α) (f_graph α))).re ≤ c * L q
+  Kf_core : ∀ α, ∀ᵐ p ∂spaceSpinMeasure S, p ∉ core α → kineticOrbital S (f α) (f_graph α) p = 0
+  cutoff_core : ∀ α q, (∃ j, q j ∈ core α) → χ α q = 0
+  kin_bound : ∀ α q, χ α q ≠ 0 → (inner ℂ (f α) (kineticOrbital S (f α) (f_graph α))).re ≤ c * L q
 
 attribute [instance] ShellFamily.fintype
 
-/-! ### Small facts about gates -/
-
-private theorem lp_norm_sq' {α : Type*} [MeasurableSpace α] {μ : Measure α} (f : Lp ℂ 2 μ) :
-    ‖f‖ ^ 2 = ∫ x, ‖f x‖ ^ 2 ∂μ := by
-  have h := (inner_self_eq_norm_sq_to_K (𝕜 := ℂ) f).symm
-  rw [L2.inner_def] at h
-  simp_rw [inner_self_eq_norm_sq_to_K] at h
-  change (Complex.ofReal ‖f‖) ^ 2 = ∫ x, (Complex.ofReal ‖f x‖) ^ 2 ∂μ at h
-  simp_rw [← Complex.ofReal_pow, integral_complex_ofReal] at h
-  exact_mod_cast h
-
-private theorem integrable_norm_sq' (u : SpaceSpinL2 S n) :
-    Integrable (fun q => ‖u q‖ ^ 2) (fermionConfigMeasure S n) :=
-  (memLp_two_iff_integrable_sq_norm (Lp.aestronglyMeasurable u)).1 (Lp.memLp u)
+/-! ### Multiplication by a function of the configuration -/
 
 theorem norm_sq_mult (g : Rep n) (u : SpaceSpinL2 S n) :
     ‖mult S g u‖ ^ 2 = ∫ q, g q ^ 2 * ‖u q‖ ^ 2 ∂fermionConfigMeasure S n := by
-  rw [lp_norm_sq']
+  rw [lp_norm_sq]
   refine integral_congr_ae ?_
   filter_upwards [mult_ae S g u] with q hq
   rw [hq, norm_mul, Complex.norm_real, Real.norm_eq_abs, mul_pow, sq_abs]
 
-theorem integrable_gate_sq (g : Rep n) (u : SpaceSpinL2 S n) :
+theorem integrable_symbol_sq (g : Rep n) (u : SpaceSpinL2 S n) :
     Integrable (fun q => g q ^ 2 * ‖u q‖ ^ 2) (fermionConfigMeasure S n) := by
-  refine (integrable_norm_sq' u).bdd_mul (c := ‖g‖ ^ 2) (g.continuous.pow 2).aestronglyMeasurable
+  refine (integrable_norm_sq_Lp u).bdd_mul (c := ‖g‖ ^ 2) (g.continuous.pow 2).aestronglyMeasurable
     (Filter.Eventually.of_forall fun q => ?_)
   rw [Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
   have := g.norm_coe_le_norm q
   rw [Real.norm_eq_abs] at this
   nlinarith [abs_nonneg (g q), sq_abs (g q)]
 
-/-- A permutation-symmetric gate preserves antisymmetry. -/
+/-- Multiplication by a symmetric function preserves antisymmetry. -/
 theorem mult_mem_fermion (g : Rep n) (hg : ∀ (σ : Equiv.Perm (Fin n)) q, g (q ∘ σ) = g q)
     {u : SpaceSpinL2 S n} (hu : u ∈ FermionSpace S n) : mult S g u ∈ FermionSpace S n := by
   rw [mem_fermionSpace] at hu ⊢
@@ -106,17 +87,18 @@ theorem mult_mem_fermion (g : Rep n) (hg : ∀ (σ : Equiv.Perm (Fin n)) q, g (q
     filter_upwards [h1, hsm] with q e1 e2
     rw [← e1, congrFun hσ q, e2]; rfl
   filter_upwards [fermionPerm_apply_ae σ (mult S g u), hsm', mult_ae S g u,
-    (perm_measurePreserving S σ).quasiMeasurePreserving.ae_eq_comp (mult_ae S g u), hperm]
+    (perm_preserving S σ).quasiMeasurePreserving.ae_eq_comp (mult_ae S g u), hperm]
     with q e1 e2 e3 e4 e5
   have e4' : (mult S g u) (q ∘ σ) = (g (q ∘ σ) : ℂ) * u (q ∘ σ) := e4
   rw [e1, e2, Pi.smul_apply, smul_eq_mul, e3, e4', hg σ q, e5]
   ring
 
-/-! ### The assembly -/
+/-! ### The lower bound -/
 
-/-- **Localization plus insertion.** From a shell family, the variational principle of the
-`N = n + 1`-electron Hamiltonian `K + V`, and the packet-average inequality of each gated piece,
-the spectator form at the receiver potential `U` is bounded below by `-2c ∫ L |w|²`. -/
+/-- **The lower bound from the empty shells.** Suppose that `K + V` for `n + 1` electrons is at
+least `E₀`, and that for each `α` the average of the potential energy over the orbital `f_α` is at
+most the potential energy with the potential `U` in place of the additional electron. Then
+`⟨w, K w⟩ + ∫ U |w|² - E₀ ‖w‖² ≥ -2c ∫ L |w|²`. -/
 theorem shell_form_lower {N : ℕ} (hN : N = n + 1) (V : (Fin N → Cell × Fin 2) → ℝ)
     (hV : ∀ σ : Equiv.Perm (Fin N), ∀ᵐ q ∂fermionConfigMeasure S N, V (q ∘ σ) = V q)
     (E₀ : ℝ)
@@ -145,7 +127,7 @@ theorem shell_form_lower {N : ℕ} (hN : N = n + 1) (V : (Fin N → Cell × Fin 
     intro α
     filter_upwards [mult_ae S (F.χ α) w] with Y hY hc
     change (mult S (F.χ α) w) Y = 0
-    rw [hY, F.gate_core α Y hc]; simp
+    rw [hY, F.cutoff_core α Y hc]; simp
   -- integrability of the localized weights
   have hLu : ∀ α, Integrable (fun q => L q * ‖u α q‖ ^ 2) (fermionConfigMeasure S n) := by
     intro α
@@ -160,21 +142,21 @@ theorem shell_form_lower {N : ℕ} (hN : N = n + 1) (V : (Fin N → Cell × Fin 
     have := (F.χ α).norm_coe_le_norm q
     rw [Real.norm_eq_abs] at this
     nlinarith [abs_nonneg (F.χ α q), sq_abs (F.χ α q)]
-  -- the energy test on each gated piece
+  -- the energy of each piece with an inserted orbital
   have piece : ∀ α, E₀ * ‖u α‖ ^ 2 ≤ c * (∫ q, L q * ‖u α q‖ ^ 2 ∂fermionConfigMeasure S n) +
       (inner ℂ (u α) (sectorKinOp S (u α) (h2 α))).re +
       ∫ q, U q * ‖u α q‖ ^ 2 ∂fermionConfigMeasure S n := by
     intro α
     obtain ⟨Y, hYα⟩ := hY α
-    have t := insertion_energy_test hN V hV E₀ hvar (F.f α) (F.f_graph α) ⟨u α, huF α⟩ (h2 α)
+    have t := insertion_energy_identity hN V hV E₀ hvar (F.f α) (F.f_graph α) ⟨u α, huF α⟩ (h2 α)
       (F.core α) (F.f_core α) (F.Kf_core α) (huC α) Y hYα
     have hp := hpack α Y hYα
     rw [F.f_norm α] at t
     simp only [one_pow, one_mul] at t
-    have hk : (inner ℂ (F.f α) (probeKinOp S (F.f α) (F.f_graph α))).re * ‖u α‖ ^ 2 ≤
+    have hk : (inner ℂ (F.f α) (kineticOrbital S (F.f α) (F.f_graph α))).re * ‖u α‖ ^ 2 ≤
         c * ∫ q, L q * ‖u α q‖ ^ 2 ∂fermionConfigMeasure S n := by
-      rw [lp_norm_sq', ← integral_const_mul, ← integral_const_mul]
-      refine integral_mono_ae ((integrable_norm_sq' (u α)).const_mul _) ((hLu α).const_mul c) ?_
+      rw [lp_norm_sq, ← integral_const_mul, ← integral_const_mul]
+      refine integral_mono_ae ((integrable_norm_sq_Lp (u α)).const_mul _) ((hLu α).const_mul c) ?_
       filter_upwards [mult_ae S (F.χ α) w] with q hq
       by_cases h0 : F.χ α q = 0
       · change _ * ‖(mult S (F.χ α) w) q‖ ^ 2 ≤ c * (L q * ‖(mult S (F.χ α) w) q‖ ^ 2)
@@ -194,11 +176,11 @@ theorem shell_form_lower {N : ℕ} (hN : N = n + 1) (V : (Fin N → Cell × Fin 
         (sectorKinOp S (mult S (F.χ α) w) (h2 α))).re +
       ∑ α, ∫ q, U q * ‖(mult S (F.χ α) w) q‖ ^ 2 ∂fermionConfigMeasure S n at total
   rw [sumL, sumU, sumM, hims] at total
-  -- the IMS error
+  -- the localization error
   have hd : (1 / 2 : ℝ) * ∑ α, ∑ j, ∑ a, ‖mult S ((F.D α).d j a) w‖ ^ 2 ≤
       c * ∫ q, L q * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n := by
     simp only [norm_sq_mult]
-    have hi := fun α j a => integrable_gate_sq ((F.D α).d j a) w
+    have hi := fun α j a => integrable_symbol_sq ((F.D α).d j a) w
     rw [← integral_const_mul]
     have e : (∑ α, ∑ j, ∑ a, ∫ q, (F.D α).d j a q ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n) =
         ∫ q, ∑ α, ∑ j, ∑ a, (F.D α).d j a q ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n := by
@@ -221,8 +203,8 @@ theorem shell_form_lower {N : ℕ} (hN : N = n + 1) (V : (Fin N → Cell × Fin 
     nlinarith
   linarith
 
-/-- **The assembly on a ground cell.** `shell_form_lower` with the actual conducting-Ewald
-Hamiltonian of the ground cell, its ground energy and its variational principle. -/
+/-- The lower bound from the empty shells for the Hamiltonian of the crystal and its lowest
+energy. -/
 theorem GroundCell.shell_form_lower {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl)
     {L : (Fin (spectators M l) → Cell × Fin 2) → ℝ} {c : ℝ}

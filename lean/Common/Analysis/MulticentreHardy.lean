@@ -1,18 +1,17 @@
-import Common.Analysis.ProbeHydrogen
+module
 
-/-! # Shared analysis lemmas: MulticentreHardy
+public import Common.Analysis.ProbeHydrogen
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # Hardy bounds for the Coulomb potential centred at any point -/
 
 open MeasureTheory Filter Topology Set
 open scoped ContDiff ENNReal InnerProductSpace
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace CoulombSystems.MulticentreHardy
 
-open RealAnalysis.C2WeakGradient CoulombSystems
+open RealAnalysis.WeakGradient CoulombSystems
 
 lemma contDiff_translate {ζ : R3 → ℝ} (hζ : ContDiff ℝ ∞ ζ) (R : R3) :
     ContDiff ℝ ∞ (fun x => ζ (x + R)) :=

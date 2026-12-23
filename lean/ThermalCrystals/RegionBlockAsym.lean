@@ -1,8 +1,18 @@
-import ThermalCrystals.RegionBlockBasis
-import Mathlib.Analysis.InnerProductSpace.Adjoint
-import Mathlib.GroupTheory.Perm.Subgroup
+module
 
-noncomputable section
+public import ThermalCrystals.RegionBlockBasis
+public import Mathlib.Analysis.InnerProductSpace.Adjoint
+public import Mathlib.GroupTheory.Perm.Subgroup
+
+/-!
+# Antisymmetric functions sorted by the number of electrons in a region
+
+The antisymmetric functions with exactly `n` electrons in the region `O` are identified with the
+functions on one block, where the first `n` electrons are inside and the others outside, that are
+antisymmetric in each of the two groups. A Hilbert basis of antisymmetric functions follows from
+bases inside and outside. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Filter
 open scoped InnerProductSpace ComplexConjugate ENNReal
 
@@ -75,32 +85,39 @@ section Asym
 variable (κ : Type*) [Fintype κ] [DecidableEq κ] {β : Type*} [MeasurableSpace β]
 variable (μ : Measure β) [SigmaFinite μ]
 
-private theorem perm_preserving (σ : Equiv.Perm κ) :
+omit [DecidableEq κ] in
+theorem measurePreserving_perm (σ : Equiv.Perm κ) :
     MeasurePreserving (fun x : κ → β => x ∘ σ)
       (Measure.pi fun _ : κ => μ) (Measure.pi fun _ : κ => μ) :=
   measurePreserving_arrowCongr' (fun _ => μ) (fun _ => μ)
     σ.symm (MeasurableEquiv.refl _) (fun _ => MeasurePreserving.id _)
 
-private abbrev permLp (σ : Equiv.Perm κ) :
+/-- The action of a permutation of the labels on `L²`. -/
+abbrev permLp (σ : Equiv.Perm κ) :
     Lp ℂ 2 (Measure.pi fun _ : κ => μ) →ₗᵢ[ℂ] Lp ℂ 2 (Measure.pi fun _ : κ => μ) :=
-  Lp.compMeasurePreservingₗᵢ ℂ _ (perm_preserving κ μ σ)
+  Lp.compMeasurePreservingₗᵢ ℂ _ (measurePreserving_perm κ μ σ)
 
+omit [DecidableEq κ] in
 private theorem permLp_mul (σ τ : Equiv.Perm κ)
     (f : Lp ℂ 2 (Measure.pi fun _ : κ => μ)) :
     permLp κ μ (σ * τ) f = permLp κ μ σ (permLp κ μ τ f) :=
-  Lp.compMeasurePreserving_comp_apply f (perm_preserving κ μ τ) (perm_preserving κ μ σ)
+  Lp.compMeasurePreserving_comp_apply f (measurePreserving_perm κ μ τ) (measurePreserving_perm κ μ σ)
 
+omit [DecidableEq κ] in
 private theorem permLp_one (f : Lp ℂ 2 (Measure.pi fun _ : κ => μ)) : permLp κ μ 1 f = f :=
   Lp.compMeasurePreserving_id_apply f
 
-private def permUnitary (σ : Equiv.Perm κ) :
+/-- The action of a permutation of the labels as a unitary operator. -/
+def permUnitary (σ : Equiv.Perm κ) :
     Lp ℂ 2 (Measure.pi fun _ : κ => μ) ≃ₗᵢ[ℂ] Lp ℂ 2 (Measure.pi fun _ : κ => μ) :=
   LinearIsometryEquiv.ofSurjective (permLp κ μ σ) fun f =>
     ⟨permLp κ μ σ⁻¹ f, by rw [← permLp_mul, mul_inv_cancel, permLp_one]⟩
 
+omit [DecidableEq κ] in
 private theorem permUnitary_apply (σ : Equiv.Perm κ)
     (f : Lp ℂ 2 (Measure.pi fun _ : κ => μ)) : permUnitary κ μ σ f = permLp κ μ σ f := rfl
 
+omit [DecidableEq κ] in
 private theorem permUnitary_symm (σ : Equiv.Perm κ)
     (f : Lp ℂ 2 (Measure.pi fun _ : κ => μ)) :
     (permUnitary κ μ σ).symm f = permLp κ μ σ⁻¹ f := by
@@ -108,6 +125,7 @@ private theorem permUnitary_symm (σ : Equiv.Perm κ)
   rw [LinearIsometryEquiv.apply_symm_apply, permUnitary_apply, ← permLp_mul,
     mul_inv_cancel, permLp_one]
 
+omit [DecidableEq κ] in
 private theorem inner_permLp (σ : Equiv.Perm κ)
     (f g : Lp ℂ 2 (Measure.pi fun _ : κ => μ)) :
     inner ℂ (permLp κ μ σ f) g = inner ℂ f (permLp κ μ σ⁻¹ g) := by
@@ -118,12 +136,12 @@ private theorem inner_permLp (σ : Equiv.Perm κ)
     _ = inner ℂ f ((permUnitary κ μ σ).symm g) := (permUnitary κ μ σ).inner_map_map _ _
     _ = inner ℂ f (permLp κ μ σ⁻¹ g) := by rw [permUnitary_symm]
 
+omit [DecidableEq κ] in
 private theorem permLp_ae (σ : Equiv.Perm κ) (f : Lp ℂ 2 (Measure.pi fun _ : κ => μ)) :
     ⇑(permLp κ μ σ f) =ᵐ[Measure.pi fun _ : κ => μ] fun x => f (x ∘ σ) :=
-  Lp.coeFn_compMeasurePreserving f (perm_preserving κ μ σ)
+  Lp.coeFn_compMeasurePreserving f (measurePreserving_perm κ μ σ)
 
-/-- Antisymmetric `L²` of `κ`-labelled configurations in `β`: the joint sign eigenspace
-of all label permutations. -/
+/-- The antisymmetric functions in `L²` of the configurations of the labels `κ` in `β`. -/
 def asymL2 : Submodule ℂ (Lp ℂ 2 (Measure.pi fun _ : κ => μ)) :=
   ⨅ σ : Equiv.Perm κ, LinearMap.ker
     ((permUnitary κ μ σ).toContinuousLinearEquiv.toContinuousLinearMap -
@@ -164,11 +182,12 @@ end Asym
 variable {ι α : Type*} [Fintype ι] [DecidableEq ι] [MeasurableSpace α]
 variable (ν : Measure α) [SigmaFinite ν] {O : Set α}
 
-/-- Number of labels inside `O`. -/
+/-- The number of labels with position in `O`. -/
 def insideCount (O : Set α) (x : ι → α) : ℕ := by
   classical exact (Finset.univ.filter fun i => x i ∈ O).card
 
-private def countSupport (O : Set α) (n : ℕ) : Submodule ℂ (Lp ℂ 2 (Measure.pi fun _ : ι => ν)) where
+/-- The functions that vanish unless exactly `n` labels are in `O`. -/
+def countSupport (O : Set α) (n : ℕ) : Submodule ℂ (Lp ℂ 2 (Measure.pi fun _ : ι => ν)) where
   carrier := {f | ∀ᵐ x ∂(Measure.pi fun _ : ι => ν), insideCount O x ≠ n → f x = 0}
   zero_mem' := (Lp.coeFn_zero ..).mono fun _ h _ => h
   add_mem' {f g} hf hg := by
@@ -180,7 +199,7 @@ private def countSupport (O : Set α) (n : ℕ) : Submodule ℂ (Lp ℂ 2 (Measu
     intro h
     simp [hy, hx h]
 
-/-- Antisymmetric functions supported on configurations with exactly `n` labels in `O`. -/
+/-- The antisymmetric functions that vanish unless exactly `n` labels are in `O`. -/
 def countSector (O : Set α) (n : ℕ) : Submodule ℂ (Lp ℂ 2 (Measure.pi fun _ : ι => ν)) :=
   asymL2 ι ν ⊓ countSupport ν O n
 
@@ -198,10 +217,7 @@ theorem mem_countSector (n : ℕ) (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) :
     by_contra hf
     exact hn (h hf)
 
-local instance (J : Finset ι) : Fintype (Ins J) := Subtype.fintype (fun i => i ∈ J)
-local instance (J : Finset ι) : Fintype (Out J) := Subtype.fintype (fun i => ¬i ∈ J)
-
-private theorem blockPerm_preserving (J : Finset ι) (σ : Equiv.Perm (Ins J)) (τ : Equiv.Perm (Out J)) :
+theorem blockPerm_preserving (J : Finset ι) (σ : Equiv.Perm (Ins J)) (τ : Equiv.Perm (Out J)) :
     MeasurePreserving (fun yz : (Ins J → α) × (Out J → α) => (yz.1 ∘ σ, yz.2 ∘ τ))
       ((insMeasure ν O J).prod (outMeasure ν O J))
       ((insMeasure ν O J).prod (outMeasure ν O J)) := by
@@ -212,7 +228,9 @@ private theorem blockPerm_preserving (J : Finset ι) (σ : Equiv.Perm (Ins J)) (
   · exact measurePreserving_arrowCongr' (fun _ => ν.restrict Oᶜ) (fun _ => ν.restrict Oᶜ)
       τ.symm (MeasurableEquiv.refl _) (fun _ => MeasurePreserving.id _)
 
-private abbrev blockPermLp (J : Finset ι) (σ : Equiv.Perm (Ins J)) (τ : Equiv.Perm (Out J)) :
+/-- The action of permutations of the labels inside and of those outside on functions on the block
+`J`. -/
+abbrev blockPermLp (J : Finset ι) (σ : Equiv.Perm (Ins J)) (τ : Equiv.Perm (Out J)) :
     Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)) →ₗᵢ[ℂ]
       Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)) :=
   Lp.compMeasurePreservingₗᵢ ℂ _ (blockPerm_preserving ν J σ τ)
@@ -223,8 +241,8 @@ private theorem blockPermLp_ae (J : Finset ι) (σ : Equiv.Perm (Ins J)) (τ : E
       fun yz => F (yz.1 ∘ σ, yz.2 ∘ τ) :=
   Lp.coeFn_compMeasurePreserving F (blockPerm_preserving ν J σ τ)
 
-/-- Functions on block `J` that are antisymmetric in the inside labels and, separately,
-in the outside labels: the closed span of (antisymmetric inside) ⊗ (antisymmetric outside). -/
+/-- The functions on the block `J` that are antisymmetric in the labels inside `O` and in the
+labels outside `O`. -/
 def blockAsym (O : Set α) (J : Finset ι) :
     Submodule ℂ (Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) :=
   ⨅ σ : Equiv.Perm (Ins J), ⨅ τ : Equiv.Perm (Out J), LinearMap.ker
@@ -275,7 +293,8 @@ section Antisymmetrizer
 variable (κ : Type*) [Fintype κ] [DecidableEq κ] {β : Type*} [MeasurableSpace β]
 variable (μ : Measure β) [SigmaFinite μ]
 
-private def antisymmetrizer :
+/-- The projection onto the antisymmetric functions. -/
+def antisymmetrizer :
     Lp ℂ 2 (Measure.pi fun _ : κ => μ) →L[ℂ] Lp ℂ 2 (Measure.pi fun _ : κ => μ) :=
   ((Fintype.card (Equiv.Perm κ) : ℂ))⁻¹ •
     ∑ σ : Equiv.Perm κ, ((Equiv.Perm.sign σ : ℤ) : ℂ) •
@@ -288,8 +307,8 @@ private theorem antisymmetrizer_apply_of_mem
   have hterm (σ : Equiv.Perm κ) :
       ((Equiv.Perm.sign σ : ℤ) : ℂ) • permLp κ μ σ f = f := by
     rw [h σ, smul_smul]
-    simp [← Int.cast_mul, Int.units_mul_self]
-  simp only [antisymmetrizer, ContinuousLinearMap.smul_apply, ContinuousLinearMap.sum_apply, LinearIsometry.coe_toContinuousLinearMap]
+    simp [← Int.cast_mul]
+  simp only [antisymmetrizer, smul_apply, sum_apply, LinearIsometry.coe_toContinuousLinearMap]
   simp_rw [hterm]
   rw [Finset.sum_const, ← Nat.cast_smul_eq_nsmul ℂ, smul_smul, Finset.card_univ,
     Fintype.card_perm]
@@ -301,7 +320,7 @@ private theorem antisymmetrizer_mem (f : Lp ℂ 2 (Measure.pi fun _ : κ => μ))
     antisymmetrizer κ μ f ∈ asymL2 κ μ := by
   apply (mem_asymL2_eq κ μ _).mpr
   intro τ
-  simp only [antisymmetrizer, ContinuousLinearMap.smul_apply, ContinuousLinearMap.sum_apply, LinearIsometry.coe_toContinuousLinearMap,
+  simp only [antisymmetrizer, smul_apply, sum_apply, LinearIsometry.coe_toContinuousLinearMap,
     map_smul, map_sum]
   rw [smul_comm (((Equiv.Perm.sign τ : ℤ) : ℂ)) (((Fintype.card (Equiv.Perm κ) : ℂ))⁻¹)]
   congr 1
@@ -324,19 +343,19 @@ private theorem antisymmetrizer_mem (f : Lp ℂ 2 (Measure.pi fun _ : κ => μ))
 
 private theorem inner_antisymmetrizer (f g : Lp ℂ 2 (Measure.pi fun _ : κ => μ)) :
     inner ℂ (antisymmetrizer κ μ f) g = inner ℂ f (antisymmetrizer κ μ g) := by
-  simp only [antisymmetrizer, ContinuousLinearMap.smul_apply, ContinuousLinearMap.sum_apply, LinearIsometry.coe_toContinuousLinearMap,
+  simp only [antisymmetrizer, smul_apply, sum_apply, LinearIsometry.coe_toContinuousLinearMap,
     sum_inner, inner_sum, inner_smul_left, inner_smul_right]
   simp only [map_natCast, map_intCast, map_inv₀, inner_permLp]
   congr 1
   apply Fintype.sum_equiv (Equiv.inv (Equiv.Perm κ))
   intro σ
-  simp [mul_comm]
+  simp
 
 private theorem antisymmetrizer_ae (f : Lp ℂ 2 (Measure.pi fun _ : κ => μ)) :
     ⇑(antisymmetrizer κ μ f) =ᵐ[Measure.pi fun _ : κ => μ] fun x =>
       ((Fintype.card (Equiv.Perm κ) : ℂ))⁻¹ * ∑ σ : Equiv.Perm κ,
         ((Equiv.Perm.sign σ : ℤ) : ℂ) * f (x ∘ σ) := by
-  simp only [antisymmetrizer, ContinuousLinearMap.smul_apply, ContinuousLinearMap.sum_apply, LinearIsometry.coe_toContinuousLinearMap]
+  simp only [antisymmetrizer, smul_apply, sum_apply, LinearIsometry.coe_toContinuousLinearMap]
   filter_upwards [Lp.coeFn_smul (((Fintype.card (Equiv.Perm κ) : ℂ))⁻¹)
       (∑ σ : Equiv.Perm κ, ((Equiv.Perm.sign σ : ℤ) : ℂ) • permLp κ μ σ f),
     Lp.coeFn_fun_finsetSum Finset.univ
@@ -358,48 +377,18 @@ end Antisymmetrizer
 
 section BlockInsert
 
-private abbrev blockEquivA (J : Finset ι) :
-    (ι → α) ≃ᵐ ((Ins J → α) × (Out J → α)) :=
-  MeasurableEquiv.piEquivPiSubtypeProd (fun _ : ι => α) (· ∈ J)
-
-private lemma measurableSet_blockA (hO : MeasurableSet O) (J : Finset ι) :
+lemma measurableSet_block (hO : MeasurableSet O) (J : Finset ι) :
     MeasurableSet (block O J) := by
   rw [RegionBlocks.block_eq_pi]
   exact MeasurableSet.univ_pi fun i => by
     by_cases hi : i ∈ J
-    · simp only [if_pos hi]
+    · simp only [ite_eq_left hi]
       exact hO
-    · simp only [if_neg hi]
+    · simp only [ite_eq_right hi]
       exact hO.compl
 
-private lemma restrict_blockA (O : Set α) (J : Finset ι) :
-    (Measure.pi fun _ : ι => ν).restrict (block O J) =
-      Measure.pi (fun i => ν.restrict (if i ∈ J then O else Oᶜ)) := by
-  rw [RegionBlocks.block_eq_pi, Measure.restrict_pi_pi]
-
-private lemma blockMeasurePreservingA (O : Set α) (J : Finset ι) :
-    MeasurePreserving (blockEquivA (α := α) J)
-      ((Measure.pi fun _ : ι => ν).restrict (block O J))
-      ((insMeasure ν O J).prod (outMeasure ν O J)) := by
-  refine ⟨(blockEquivA (α := α) J).measurable, ?_⟩
-  rw [restrict_blockA]
-  change Measure.map (MeasurableEquiv.piEquivPiSubtypeProd (fun _ : ι => α) (· ∈ J))
-    (Measure.pi fun i => ν.restrict (if i ∈ J then O else Oᶜ)) = _
-  have h := measurePreserving_piEquivPiSubtypeProd
-    (fun i => ν.restrict (if i ∈ J then O else Oᶜ)) (· ∈ J)
-  have hIns : (Measure.pi fun i : Ins J => ν.restrict (if (i : ι) ∈ J then O else Oᶜ)) =
-      insMeasure ν O J := by
-    apply congrArg Measure.pi
-    funext i
-    simp only [i.property, ↓reduceIte]
-  have hOut : (Measure.pi fun i : Out J => ν.restrict (if (i : ι) ∈ J then O else Oᶜ)) =
-      outMeasure ν O J := by
-    apply congrArg Measure.pi
-    funext i
-    simp only [i.property, ↓reduceIte]
-  rw [h.map_eq, hIns, hOut]
-
-private def indicatorLpA {X : Type*} [MeasurableSpace X] {μ : Measure X}
+/-- The extension by zero of a function on `s`. -/
+def regionIndicatorLp {X : Type*} [MeasurableSpace X] {μ : Measure X}
     (s : Set X) (hs : MeasurableSet s) : Lp ℂ 2 (μ.restrict s) →ₗᵢ[ℂ] Lp ℂ 2 μ := by
   let mem (f : Lp ℂ 2 (μ.restrict s)) : MemLp (s.indicator f) 2 μ :=
     (memLp_indicator_iff_restrict hs.nullMeasurableSet).mpr (Lp.memLp f)
@@ -443,26 +432,27 @@ private def indicatorLpA {X : Type*} [MeasurableSpace X] {μ : Measure X}
 
 private lemma indicatorLpA_ae {X : Type*} [MeasurableSpace X] {μ : Measure X}
     (s : Set X) (hs : MeasurableSet s) (f : Lp ℂ 2 (μ.restrict s)) :
-    ⇑(indicatorLpA s hs f) =ᵐ[μ] s.indicator f :=
+    ⇑(regionIndicatorLp s hs f) =ᵐ[μ] s.indicator f :=
   MemLp.coeFn_toLp ((memLp_indicator_iff_restrict hs.nullMeasurableSet).mpr (Lp.memLp f))
 
-private def blockInsertA (hO : MeasurableSet O) (J : Finset ι) :
+/-- The extension by zero of a function on the block `J`. -/
+def blockInsert (hO : MeasurableSet O) (J : Finset ι) :
     Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)) →ₗᵢ[ℂ]
       Lp ℂ 2 (Measure.pi fun _ : ι => ν) :=
-  (indicatorLpA (block O J) (measurableSet_blockA hO J)).comp
-    (Lp.compMeasurePreservingₗᵢ ℂ (blockEquivA J) (blockMeasurePreservingA ν O J))
+  (regionIndicatorLp (block O J) (measurableSet_block hO J)).comp
+    (Lp.compMeasurePreservingₗᵢ ℂ (blockEquiv J) (blockMeasurePreserving ν O J))
 
-private lemma blockInsertA_ae (hO : MeasurableSet O) (J : Finset ι)
+lemma blockInsert_ae (hO : MeasurableSet O) (J : Finset ι)
     (g : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) :
-    ⇑(blockInsertA ν hO J g) =ᵐ[Measure.pi fun _ : ι => ν]
-      (block O J).indicator (fun x => g (blockEquivA J x)) := by
-  apply (indicatorLpA_ae (block O J) (measurableSet_blockA hO J) _).trans
-  rw [← ae_eq_restrict_iff_indicator_ae_eq (measurableSet_blockA hO J)]
-  exact Lp.coeFn_compMeasurePreserving g (blockMeasurePreservingA ν O J)
+    ⇑(blockInsert ν hO J g) =ᵐ[Measure.pi fun _ : ι => ν]
+      (block O J).indicator (fun x => g (blockEquiv J x)) := by
+  apply (indicatorLpA_ae (block O J) (measurableSet_block hO J) _).trans
+  rw [← ae_eq_restrict_iff_indicator_ae_eq (measurableSet_block hO J)]
+  exact Lp.coeFn_compMeasurePreserving g (blockMeasurePreserving ν O J)
 
 private lemma mem_block_symm_aeA (hO : MeasurableSet O) (J : Finset ι) :
     ∀ᵐ yz ∂(insMeasure ν O J).prod (outMeasure ν O J),
-      (blockEquivA J).symm yz ∈ block O J := by
+      (blockEquiv J).symm yz ∈ block O J := by
   have hi (i : Ins J) : ∀ᵐ yz ∂(insMeasure ν O J).prod (outMeasure ν O J), yz.1 i ∈ O :=
     Measure.quasiMeasurePreserving_fst.ae
       ((Measure.quasiMeasurePreserving_eval (fun _ : Ins J => ν.restrict O) i).ae
@@ -475,38 +465,38 @@ private lemma mem_block_symm_aeA (hO : MeasurableSet O) (J : Finset ι) :
   intro i
   by_cases h : i ∈ J
   · have hmem := hy ⟨i, h⟩
-    simp [blockEquivA, h, hmem]
+    simp [blockEquiv, h, hmem]
   · have hmem := hz ⟨i, h⟩
-    simp [blockEquivA, h]
+    simp [blockEquiv, h]
     exact hmem
 
-private lemma inner_blockInsertA (hO : MeasurableSet O) (J : Finset ι)
+lemma inner_blockInsert (hO : MeasurableSet O) (J : Finset ι)
     (g : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)))
     (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) :
-    inner ℂ (blockInsertA ν hO J g) f = inner ℂ g (blockRestrict ν hO J f) := by
-  let e := blockEquivA (α := α) J
-  let hmp := blockMeasurePreservingA ν O J
+    inner ℂ (blockInsert ν hO J g) f = inner ℂ g (blockRestrict ν hO J f) := by
+  let e := blockEquiv (α := α) J
+  let hmp := blockMeasurePreserving ν O J
   rw [L2.inner_def, L2.inner_def]
   calc
-    (∫ x, inner ℂ (blockInsertA ν hO J g x) (f x) ∂(Measure.pi fun _ : ι => ν)) =
-        ∫ x in block O J, inner ℂ (blockInsertA ν hO J g x) (f x)
+    (∫ x, inner ℂ (blockInsert ν hO J g x) (f x) ∂(Measure.pi fun _ : ι => ν)) =
+        ∫ x in block O J, inner ℂ (blockInsert ν hO J g x) (f x)
           ∂(Measure.pi fun _ : ι => ν) := by
-      rw [← integral_indicator (measurableSet_blockA hO J)]
+      rw [← integral_indicator (measurableSet_block hO J)]
       apply integral_congr_ae
-      filter_upwards [blockInsertA_ae ν hO J g] with x hx
+      filter_upwards [blockInsert_ae ν hO J g] with x hx
       by_cases hxb : x ∈ block O J <;> simp [hxb, hx]
     _ = ∫ x in block O J, inner ℂ (g (e x)) (blockRestrict ν hO J f (e x))
           ∂(Measure.pi fun _ : ι => ν) := by
       apply integral_congr_ae
       have hb := hmp.quasiMeasurePreserving.ae_eq_comp (blockRestrict_ae ν hO J f)
-      filter_upwards [ae_restrict_of_ae (blockInsertA_ae ν hO J g), hb,
-        ae_restrict_mem (measurableSet_blockA hO J)] with x hi hbr hx
+      filter_upwards [ae_restrict_of_ae (blockInsert_ae ν hO J g), hb,
+        ae_restrict_mem (measurableSet_block hO J)] with x hi hbr hx
       rw [hi, Set.indicator_of_mem hx]
       change inner ℂ (g (e x)) (f x) = inner ℂ (g (e x)) (blockRestrict ν hO J f (e x))
       simp only [Function.comp_apply] at hbr
       rw [hbr]
-      have he : (Equiv.piEquivPiSubtypeProd (· ∈ J) (fun _ => α)).symm ((blockEquivA J) x) = x := by
-        exact (blockEquivA J).symm_apply_apply x
+      have he : (Equiv.piEquivPiSubtypeProd (· ∈ J) (fun _ => α)).symm ((blockEquiv J) x) = x := by
+        exact (blockEquiv J).symm_apply_apply x
       rw [he]
     _ = ∫ yz, inner ℂ (g yz) (blockRestrict ν hO J f yz)
           ∂(insMeasure ν O J).prod (outMeasure ν O J) :=
@@ -514,11 +504,10 @@ private lemma inner_blockInsertA (hO : MeasurableSet O) (J : Finset ι)
 
 end BlockInsert
 
-/-- Put a function of (inside, outside) coordinates on block `J` (zero elsewhere) and
-antisymmetrize over all label permutations. -/
+/-- The antisymmetrization of a function on the block `J`, extended by zero. -/
 def blockAntisymmetrize (hO : MeasurableSet O) (J : Finset ι) :
     Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)) →L[ℂ] Lp ℂ 2 (Measure.pi fun _ : ι => ν) :=
-  (antisymmetrizer ι ν).comp (blockInsertA ν hO J).toContinuousLinearMap
+  (antisymmetrizer ι ν).comp (blockInsert ν hO J).toContinuousLinearMap
 
 theorem blockAntisymmetrize_ae (hO : MeasurableSet O) (J : Finset ι)
     (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) :
@@ -527,10 +516,10 @@ theorem blockAntisymmetrize_ae (hO : MeasurableSet O) (J : Finset ι)
         ((Equiv.Perm.sign σ : ℤ) : ℂ) *
           (block O J).indicator
             (fun y => F (Equiv.piEquivPiSubtypeProd (· ∈ J) (fun _ => α) y)) (x ∘ σ) := by
-  exact (antisymmetrizer_ae ι ν (blockInsertA ν hO J F)).trans
+  exact (antisymmetrizer_ae ι ν (blockInsert ν hO J F)).trans
     (eventually_all.2 (fun σ : Equiv.Perm ι =>
-      (perm_preserving ι ν σ).quasiMeasurePreserving.ae_eq_comp
-        (blockInsertA_ae ν hO J F)) |>.mono fun x hx => by
+      (measurePreserving_perm ι ν σ).quasiMeasurePreserving.ae_eq_comp
+        (blockInsert_ae ν hO J F)) |>.mono fun x hx => by
       simp only [Function.comp_apply] at hx
       simp only
       apply congrArg (((Fintype.card (Equiv.Perm ι) : ℂ))⁻¹ * ·)
@@ -539,6 +528,7 @@ theorem blockAntisymmetrize_ae (hO : MeasurableSet O) (J : Finset ι)
       rw [hx σ]
       rfl)
 
+omit [DecidableEq ι] [MeasurableSpace α] in
 private lemma insideCount_comp (O : Set α) (x : ι → α) (σ : Equiv.Perm ι) :
     insideCount O (x ∘ σ) = insideCount O x := by
   classical
@@ -554,7 +544,8 @@ private lemma insideCount_comp (O : Set α) (x : ι → α) (σ : Equiv.Perm ι)
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.comp_apply] at hj ⊢
     simpa using hj
 
-private lemma card_insideCount_eq (O : Set α) {J : Finset ι} {x : ι → α} (hx : x ∈ block O J) :
+omit [DecidableEq ι] [MeasurableSpace α] in
+lemma card_insideCount_eq (O : Set α) {J : Finset ι} {x : ι → α} (hx : x ∈ block O J) :
     insideCount O x = J.card := by
   classical
   unfold insideCount
@@ -563,7 +554,8 @@ private lemma card_insideCount_eq (O : Set α) {J : Finset ι} {x : ι → α} (
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
   exact hx i
 
-/-- The antisymmetrization lands in the antisymmetric sector with `|J|` labels in `O`. -/
+/-- The antisymmetrization of a function on the block `J` vanishes unless exactly `|J|` labels are
+in `O`. -/
 theorem blockAntisymmetrize_mem (hO : MeasurableSet O) (J : Finset ι)
     (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) :
     blockAntisymmetrize ν hO J F ∈ countSector ν O J.card := by
@@ -573,7 +565,7 @@ theorem blockAntisymmetrize_mem (hO : MeasurableSet O) (J : Finset ι)
   rw [hx] at hne
   have hex : ∃ σ : Equiv.Perm ι, x ∘ σ ∈ block O J := by
     by_contra h
-    push_neg at h
+    push Not at h
     apply hne
     apply mul_eq_zero_of_right
     apply Finset.sum_eq_zero
@@ -582,27 +574,30 @@ theorem blockAntisymmetrize_mem (hO : MeasurableSet O) (J : Finset ι)
   obtain ⟨σ, hσ⟩ := hex
   rw [← card_insideCount_eq O hσ, insideCount_comp]
 
-/-- Adjointness against antisymmetric vectors. -/
+/-- On antisymmetric functions, the antisymmetrization is adjoint to the restriction to the block.
+-/
 theorem inner_blockAntisymmetrize (hO : MeasurableSet O) (J : Finset ι)
     (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)))
     {f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)} (hf : f ∈ asymL2 ι ν) :
     inner ℂ (blockAntisymmetrize ν hO J F) f = inner ℂ F (blockRestrict ν hO J f) := by
-  change inner ℂ (antisymmetrizer ι ν (blockInsertA ν hO J F)) f = _
+  change inner ℂ (antisymmetrizer ι ν (blockInsert ν hO J F)) f = _
   rw [inner_antisymmetrizer, antisymmetrizer_apply_of_mem ι ν hf]
-  exact inner_blockInsertA ν hO J F f
+  exact inner_blockInsert ν hO J F f
 
+/-- The permutations that map `J` onto itself. -/
 private def blockStabilizer (J : Finset ι) : Set (Equiv.Perm ι) :=
   {π | ∀ i, i ∈ J ↔ π i ∈ J}
 
 private noncomputable instance blockStabilizerFintype (J : Finset ι) :
     Fintype (blockStabilizer J) := Fintype.ofFinite _
 
+/-- Such a permutation is a pair of permutations of `J` and of its complement. -/
 private def blockStabilizerEquiv (J : Finset ι) :
     (Equiv.Perm (Ins J) × Equiv.Perm (Out J)) ≃ blockStabilizer J where
   toFun q := ⟨q.1.subtypeCongr q.2, by
     intro i
     by_cases hi : i ∈ J
-    · simp [Equiv.Perm.subtypeCongr.apply, hi]
+    · simp [hi]
     · simp only [Equiv.Perm.subtypeCongr.right_apply _ _ hi, hi, false_iff]
       exact (q.2 ⟨i, hi⟩).property⟩
   invFun π := ⟨π.1.subtypeEquiv π.2,
@@ -615,7 +610,7 @@ private def blockStabilizerEquiv (J : Finset ι) :
     apply Equiv.ext
     intro i
     by_cases hi : i ∈ J <;>
-      simp [Equiv.Perm.subtypeCongr.apply, hi, Equiv.subtypeEquiv]
+      simp [hi, Equiv.subtypeEquiv]
 
 private lemma card_blockStabilizer (J : Finset ι) :
     Fintype.card (blockStabilizer J) = J.card.factorial * (Fintype.card ι - J.card).factorial := by
@@ -629,14 +624,15 @@ private lemma card_blockStabilizer (J : Finset ι) :
     simp [Fintype.card_subtype]
   rw [hi, ho]
 
+omit [Fintype ι] in
 private lemma join_perm_subtypeCongr (J : Finset ι) (σ : Equiv.Perm (Ins J))
     (τ : Equiv.Perm (Out J)) (yz : (Ins J → α) × (Out J → α)) :
-    (blockEquivA J).symm (yz.1 ∘ σ, yz.2 ∘ τ) =
-      (blockEquivA J).symm yz ∘ σ.subtypeCongr τ := by
+    (blockEquiv J).symm (yz.1 ∘ σ, yz.2 ∘ τ) =
+      (blockEquiv J).symm yz ∘ σ.subtypeCongr τ := by
   funext i
   by_cases hi : i ∈ J
-  · simp [blockEquivA, Equiv.Perm.subtypeCongr.apply, hi]
-  · simp [blockEquivA, Equiv.Perm.subtypeCongr.apply, hi, (τ ⟨i, hi⟩).property]
+  · simp [blockEquiv, hi]
+  · simp [blockEquiv, hi, (τ ⟨i, hi⟩).property]
 
 theorem blockRestrict_mem_blockAsym (hO : MeasurableSet O) (J : Finset ι)
     {f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)} (hf : f ∈ asymL2 ι ν) :
@@ -646,27 +642,28 @@ theorem blockRestrict_mem_blockAsym (hO : MeasurableSet O) (J : Finset ι)
   let π := σ.subtypeCongr τ
   have hcomp := (blockPerm_preserving ν J σ τ).quasiMeasurePreserving.ae_eq_comp
     (blockRestrict_ae ν hO J f)
-  have hperm := (blockMeasurePreservingA ν O J).symm.quasiMeasurePreserving.ae_eq_comp
+  have hperm := (blockMeasurePreserving ν O J).symm.quasiMeasurePreserving.ae_eq_comp
     (ae_restrict_of_ae ((mem_asymL2 ι ν f).mp hf π))
   filter_upwards [hcomp, blockRestrict_ae ν hO J f, hperm] with yz h₁ h₂ h₃
   simp only [Function.comp_apply] at h₁ h₃
   rw [h₁, h₂]
-  change f ((blockEquivA J).symm (yz.1 ∘ σ, yz.2 ∘ τ)) =
+  change f ((blockEquiv J).symm (yz.1 ∘ σ, yz.2 ∘ τ)) =
     ((Equiv.Perm.sign σ : ℤ) : ℂ) * ((Equiv.Perm.sign τ : ℤ) : ℂ) *
-      f ((blockEquivA J).symm yz)
+      f ((blockEquiv J).symm yz)
   rw [join_perm_subtypeCongr, h₃, Equiv.Perm.sign_subtypeCongr]
   push_cast
   ring
 
-/-- **Inverse formula, one way.** -/
+/-- The restriction to the block of the antisymmetrization of `F` is `F` divided by the number of
+blocks of the same size. -/
 theorem blockRestrict_blockAntisymmetrize (hO : MeasurableSet O) (J : Finset ι)
     {F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))} (hF : F ∈ blockAsym ν O J) :
     blockRestrict ν hO J (blockAntisymmetrize ν hO J F) =
       (((Fintype.card ι).choose J.card : ℂ))⁻¹ • F := by
   classical
   apply Lp.ext
-  let e := blockEquivA (α := α) J
-  let hmp := blockMeasurePreservingA ν O J
+  let e := blockEquiv (α := α) J
+  let hmp := blockMeasurePreserving ν O J
   have hba := hmp.symm.quasiMeasurePreserving.ae_eq_comp
     (ae_restrict_of_ae (blockAntisymmetrize_ae ν hO J F))
   have hF' := eventually_all.2 (fun σ : Equiv.Perm (Ins J) => eventually_all.2
@@ -760,7 +757,6 @@ theorem blockRestrict_blockAntisymmetrize (hO : MeasurableSet O) (J : Finset ι)
     rw [card_blockStabilizer, hfact]
     push_cast
     field_simp [hC, hn₁, hn₂]
-    <;> ring
   rw [hscalar]
 
 private lemma eq_zero_of_mem_countSector_of_blockRestrict_eq_zero
@@ -769,19 +765,19 @@ private lemma eq_zero_of_mem_countSector_of_blockRestrict_eq_zero
   classical
   have hf' := (mem_countSector ν J.card f).mp hf
   have hbase : ∀ᵐ x ∂(Measure.pi fun _ : ι => ν), x ∈ block O J → f x = 0 := by
-    rw [← ae_restrict_iff' (measurableSet_blockA hO J)]
+    rw [← ae_restrict_iff' (measurableSet_block hO J)]
     have h := blockRestrict_ae ν hO J f
     rw [hR] at h
-    have hp : (fun yz => f ((blockEquivA J).symm yz)) =ᵐ[
+    have hp : (fun yz => f ((blockEquiv J).symm yz)) =ᵐ[
         (insMeasure ν O J).prod (outMeasure ν O J)] 0 := by
       filter_upwards [h, Lp.coeFn_zero (α := (Ins J → α) × (Out J → α))
         (μ := (insMeasure ν O J).prod (outMeasure ν O J)) (E := ℂ) (p := 2)] with yz h₁ h₂
       exact h₁.symm.trans h₂
-    have hc := (blockMeasurePreservingA ν O J).quasiMeasurePreserving.ae_eq_comp hp
+    have hc := (blockMeasurePreserving ν O J).quasiMeasurePreserving.ae_eq_comp hp
     filter_upwards [hc] with x hx
     simp only [Function.comp_apply] at hx
-    change f ((blockEquivA J).symm ((blockEquivA J) x)) = 0 at hx
-    rw [(blockEquivA J).symm_apply_apply] at hx
+    change f ((blockEquiv J).symm ((blockEquiv J) x)) = 0 at hx
+    rw [(blockEquiv J).symm_apply_apply] at hx
     exact hx
   have hblocks : ∀ᵐ x ∂(Measure.pi fun _ : ι => ν), ∀ K : Finset ι,
       K.card = J.card → x ∈ block O K → f x = 0 := by
@@ -794,7 +790,7 @@ private lemma eq_zero_of_mem_countSector_of_blockRestrict_eq_zero
         by_cases hi : i ∈ J
         · exact iff_of_true (Equiv.extendSubtype_mem e₀ i hi) hi
         · exact iff_of_false (Equiv.extendSubtype_not_mem e₀ i hi) hi
-      have hc := (perm_preserving ι ν π).quasiMeasurePreserving.ae hbase
+      have hc := (measurePreserving_perm ι ν π).quasiMeasurePreserving.ae hbase
       filter_upwards [hc, (mem_asymL2 ι ν f).mp hf'.1 π] with x hcx hpx
       intro _ hxK
       have hxJ : x ∘ π ∈ block O J := by
@@ -822,7 +818,8 @@ private lemma eq_zero_of_mem_countSector_of_blockRestrict_eq_zero
     exact hn
   exact hne (hb K hK hxK)
 
-/-- **Inverse formula, the other way.** -/
+/-- The antisymmetrization of the restriction of `f` to the block is `f` divided by the number of
+blocks of the same size. -/
 theorem blockAntisymmetrize_blockRestrict (hO : MeasurableSet O) (J : Finset ι)
     {f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)} (hf : f ∈ countSector ν O J.card) :
     blockAntisymmetrize ν hO J (blockRestrict ν hO J f) =
@@ -866,7 +863,8 @@ private lemma norm_blockRestrict_countSector (hO : MeasurableSet O) (J : Finset 
       _ = (‖f‖ : ℂ) ^ 2 := by field_simp
   exact_mod_cast hcomplex
 
-private def countMap (hO : MeasurableSet O) (J : Finset ι) :
+/-- The restriction to the block `J`, multiplied by `√C(N,|J|)`, as an isometry. -/
+def countToBlock (hO : MeasurableSet O) (J : Finset ι) :
     countSector (ι := ι) ν O J.card →ₗᵢ[ℂ] blockAsym ν O J := by
   let C : ℝ := (Fintype.card ι).choose J.card
   let toFun : countSector (ι := ι) ν O J.card → blockAsym ν O J := fun f =>
@@ -883,26 +881,27 @@ private def countMap (hO : MeasurableSet O) (J : Finset ι) :
             apply Subtype.ext
             simp [toFun]
             module }
-      norm_map' := ?_ }
-  intro f
-  change ‖(Real.sqrt C : ℂ) • blockRestrict ν hO J (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))‖ =
-    ‖(f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))‖
-  rw [norm_smul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (Real.sqrt_nonneg _)]
-  have hs := norm_blockRestrict_countSector ν hO J f.2
-  have hsquare : (Real.sqrt C * ‖blockRestrict ν hO J (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))‖) ^ 2 =
-      ‖(f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))‖ ^ 2 := by
-    rw [mul_pow, Real.sq_sqrt (by positivity)]
-    exact hs
-  exact (sq_eq_sq₀ (mul_nonneg (Real.sqrt_nonneg C)
-    (norm_nonneg (blockRestrict ν hO J (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)))))
-    (norm_nonneg (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)))).mp hsquare
+      norm_map' := by
+        intro f
+        change ‖(Real.sqrt C : ℂ) • blockRestrict ν hO J (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))‖ =
+          ‖(f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))‖
+        rw [norm_smul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (Real.sqrt_nonneg _)]
+        have hs := norm_blockRestrict_countSector ν hO J f.2
+        have hsquare : (Real.sqrt C * ‖blockRestrict ν hO J (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))‖) ^ 2 =
+            ‖(f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))‖ ^ 2 := by
+          rw [mul_pow, Real.sq_sqrt (by positivity)]
+          exact hs
+        exact (sq_eq_sq₀ (mul_nonneg (Real.sqrt_nonneg C)
+          (norm_nonneg (blockRestrict ν hO J (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)))))
+          (norm_nonneg (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)))).mp hsquare }
 
 private lemma countMap_apply (hO : MeasurableSet O) (J : Finset ι)
     (f : countSector (ι := ι) ν O J.card) :
-    (countMap ν hO J f : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) =
+    (countToBlock ν hO J f : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) =
       (Real.sqrt ((Fintype.card ι).choose J.card) : ℂ) •
         blockRestrict ν hO J (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) := rfl
 
+omit [DecidableEq ι] in
 private lemma sqrt_choose_mul_inverse (J : Finset ι) :
     ((Real.sqrt ((Fintype.card ι).choose J.card) : ℂ) *
       (Real.sqrt ((Fintype.card ι).choose J.card) : ℂ)) *
@@ -920,24 +919,24 @@ private lemma sqrt_choose_mul_inverse (J : Finset ι) :
         (((Fintype.card ι).choose J.card : ℂ))⁻¹ := by rw [hs]
     _ = 1 := mul_inv_cancel₀ hC
 
-/-- **The block unitary** `U_J f = √C(N,|J|) · blockRestrict_J f` from the antisymmetric
-`|J|`-inside sector onto the block-antisymmetric space of `J`. -/
+/-- The unitary map `f ↦ √C(N,|J|) f|_J` from the antisymmetric functions with `|J|` labels in `O`
+to the functions on the block `J` that are antisymmetric in each group. -/
 def countUnitary (hO : MeasurableSet O) (J : Finset ι) :
     countSector (ι := ι) ν O J.card ≃ₗᵢ[ℂ] blockAsym ν O J := by
-  apply LinearIsometryEquiv.ofSurjective (countMap ν hO J)
-  intro F
-  let f : countSector (ι := ι) ν O J.card :=
-    ⟨(Real.sqrt ((Fintype.card ι).choose J.card) : ℂ) •
-      blockAntisymmetrize ν hO J (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))),
-      (countSector ν O J.card).smul_mem _ (blockAntisymmetrize_mem ν hO J _)⟩
-  refine ⟨f, ?_⟩
-  apply Subtype.ext
-  rw [countMap_apply]
-  change (Real.sqrt ((Fintype.card ι).choose J.card) : ℂ) • blockRestrict ν hO J
-    ((Real.sqrt ((Fintype.card ι).choose J.card) : ℂ) •
-      blockAntisymmetrize ν hO J (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)))) = F
-  rw [map_smul, blockRestrict_blockAntisymmetrize ν hO J F.2, smul_smul, smul_smul,
-    sqrt_choose_mul_inverse, one_smul]
+  exact LinearIsometryEquiv.ofSurjective (countToBlock ν hO J) <| by
+    intro F
+    let f : countSector (ι := ι) ν O J.card :=
+      ⟨(Real.sqrt ((Fintype.card ι).choose J.card) : ℂ) •
+        blockAntisymmetrize ν hO J (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))),
+        (countSector ν O J.card).smul_mem _ (blockAntisymmetrize_mem ν hO J _)⟩
+    refine ⟨f, ?_⟩
+    apply Subtype.ext
+    rw [countMap_apply]
+    change (Real.sqrt ((Fintype.card ι).choose J.card) : ℂ) • blockRestrict ν hO J
+      ((Real.sqrt ((Fintype.card ι).choose J.card) : ℂ) •
+        blockAntisymmetrize ν hO J (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)))) = F
+    rw [map_smul, blockRestrict_blockAntisymmetrize ν hO J F.2, smul_smul, smul_smul,
+      sqrt_choose_mul_inverse, one_smul]
 
 theorem countUnitary_symm_apply (hO : MeasurableSet O) (J : Finset ι) (F : blockAsym ν O J) :
     ((countUnitary ν hO J).symm F : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) =
@@ -951,7 +950,7 @@ theorem countUnitary_symm_apply (hO : MeasurableSet O) (J : Finset ι) (F : bloc
     apply (countUnitary ν hO J).injective
     rw [LinearIsometryEquiv.apply_symm_apply]
     apply Subtype.ext
-    change F = (countMap ν hO J f : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)))
+    change F = (countToBlock ν hO J f : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)))
     rw [countMap_apply]
     change F = (Real.sqrt ((Fintype.card ι).choose J.card) : ℂ) • blockRestrict ν hO J
       ((Real.sqrt ((Fintype.card ι).choose J.card) : ℂ) •
@@ -961,28 +960,7 @@ theorem countUnitary_symm_apply (hO : MeasurableSet O) (J : Finset ι) (F : bloc
       sqrt_choose_mul_inverse, one_smul]
   exact congrArg Subtype.val heq
 
-private lemma inner_prodLpA {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y]
-    {μ : Measure X} {ρ : Measure Y} [SigmaFinite μ] [SigmaFinite ρ]
-    (f f' : Lp ℂ 2 μ) (g g' : Lp ℂ 2 ρ) :
-    inner ℂ (ProductHilbertBasis.prodLp f g) (ProductHilbertBasis.prodLp f' g') =
-      inner ℂ f f' * inner ℂ g g' := by
-  rw [L2.inner_def]
-  calc
-    (∫ z, inner ℂ (ProductHilbertBasis.prodLp f g z)
-        (ProductHilbertBasis.prodLp f' g' z) ∂μ.prod ρ) =
-        ∫ z, inner ℂ (f z.1) (f' z.1) * inner ℂ (g z.2) (g' z.2) ∂μ.prod ρ := by
-      apply integral_congr_ae
-      filter_upwards [ProductHilbertBasis.prodLp_ae f g,
-        ProductHilbertBasis.prodLp_ae f' g'] with z h₁ h₂
-      rw [h₁, h₂]
-      simp only [RCLike.inner_apply, map_mul]
-      ring
-    _ = (∫ x, inner ℂ (f x) (f' x) ∂μ) * ∫ y, inner ℂ (g y) (g' y) ∂ρ :=
-      integral_prod_mul (μ := μ) (ν := ρ)
-        (fun x => inner ℂ (f x) (f' x)) (fun y => inner ℂ (g y) (g' y))
-    _ = _ := by rw [← L2.inner_def, ← L2.inner_def]
-
-private lemma prodLp_mem_blockAsym (J : Finset ι)
+lemma prodLp_mem_blockAsym (J : Finset ι)
     {f : Lp ℂ 2 (insMeasure ν O J)} {g : Lp ℂ 2 (outMeasure ν O J)}
     (hf : f ∈ asymL2 (Ins J) (ν.restrict O)) (hg : g ∈ asymL2 (Out J) (ν.restrict Oᶜ)) :
     ProductHilbertBasis.prodLp f g ∈ blockAsym ν O J := by
@@ -1013,6 +991,7 @@ private theorem blockPermLp_one (J : Finset ι)
     (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) :
     blockPermLp ν J 1 1 F = F := Lp.compMeasurePreserving_id_apply F
 
+/-- The action of permutations of the two groups of labels as a unitary operator. -/
 private def blockPermUnitary (J : Finset ι) (σ : Equiv.Perm (Ins J)) (τ : Equiv.Perm (Out J)) :
     Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)) ≃ₗᵢ[ℂ]
       Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)) :=
@@ -1041,14 +1020,15 @@ private theorem inner_blockPermLp (J : Finset ι) (σ : Equiv.Perm (Ins J)) (τ 
       (blockPermUnitary ν J σ τ).inner_map_map _ _
     _ = _ := by rw [blockPermUnitary_symm]
 
-private def insideAntisymmetrizer (J : Finset ι) :
+/-- The projection onto the functions antisymmetric in the labels inside `O`. -/
+def insideAntisymmetrizer (J : Finset ι) :
     Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)) →L[ℂ]
       Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)) :=
   ((Fintype.card (Equiv.Perm (Ins J)) : ℂ))⁻¹ •
     ∑ σ : Equiv.Perm (Ins J), ((Equiv.Perm.sign σ : ℤ) : ℂ) •
       (blockPermLp ν J σ 1).toContinuousLinearMap
 
-private theorem insideAntisymmetrizer_apply_of_mem (J : Finset ι)
+theorem insideAntisymmetrizer_apply_of_mem (J : Finset ι)
     {F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))} (hF : F ∈ blockAsym ν O J) :
     insideAntisymmetrizer ν J F = F := by
   have h := (mem_blockAsym_eq ν J F).mp hF
@@ -1057,7 +1037,7 @@ private theorem insideAntisymmetrizer_apply_of_mem (J : Finset ι)
     rw [h σ 1]
     simp only [Equiv.Perm.sign_one, Units.val_one, Int.cast_one, mul_one, smul_smul]
     simp [← Int.cast_mul]
-  simp only [insideAntisymmetrizer, ContinuousLinearMap.smul_apply, ContinuousLinearMap.sum_apply,
+  simp only [insideAntisymmetrizer, smul_apply, sum_apply,
     LinearIsometry.coe_toContinuousLinearMap]
   simp_rw [hterm]
   rw [Finset.sum_const, Finset.card_univ, ← Nat.cast_smul_eq_nsmul ℂ, smul_smul,
@@ -1066,10 +1046,10 @@ private theorem insideAntisymmetrizer_apply_of_mem (J : Finset ι)
     Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero _)
   rw [inv_mul_cancel₀ hn, one_smul]
 
-private theorem inner_insideAntisymmetrizer (J : Finset ι)
+theorem inner_insideAntisymmetrizer (J : Finset ι)
     (F G : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) :
     inner ℂ (insideAntisymmetrizer ν J F) G = inner ℂ F (insideAntisymmetrizer ν J G) := by
-  simp only [insideAntisymmetrizer, ContinuousLinearMap.smul_apply, ContinuousLinearMap.sum_apply,
+  simp only [insideAntisymmetrizer, smul_apply, sum_apply,
     LinearIsometry.coe_toContinuousLinearMap, sum_inner, inner_sum, inner_smul_left, inner_smul_right]
   simp only [map_natCast, map_intCast, map_inv₀, inner_blockPermLp]
   congr 1
@@ -1077,7 +1057,7 @@ private theorem inner_insideAntisymmetrizer (J : Finset ι)
   intro σ
   simp
 
-private lemma insideAntisymmetrizer_prodLp (J : Finset ι)
+lemma insideAntisymmetrizer_prodLp (J : Finset ι)
     (f : Lp ℂ 2 (insMeasure ν O J)) (g : Lp ℂ 2 (outMeasure ν O J)) :
     insideAntisymmetrizer ν J (ProductHilbertBasis.prodLp f g) =
       ProductHilbertBasis.prodLp (antisymmetrizer (Ins J) (ν.restrict O) f) g := by
@@ -1095,8 +1075,8 @@ private lemma insideAntisymmetrizer_prodLp (J : Finset ι)
     simp only [Function.comp_apply] at h₂ h₄
     rw [h₂, h₄]
     simp
-  simp only [insideAntisymmetrizer, antisymmetrizer, ContinuousLinearMap.smul_apply,
-    ContinuousLinearMap.sum_apply, LinearIsometry.coe_toContinuousLinearMap]
+  simp only [insideAntisymmetrizer, antisymmetrizer, smul_apply,
+    sum_apply, LinearIsometry.coe_toContinuousLinearMap]
   simp_rw [hterm, ← ProductHilbertBasis.prodLp_smul_left]
   rw [ProductHilbertBasis.prodLp_smul_left]
   change ((Fintype.card (Equiv.Perm (Ins J)) : ℂ))⁻¹ •
@@ -1107,6 +1087,7 @@ private lemma insideAntisymmetrizer_prodLp (J : Finset ι)
         ((Equiv.Perm.sign σ : ℤ) : ℂ) • permLp (Ins J) (ν.restrict O) σ f)
   simp [ProductHilbertBasis.prodLp_smul_left]
 
+/-- The projection onto the functions antisymmetric in the labels outside `O`. -/
 private def outsideAntisymmetrizer (J : Finset ι) :
     Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)) →L[ℂ]
       Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)) :=
@@ -1123,7 +1104,7 @@ private theorem outsideAntisymmetrizer_apply_of_mem (J : Finset ι)
     rw [h 1 τ]
     simp only [Equiv.Perm.sign_one, Units.val_one, Int.cast_one, one_mul, smul_smul]
     simp [← Int.cast_mul]
-  simp only [outsideAntisymmetrizer, ContinuousLinearMap.smul_apply, ContinuousLinearMap.sum_apply,
+  simp only [outsideAntisymmetrizer, smul_apply, sum_apply,
     LinearIsometry.coe_toContinuousLinearMap]
   simp_rw [hterm]
   rw [Finset.sum_const, Finset.card_univ, ← Nat.cast_smul_eq_nsmul ℂ, smul_smul,
@@ -1135,7 +1116,7 @@ private theorem outsideAntisymmetrizer_apply_of_mem (J : Finset ι)
 private theorem inner_outsideAntisymmetrizer (J : Finset ι)
     (F G : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) :
     inner ℂ (outsideAntisymmetrizer ν J F) G = inner ℂ F (outsideAntisymmetrizer ν J G) := by
-  simp only [outsideAntisymmetrizer, ContinuousLinearMap.smul_apply, ContinuousLinearMap.sum_apply,
+  simp only [outsideAntisymmetrizer, smul_apply, sum_apply,
     LinearIsometry.coe_toContinuousLinearMap, sum_inner, inner_sum, inner_smul_left, inner_smul_right]
   simp only [map_natCast, map_intCast, map_inv₀, inner_blockPermLp]
   congr 1
@@ -1161,8 +1142,8 @@ private lemma outsideAntisymmetrizer_prodLp (J : Finset ι)
     simp only [Function.comp_apply] at h₂ h₄
     rw [h₂, h₄]
     simp
-  simp only [outsideAntisymmetrizer, antisymmetrizer, ContinuousLinearMap.smul_apply,
-    ContinuousLinearMap.sum_apply, LinearIsometry.coe_toContinuousLinearMap]
+  simp only [outsideAntisymmetrizer, antisymmetrizer, smul_apply,
+    sum_apply, LinearIsometry.coe_toContinuousLinearMap]
   simp_rw [hterm, ← ProductHilbertBasis.prodLp_smul_right]
   rw [ProductHilbertBasis.prodLp_smul_right]
   change ((Fintype.card (Equiv.Perm (Out J)) : ℂ))⁻¹ •
@@ -1173,7 +1154,7 @@ private lemma outsideAntisymmetrizer_prodLp (J : Finset ι)
         ((Equiv.Perm.sign τ : ℤ) : ℂ) • permLp (Out J) (ν.restrict Oᶜ) τ g)
   simp [ProductHilbertBasis.prodLp_smul_right]
 
-private lemma antisymmetrizer_eq_zero_of_mem_orthogonal
+lemma antisymmetrizer_eq_zero_of_mem_orthogonal
     (κ : Type*) [Fintype κ] [DecidableEq κ] {β : Type*} [MeasurableSpace β]
     (μ : Measure β) [SigmaFinite μ] {f : Lp ℂ 2 (Measure.pi fun _ : κ => μ)}
     (hf : f ∈ (asymL2 κ μ)ᗮ) : antisymmetrizer κ μ f = 0 := by
@@ -1185,7 +1166,8 @@ private lemma antisymmetrizer_eq_zero_of_mem_orthogonal
     _ = inner ℂ f (antisymmetrizer κ μ f) := by rw [antisymmetrizer_apply_of_mem κ μ hmem]
     _ = 0 := Submodule.inner_left_of_mem_orthogonal hmem hf
 
-/-- **Antisymmetric product basis of a block.** -/
+/-- The products of the members of two Hilbert bases of antisymmetric functions, inside and
+outside `O`, form a Hilbert basis on the block `J`. -/
 def asymProductBasis (J : Finset ι) {κ ε : Type*}
     (ψ : HilbertBasis κ ℂ (asymL2 (Ins J) (ν.restrict O)))
     (η : HilbertBasis ε ℂ (asymL2 (Out J) (ν.restrict Oᶜ))) :
@@ -1202,64 +1184,64 @@ def asymProductBasis (J : Finset ι) {κ ε : Type*}
       (η j : Lp ℂ 2 (outMeasure ν O J)))
       (ProductHilbertBasis.prodLp (ψ i' : Lp ℂ 2 (insMeasure ν O J))
         (η j' : Lp ℂ 2 (outMeasure ν O J))) = _
-    rw [inner_prodLpA]
+    rw [ProductHilbertBasis.inner_prodLp]
     change inner ℂ (ψ i) (ψ i') * inner ℂ (η j) (η j') = _
     rw [orthonormal_iff_ite.mp ψ.orthonormal, orthonormal_iff_ite.mp η.orthonormal]
     by_cases hi : i = i' <;> by_cases hj : j = j' <;> simp [hi, hj, Prod.ext_iff]
-  apply HilbertBasis.mkOfOrthogonalEqBot hv
-  rw [eq_bot_iff]
-  intro F hF
-  rw [Submodule.mem_bot]
-  obtain ⟨ργ, c, hc⟩ := exists_hilbertBasis ℂ (asymL2 (Ins J) (ν.restrict O))ᗮ
-  obtain ⟨ρδ, d, hd⟩ := exists_hilbertBasis ℂ (asymL2 (Out J) (ν.restrict Oᶜ))ᗮ
-  let Ψ := sumOrthogonalBasis (asymL2 (Ins J) (ν.restrict O)) ψ c
-  let H := sumOrthogonalBasis (asymL2 (Out J) (ν.restrict Oᶜ)) η d
-  have hleft (a : Lp ℂ 2 (insMeasure ν O J)) (ha : a ∈ (asymL2 (Ins J) (ν.restrict O))ᗮ)
-      (b : Lp ℂ 2 (outMeasure ν O J)) :
-      inner ℂ (ProductHilbertBasis.prodLp a b) (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) = 0 := by
+  exact HilbertBasis.mkOfOrthogonalEqBot hv <| by
+    rw [eq_bot_iff]
+    intro F hF
+    rw [Submodule.mem_bot]
+    obtain ⟨ργ, c, hc⟩ := exists_hilbertBasis ℂ (asymL2 (Ins J) (ν.restrict O))ᗮ
+    obtain ⟨ρδ, d, hd⟩ := exists_hilbertBasis ℂ (asymL2 (Out J) (ν.restrict Oᶜ))ᗮ
+    let Ψ := sumOrthogonalBasis (asymL2 (Ins J) (ν.restrict O)) ψ c
+    let H := sumOrthogonalBasis (asymL2 (Out J) (ν.restrict Oᶜ)) η d
+    have hleft (a : Lp ℂ 2 (insMeasure ν O J)) (ha : a ∈ (asymL2 (Ins J) (ν.restrict O))ᗮ)
+        (b : Lp ℂ 2 (outMeasure ν O J)) :
+        inner ℂ (ProductHilbertBasis.prodLp a b) (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) = 0 := by
+      calc
+        _ = inner ℂ (insideAntisymmetrizer ν J (ProductHilbertBasis.prodLp a b)) F := by
+          rw [inner_insideAntisymmetrizer, insideAntisymmetrizer_apply_of_mem ν J F.2]
+        _ = inner ℂ (ProductHilbertBasis.prodLp (antisymmetrizer (Ins J) (ν.restrict O) a) b) F := by
+          rw [insideAntisymmetrizer_prodLp]
+        _ = 0 := by
+          rw [antisymmetrizer_eq_zero_of_mem_orthogonal _ _ ha]
+          change inner ℂ ((ProductHilbertBasis.prodLpLeft b) 0) _ = 0
+          rw [map_zero, inner_zero_left]
+    have hright (a : Lp ℂ 2 (insMeasure ν O J)) (b : Lp ℂ 2 (outMeasure ν O J))
+        (hb : b ∈ (asymL2 (Out J) (ν.restrict Oᶜ))ᗮ) :
+        inner ℂ (ProductHilbertBasis.prodLp a b) (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) = 0 := by
+      calc
+        _ = inner ℂ (outsideAntisymmetrizer ν J (ProductHilbertBasis.prodLp a b)) F := by
+          rw [inner_outsideAntisymmetrizer, outsideAntisymmetrizer_apply_of_mem ν J F.2]
+        _ = inner ℂ (ProductHilbertBasis.prodLp a (antisymmetrizer (Out J) (ν.restrict Oᶜ) b)) F := by
+          rw [outsideAntisymmetrizer_prodLp]
+        _ = 0 := by
+          rw [antisymmetrizer_eq_zero_of_mem_orthogonal _ _ hb]
+          change inner ℂ ((ProductHilbertBasis.prodLpRight a) 0) _ = 0
+          rw [map_zero, inner_zero_left]
+    have hcoeff (q : (κ ⊕ ργ) × (ε ⊕ ρδ)) :
+        inner ℂ (ProductHilbertBasis.productHilbertBasis Ψ H q)
+          (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) = 0 := by
+      rw [ProductHilbertBasis.productHilbertBasis_apply]
+      rcases q with ⟨i | i, j | j⟩
+      · simp only [Ψ, H, sumOrthogonalBasis_inl]
+        exact hF (v (i, j)) (Submodule.subset_span ⟨(i, j), rfl⟩)
+      · simp only [Ψ, H, sumOrthogonalBasis_inl, sumOrthogonalBasis_inr]
+        exact hright _ _ (d j).2
+      · simp only [Ψ, H, sumOrthogonalBasis_inl, sumOrthogonalBasis_inr]
+        exact hleft _ (c i).2 _
+      · simp only [Ψ, H, sumOrthogonalBasis_inr]
+        exact hleft _ (c i).2 _
+    apply Subtype.ext
+    apply (ProductHilbertBasis.productHilbertBasis Ψ H).repr.injective
+    ext q
     calc
-      _ = inner ℂ (insideAntisymmetrizer ν J (ProductHilbertBasis.prodLp a b)) F := by
-        rw [inner_insideAntisymmetrizer, insideAntisymmetrizer_apply_of_mem ν J F.2]
-      _ = inner ℂ (ProductHilbertBasis.prodLp (antisymmetrizer (Ins J) (ν.restrict O) a) b) F := by
-        rw [insideAntisymmetrizer_prodLp]
-      _ = 0 := by
-        rw [antisymmetrizer_eq_zero_of_mem_orthogonal _ _ ha]
-        change inner ℂ ((ProductHilbertBasis.prodLpLeft b) 0) _ = 0
-        rw [map_zero, inner_zero_left]
-  have hright (a : Lp ℂ 2 (insMeasure ν O J)) (b : Lp ℂ 2 (outMeasure ν O J))
-      (hb : b ∈ (asymL2 (Out J) (ν.restrict Oᶜ))ᗮ) :
-      inner ℂ (ProductHilbertBasis.prodLp a b) (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) = 0 := by
-    calc
-      _ = inner ℂ (outsideAntisymmetrizer ν J (ProductHilbertBasis.prodLp a b)) F := by
-        rw [inner_outsideAntisymmetrizer, outsideAntisymmetrizer_apply_of_mem ν J F.2]
-      _ = inner ℂ (ProductHilbertBasis.prodLp a (antisymmetrizer (Out J) (ν.restrict Oᶜ) b)) F := by
-        rw [outsideAntisymmetrizer_prodLp]
-      _ = 0 := by
-        rw [antisymmetrizer_eq_zero_of_mem_orthogonal _ _ hb]
-        change inner ℂ ((ProductHilbertBasis.prodLpRight a) 0) _ = 0
-        rw [map_zero, inner_zero_left]
-  have hcoeff (q : (κ ⊕ ργ) × (ε ⊕ ρδ)) :
-      inner ℂ (ProductHilbertBasis.productHilbertBasis Ψ H q)
-        (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) = 0 := by
-    rw [ProductHilbertBasis.productHilbertBasis_apply]
-    rcases q with ⟨i | i, j | j⟩
-    · simp only [Ψ, H, sumOrthogonalBasis_inl]
-      exact hF (v (i, j)) (Submodule.subset_span ⟨(i, j), rfl⟩)
-    · simp only [Ψ, H, sumOrthogonalBasis_inl, sumOrthogonalBasis_inr]
-      exact hright _ _ (d j).2
-    · simp only [Ψ, H, sumOrthogonalBasis_inl, sumOrthogonalBasis_inr]
-      exact hleft _ (c i).2 _
-    · simp only [Ψ, H, sumOrthogonalBasis_inr]
-      exact hleft _ (c i).2 _
-  apply Subtype.ext
-  apply (ProductHilbertBasis.productHilbertBasis Ψ H).repr.injective
-  ext q
-  calc
-    _ = inner ℂ (ProductHilbertBasis.productHilbertBasis Ψ H q)
-        (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) :=
-      HilbertBasis.repr_apply_apply _ _ _
-    _ = 0 := hcoeff q
-    _ = (ProductHilbertBasis.productHilbertBasis Ψ H).repr 0 q := by simp
+      _ = inner ℂ (ProductHilbertBasis.productHilbertBasis Ψ H q)
+          (F : Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J))) :=
+        HilbertBasis.repr_apply_apply _ _ _
+      _ = 0 := hcoeff q
+      _ = (ProductHilbertBasis.productHilbertBasis Ψ H).repr 0 q := by simp
 
 theorem asymProductBasis_apply (J : Finset ι) {κ ε : Type*}
     (ψ : HilbertBasis κ ℂ (asymL2 (Ins J) (ν.restrict O)))
@@ -1270,8 +1252,10 @@ theorem asymProductBasis_apply (J : Finset ι) {κ ε : Type*}
   unfold asymProductBasis
   exact congrArg Subtype.val (congrFun (HilbertBasis.coe_mkOfOrthogonalEqBot _ _) p)
 
+/-- The configurations with exactly `n` labels in `O`. -/
 private def countSet (O : Set α) (n : ℕ) : Set (ι → α) := {x | insideCount O x = n}
 
+omit [DecidableEq ι] [MeasurableSpace α] in
 private lemma countSet_eq_iUnion (O : Set α) (n : ℕ) :
     countSet (ι := ι) O n = ⋃ J : {J : Finset ι // J.card = n}, block O J := by
   classical
@@ -1291,13 +1275,15 @@ private lemma countSet_eq_iUnion (O : Set α) (n : ℕ) :
 private lemma measurableSet_countSet (hO : MeasurableSet O) (n : ℕ) :
     MeasurableSet (countSet (ι := ι) O n) := by
   rw [countSet_eq_iUnion]
-  exact MeasurableSet.iUnion fun J => measurableSet_blockA hO (J : Finset ι)
+  exact MeasurableSet.iUnion fun J => measurableSet_block hO (J : Finset ι)
 
+/-- The restriction of a function to the configurations with exactly `n` labels in `O`. -/
 private def countCut (hO : MeasurableSet O) (n : ℕ) :
     Lp ℂ 2 (Measure.pi fun _ : ι => ν) →L[ℂ] Lp ℂ 2 (Measure.pi fun _ : ι => ν) :=
-  (indicatorLpA (countSet O n) (measurableSet_countSet hO n)).toContinuousLinearMap.comp
+  (regionIndicatorLp (countSet O n) (measurableSet_countSet hO n)).toContinuousLinearMap.comp
     (LpToLpRestrictCLM (ι → α) ℂ ℂ (Measure.pi fun _ : ι => ν) 2 (countSet O n))
 
+omit [SigmaFinite ν] in
 private lemma countCut_ae (hO : MeasurableSet O) (n : ℕ)
     (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) :
     ⇑(countCut ν hO n f) =ᵐ[Measure.pi fun _ : ι => ν] (countSet O n).indicator f := by
@@ -1310,7 +1296,7 @@ private lemma countCut_mem_asym (hO : MeasurableSet O) (n : ℕ)
     countCut ν hO n f ∈ asymL2 ι ν := by
   apply (mem_asymL2 ι ν _).mpr
   intro σ
-  have hc := (perm_preserving ι ν σ).quasiMeasurePreserving.ae_eq_comp (countCut_ae ν hO n f)
+  have hc := (measurePreserving_perm ι ν σ).quasiMeasurePreserving.ae_eq_comp (countCut_ae ν hO n f)
   filter_upwards [hc, countCut_ae ν hO n f, (mem_asymL2 ι ν f).mp hf σ] with x h₁ h₂ h₃
   simp only [Function.comp_apply] at h₁
   rw [h₁, h₂]
@@ -1340,8 +1326,8 @@ private lemma countCut_mem_countSector (hO : MeasurableSet O) (n : ℕ)
     Set.indicator_of_notMem hn _
   exact hne hz
 
-/-- **Antisymmetrized region basis** of antisymmetric `L²`, one representative block
-`Jn n` (with `|Jn n| = n`) per inside count. -/
+/-- The Hilbert basis of all antisymmetric functions obtained from bases inside and outside `O`,
+with one block `Jn n` for each number `n` of labels in `O`. -/
 def asymRegionBasis (hO : MeasurableSet O) (Jn : Fin (Fintype.card ι + 1) → Finset ι)
     (hJ : ∀ n, (Jn n).card = n) {κ ε : Fin (Fintype.card ι + 1) → Type*}
     (ψ : ∀ n, HilbertBasis (κ n) ℂ (asymL2 (Ins (Jn n)) (ν.restrict O)))
@@ -1378,7 +1364,7 @@ def asymRegionBasis (hO : MeasurableSet O) (Jn : Fin (Fintype.card ι + 1) → F
     · have hpq : (⟨n, p⟩ : Σ n, κ n × ε n) ≠ ⟨m, q⟩ := by
         intro he
         exact hnm (congrArg Sigma.fst he)
-      rw [if_neg hpq]
+      rw [ite_eq_right hpq]
       change inner ℂ (w ⟨n, p⟩) (w ⟨m, q⟩) = 0
       have hp := ((mem_countSector ν _ _).mp (hw_count ⟨n, p⟩)).2
       have hq := ((mem_countSector ν _ _).mp (hw_count ⟨m, q⟩)).2
@@ -1396,83 +1382,83 @@ def asymRegionBasis (hO : MeasurableSet O) (Jn : Fin (Fintype.card ι + 1) → F
       apply hnm
       apply Fin.ext
       exact hpn.symm.trans hqm
-  apply HilbertBasis.mkOfOrthogonalEqBot hu
-  rw [eq_bot_iff]
-  intro f hf
-  rw [Submodule.mem_bot]
-  have hcut_inner (n : Fin (Fintype.card ι + 1)) (p : κ n × ε n) :
-      inner ℂ (w ⟨n, p⟩) (countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))) =
-        inner ℂ (w ⟨n, p⟩) (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) := by
-    rw [L2.inner_def, L2.inner_def]
-    apply integral_congr_ae
-    have hv := ((mem_countSector ν _ _).mp (hw_count ⟨n, p⟩)).2
-    filter_upwards [hv, countCut_ae ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))] with x hv hx
-    by_cases hnx : insideCount O x = n
-    · have hxS : x ∈ countSet O n := hnx
-      rw [hx, Set.indicator_of_mem hxS]
-    · have hz : w ⟨n, p⟩ x = 0 := by
-        by_contra hne
-        have hc := hv hne
-        rw [hJ n] at hc
-        exact hnx hc
-      simp [hz]
-  have hcut_zero (n : Fin (Fintype.card ι + 1)) :
-      countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) = 0 := by
-    have hmem : countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) ∈
-        countSector ν O (Jn n).card := by
-      rw [hJ n]
-      exact countCut_mem_countSector ν hO n f.2
-    apply eq_zero_of_mem_countSector_of_blockRestrict_eq_zero ν hO (Jn n) hmem
-    let R : blockAsym ν O (Jn n) :=
-      ⟨blockRestrict ν hO (Jn n) (countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))),
-        blockRestrict_mem_blockAsym ν hO (Jn n) (countCut_mem_asym ν hO n f.2)⟩
-    have hR : R = 0 := by
-      apply (asymProductBasis ν (Jn n) (ψ n) (η n)).repr.injective
-      ext p
-      calc
-        _ = inner ℂ (asymProductBasis ν (Jn n) (ψ n) (η n) p) R :=
-          HilbertBasis.repr_apply_apply _ _ _
-        _ = 0 := by
-          have ho : inner ℂ (w ⟨n, p⟩) (countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))) = 0 := by
-            rw [hcut_inner]
-            exact hf (u ⟨n, p⟩) (Submodule.subset_span ⟨⟨n, p⟩, rfl⟩)
-          change inner ℂ ((Real.sqrt ((Fintype.card ι).choose n) : ℂ) •
-            blockAntisymmetrize ν hO (Jn n)
-              (ProductHilbertBasis.prodLp (ψ n p.1 : Lp ℂ 2 (insMeasure ν O (Jn n)))
-                (η n p.2 : Lp ℂ 2 (outMeasure ν O (Jn n))))) _ = 0 at ho
-          rw [inner_smul_left, inner_blockAntisymmetrize ν hO (Jn n) _
-            (countCut_mem_asym ν hO n f.2)] at ho
-          have hle : (Jn n).card ≤ Fintype.card ι := by simpa using Finset.card_le_univ (Jn n)
-          have hC : (0 : ℝ) < (Fintype.card ι).choose n := by
-            rw [← hJ n]
-            exact_mod_cast Nat.choose_pos hle
-          have hs : (Real.sqrt ((Fintype.card ι).choose n) : ℂ) ≠ 0 :=
-            Complex.ofReal_ne_zero.mpr (Real.sqrt_ne_zero'.mpr hC)
-          rw [Complex.conj_ofReal] at ho
-          change inner ℂ (asymProductBasis ν (Jn n) (ψ n) (η n) p :
-            Lp ℂ 2 ((insMeasure ν O (Jn n)).prod (outMeasure ν O (Jn n))))
-            (R : Lp ℂ 2 ((insMeasure ν O (Jn n)).prod (outMeasure ν O (Jn n)))) = 0
-          rw [asymProductBasis_apply]
-          exact (mul_eq_zero.mp ho).resolve_left hs
-        _ = (asymProductBasis ν (Jn n) (ψ n) (η n)).repr 0 p := by simp
-    exact congrArg Subtype.val hR
-  apply Subtype.ext
-  apply Lp.eq_zero_iff_ae_eq_zero.mpr
-  have hae : ∀ᵐ x ∂(Measure.pi fun _ : ι => ν), ∀ n : Fin (Fintype.card ι + 1),
-      countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) x = 0 := by
-    apply eventually_all.2
-    intro n
-    rw [hcut_zero n]
-    exact Lp.coeFn_zero (α := ι → α) (μ := Measure.pi fun _ : ι => ν) (E := ℂ) (p := 2)
-  filter_upwards [eventually_all.2 (fun n : Fin (Fintype.card ι + 1) =>
-    countCut_ae ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))), hae] with x hc hz
-  let n : Fin (Fintype.card ι + 1) := ⟨insideCount O x, by
-    have h := Finset.card_le_univ (Finset.univ.filter fun i => x i ∈ O)
-    exact Nat.lt_succ_iff.mpr h⟩
-  have hxS : x ∈ countSet O n := rfl
-  have hi := (hc n).symm.trans (hz n)
-  rw [Set.indicator_of_mem hxS] at hi
-  exact hi
+  exact HilbertBasis.mkOfOrthogonalEqBot hu <| by
+    rw [eq_bot_iff]
+    intro f hf
+    rw [Submodule.mem_bot]
+    have hcut_inner (n : Fin (Fintype.card ι + 1)) (p : κ n × ε n) :
+        inner ℂ (w ⟨n, p⟩) (countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))) =
+          inner ℂ (w ⟨n, p⟩) (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) := by
+      rw [L2.inner_def, L2.inner_def]
+      apply integral_congr_ae
+      have hv := ((mem_countSector ν _ _).mp (hw_count ⟨n, p⟩)).2
+      filter_upwards [hv, countCut_ae ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))] with x hv hx
+      by_cases hnx : insideCount O x = n
+      · have hxS : x ∈ countSet O n := hnx
+        rw [hx, Set.indicator_of_mem hxS]
+      · have hz : w ⟨n, p⟩ x = 0 := by
+          by_contra hne
+          have hc := hv hne
+          rw [hJ n] at hc
+          exact hnx hc
+        simp [hz]
+    have hcut_zero (n : Fin (Fintype.card ι + 1)) :
+        countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) = 0 := by
+      have hmem : countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) ∈
+          countSector ν O (Jn n).card := by
+        rw [hJ n]
+        exact countCut_mem_countSector ν hO n f.2
+      apply eq_zero_of_mem_countSector_of_blockRestrict_eq_zero ν hO (Jn n) hmem
+      let R : blockAsym ν O (Jn n) :=
+        ⟨blockRestrict ν hO (Jn n) (countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))),
+          blockRestrict_mem_blockAsym ν hO (Jn n) (countCut_mem_asym ν hO n f.2)⟩
+      have hR : R = 0 := by
+        apply (asymProductBasis ν (Jn n) (ψ n) (η n)).repr.injective
+        ext p
+        calc
+          _ = inner ℂ (asymProductBasis ν (Jn n) (ψ n) (η n) p) R :=
+            HilbertBasis.repr_apply_apply _ _ _
+          _ = 0 := by
+            have ho : inner ℂ (w ⟨n, p⟩) (countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))) = 0 := by
+              rw [hcut_inner]
+              exact hf (u ⟨n, p⟩) (Submodule.subset_span ⟨⟨n, p⟩, rfl⟩)
+            change inner ℂ ((Real.sqrt ((Fintype.card ι).choose n) : ℂ) •
+              blockAntisymmetrize ν hO (Jn n)
+                (ProductHilbertBasis.prodLp (ψ n p.1 : Lp ℂ 2 (insMeasure ν O (Jn n)))
+                  (η n p.2 : Lp ℂ 2 (outMeasure ν O (Jn n))))) _ = 0 at ho
+            rw [inner_smul_left, inner_blockAntisymmetrize ν hO (Jn n) _
+              (countCut_mem_asym ν hO n f.2)] at ho
+            have hle : (Jn n).card ≤ Fintype.card ι := by simpa using Finset.card_le_univ (Jn n)
+            have hC : (0 : ℝ) < (Fintype.card ι).choose n := by
+              rw [← hJ n]
+              exact_mod_cast Nat.choose_pos hle
+            have hs : (Real.sqrt ((Fintype.card ι).choose n) : ℂ) ≠ 0 :=
+              Complex.ofReal_ne_zero.mpr (Real.sqrt_ne_zero'.mpr hC)
+            rw [Complex.conj_ofReal] at ho
+            change inner ℂ (asymProductBasis ν (Jn n) (ψ n) (η n) p :
+              Lp ℂ 2 ((insMeasure ν O (Jn n)).prod (outMeasure ν O (Jn n))))
+              (R : Lp ℂ 2 ((insMeasure ν O (Jn n)).prod (outMeasure ν O (Jn n)))) = 0
+            rw [asymProductBasis_apply]
+            exact (mul_eq_zero.mp ho).resolve_left hs
+          _ = (asymProductBasis ν (Jn n) (ψ n) (η n)).repr 0 p := by simp
+      exact congrArg Subtype.val hR
+    apply Subtype.ext
+    apply Lp.eq_zero_iff_ae_eq_zero.mpr
+    have hae : ∀ᵐ x ∂(Measure.pi fun _ : ι => ν), ∀ n : Fin (Fintype.card ι + 1),
+        countCut ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν)) x = 0 := by
+      apply eventually_all.2
+      intro n
+      rw [hcut_zero n]
+      exact Lp.coeFn_zero (α := ι → α) (μ := Measure.pi fun _ : ι => ν) (E := ℂ) (p := 2)
+    filter_upwards [eventually_all.2 (fun n : Fin (Fintype.card ι + 1) =>
+      countCut_ae ν hO n (f : Lp ℂ 2 (Measure.pi fun _ : ι => ν))), hae] with x hc hz
+    let n : Fin (Fintype.card ι + 1) := ⟨insideCount O x, by
+      have h := Finset.card_le_univ (Finset.univ.filter fun i => x i ∈ O)
+      exact Nat.lt_succ_iff.mpr h⟩
+    have hxS : x ∈ countSet O n := rfl
+    have hi := (hc n).symm.trans (hz n)
+    rw [Set.indicator_of_mem hxS] at hi
+    exact hi
 
 theorem asymRegionBasis_apply (hO : MeasurableSet O) (Jn : Fin (Fintype.card ι + 1) → Finset ι)
     (hJ : ∀ n, (Jn n).card = n) {κ ε : Fin (Fintype.card ι + 1) → Type*}
@@ -1486,7 +1472,7 @@ theorem asymRegionBasis_apply (hO : MeasurableSet O) (Jn : Fin (Fintype.card ι 
   unfold asymRegionBasis
   exact congrArg Subtype.val (congrFun (HilbertBasis.coe_mkOfOrthogonalEqBot _ _) p)
 
-/-- Coefficients of an antisymmetric vector in the antisymmetrized region basis. -/
+/-- The coefficients of an antisymmetric function in this basis are pairings on the blocks. -/
 theorem inner_asymRegionBasis (hO : MeasurableSet O) (Jn : Fin (Fintype.card ι + 1) → Finset ι)
     (hJ : ∀ n, (Jn n).card = n) {κ ε : Fin (Fintype.card ι + 1) → Type*}
     (ψ : ∀ n, HilbertBasis (κ n) ℂ (asymL2 (Ins (Jn n)) (ν.restrict O)))

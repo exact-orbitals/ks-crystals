@@ -1,21 +1,23 @@
-import ThermalCrystals.WeightedShellCoulombColumns
-import ThermalCrystals.SharedWeightedTaggedHessianProof
+module
 
-/-! # Recovering the weighted Hessian from the shell cube cutoffs
+public import ThermalCrystals.WeightedShellCoulombColumns
+public import ThermalCrystals.WeightedTaggedHessianBound
+public import ThermalCrystals.L2Norm
 
-Fermion exchange moves the distinguished second derivative to tag zero.
-At every tag in the small physical window one of the cubes is identically
-one in a neighbourhood, so its two Cartesian derivatives vanish there. -/
+/-!
+# The second derivatives in terms of the cubes and shells
 
-noncomputable section
+By antisymmetry one electron suffices. At every point near `y` the cutoff of some cube equals one
+in a neighbourhood, so the second derivative of the state is that of the state multiplied by this
+cutoff. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter Topology
-namespace ThermalCrystals.PhysicalBoundary
-open WardShell TaggedHessian PhysicalSpectator RadialCountGate GateKinetic
-open private greenProjection_zero from ThermalCrystals.GreenLocalRepresentative
+namespace ThermalCrystals.Interacting
+open CubePartition TaggedHessian Spectator RadialCountCutoff SmoothMultiplier
 
-/-- A physical profile constant near a lifted point has zero first and
-second profile derivatives along every Cartesian direction there. -/
-private theorem profile_plateau_jets {S : Lattice} (P : WardPilot.Profile S) (p : Cell) (v : Phys)
+/-- A cutoff that equals one near a point has vanishing derivatives there. -/
+private theorem profile_plateau_jets {S : Lattice} (P : WeightedDerivatives.Profile S) (p : Cell) (v : Phys)
     (flat : ∀ᶠ w in 𝓝 v, P.val (p+greenProjection S w) = 1) (d : Fin 3) :
     let x := p+greenProjection S v
     P.val x = 1 ∧ P.d d x = 0 ∧ P.dd d x = 0 := by
@@ -29,7 +31,7 @@ private theorem profile_plateau_jets {S : Lattice} (P : WardPilot.Profile S) (p 
     simpa only [zero_smul,zero_add] using cl.tendsto 0
   have f : (fun t => P.val (line t)) =ᶠ[𝓝 (0:ℝ)] fun _ => 1 := by
     filter_upwards [tend.eventually flat] with t ht
-    simpa only [Function.comp_apply,projection_sum,line,x,add_left_comm,add_comm,add_assoc] using ht
+    simpa only [Function.comp_apply,greenProjection_add,line,x,add_left_comm,add_comm,add_assoc] using ht
   have gd (t : ℝ) : deriv (fun t => P.val (line t)) t = P.d d (line t) := (P.deriv d x t).deriv
   have f' : (fun t => P.d d (line t)) =ᶠ[𝓝 (0:ℝ)] fun _ => 0 := by
     filter_upwards [f.deriv] with t ht
@@ -40,8 +42,8 @@ private theorem profile_plateau_jets {S : Lattice} (P : WardPilot.Profile S) (p 
     rw [f'.deriv_eq,deriv_const,at0] at eq
     exact eq.symm⟩
 
-/-- On each sufficiently large supercell the selected cube equals one
-with both profile derivatives zero everywhere it is used in the core. -/
+/-- On a sufficiently large supercell every point near `y` has a cube whose cutoff equals one
+there and has vanishing derivatives. -/
 theorem weighted_cube_core_jets (Λ : Lattice) {a R h₀ b : ℝ} (ha : 0 < a)
     (aR : 2*a ≤ R) (hh₀ : 0 < h₀) (hb : 0 < b) (cover : 3*(R+5*h₀) < b) :
     ∀ᶠ l in atTop, ∀ (hl : 1 ≤ l) (y : Phys) (h : ℝ) (hh : 0 < h), h ≤ h₀ →
@@ -52,7 +54,7 @@ theorem weighted_cube_core_jets (Λ : Lattice) {a R h₀ b : ℝ} (ha : 0 < a)
   obtain ⟨D,_,bounds⟩ := primitive_chart_radius Λ hR
   obtain ⟨L,hL⟩ := exists_nat_gt (16*D)
   obtain ⟨_,_,P⟩ := shell_cube_cutoff_geometry
-  filter_upwards [eventually_ge_atTop L,eventually_shell_cube_chart Λ hR hh₀,eventually_fit Λ (mul_pos two_pos hb)]
+  filter_upwards [eventually_ge_atTop L,eventually_shell_cube_chart Λ hR hh₀,eventually_fit Λ (ρ := 2 * b)]
     with l big chart fits
   intro hl y h hh small x hx
   let S := Λ.supercell l hl
@@ -70,30 +72,29 @@ theorem weighted_cube_core_jets (Λ : Lattice) {a R h₀ b : ℝ} (ha : 0 < a)
     rw [e]
     exact hit
   have center : greenProjection S y+greenProjection S v = greenProjection S w := by
-    rw [← projection_sum,show y+v=w by dsimp [v]; abel]
+    rw [← greenProjection_add,show y+v=w by dsimp [v]; abel]
   have jets (d) := profile_plateau_jets A (greenProjection S y) v hf d
   simp only [center] at jets
   exact ⟨c,hc,(jets 0).1,fun d => (jets d).2⟩
 
-/-- The complete hard-count-weighted second derivative integral is
-independent of the selected tag. -/
+/-- The weighted squared second derivatives of all electrons are `N` times those of one electron. -/
 theorem weighted_hessian_tag_eq {S : Lattice} {N : ℕ} (u : FermionSpace S N) (hu : sectorMemH2 S u.val)
     (θ : C(Cell,ℝ)) (U : Set Cell) (m : ℕ) (i : Fin N) :
-    weightedTagHess S θ U m u.val = (N:ℝ)*∫ q, θ (q i).1*(1+taggedCount U q)^m*
-      ∑ d, ‖WardPilot.second S u.val i d q‖^2 ∂fermionConfigMeasure S N := by
+    weightedTagHess S θ U m u.val = (N:ℝ)*∫ q, θ (q i).1*(1+electronCount U q)^m*
+      ∑ d, ‖WeightedDerivatives.second S u.val i d q‖^2 ∂fermionConfigMeasure S N := by
   let mu := fermionConfigMeasure S N
-  let f (v : Fin N) (q : SectorConfig N) := θ (q v).1*(1+taggedCount U q)^m*
-    ∑ d, ‖WardPilot.second S u.val v d q‖^2
+  let f (v : Fin N) (q : SectorConfig N) := θ (q v).1*(1+electronCount U q)^m*
+    ∑ d, ‖WeightedDerivatives.second S u.val v d q‖^2
   change (∑ v, ∫ q, f v q ∂mu) = _
   apply sum_window_perm
   intro v t
   let σ := Equiv.swap v t
-  have same (d : Fin 3) : ∀ᵐ q ∂mu, WardPilot.second S u.val t d (q ∘ σ) =
-      permSign σ * WardPilot.second S u.val v d q := by
-    let T := fun i => WardPilot.second S u.val i d
+  have same (d : Fin 3) : ∀ᵐ q ∂mu, WeightedDerivatives.second S u.val t d (q ∘ σ) =
+      permSign σ * WeightedDerivatives.second S u.val v d q := by
+    let T := fun i => WeightedDerivatives.second S u.val i d
     have e := fermionPerm_apply_ae σ (T t)
     rw [tag_jet_perm S u.prop T (fun p => (Complex.I*(S.momentum 0 p d : ℂ))*(Complex.I*(S.momentum 0 p d : ℂ)))
-      (fun z s n => GateKinetic.second_coefficient S u.val hu z d s n) σ t] at e
+      (fun z s n => SmoothMultiplier.second_coefficient S u.val hu z d s n) σ t] at e
     filter_upwards [e,Lp.coeFn_smul (permSign σ) (T (σ t))] with q eq mul
     change T t (q ∘ σ) = permSign σ * T v q
     rw [← eq,mul]
@@ -103,40 +104,40 @@ theorem weighted_hessian_tag_eq {S : Lattice} {N : ℕ} (u : FermionSpace S N) (
   refine (integral_congr_ae (g := fun q => f t (q ∘ σ)) ?_).trans ?_
   · filter_upwards [ae_all_iff.mpr same] with q hq
     dsimp only [f]
-    rw [taggedCount_perm,show (q ∘ σ) t = q v by simp [σ]]
+    rw [electronCount_perm,show (q ∘ σ) t = q v by simp [σ]]
     simp only [hq,norm_mul,sgn,one_mul]
-  · exact (kernelPerm_preserving S σ).integral_comp (kernelPerm_embedding σ) _
+  · exact (perm_preserving S σ).integral_comp (kernelPerm_embedding σ) _
 
-
-/-- Localize the full hard-count-weighted tag Hessian in the actual shell
-and cube Fourier removals of the same physical fermion column. -/
-theorem weighted_hessian_fourier_readout (Λ : Lattice) {a r R h₀ b : ℝ} (ha : 0 < a)
+/-- The weighted squared second derivatives near `y` are bounded by the sum over the shells, cubes
+and Fourier modes `p` of `(|p|²/2)²` times the squared norm of the state with an electron in this
+mode removed. -/
+theorem weighted_hessian_fourier (Λ : Lattice) {a r R h₀ b : ℝ} (ha : 0 < a)
     (aR : 2*a ≤ R) (hh₀ : 0 < h₀) (hb : 0 < b) (cover : 3*(R+5*h₀) < b)
     (rb : 2*r ≤ b) (m : ℕ) :
     ∀ᶠ l in atTop, ∀ (hl : 1 ≤ l) (y : Phys) {N : ℕ} (_hN : 1 ≤ N) (u : FermionSpace (Λ.supercell l hl) N)
       (_hu : sectorMemH2 (Λ.supercell l hl) u.val),
       let S := Λ.supercell l hl
-      let χ := physicalCountProfile S y hb
+      let χ := countProfile_cartesian S y hb
       let h j := weightedShellSpacing h₀ (weightedShellCap j) m
       let θ j c := shellCubeCutoff S (toCell (toCoord S y)) (h j) c
-      let v j := physicalShell S N χ.val j u
-      weightedTagHess S (physicalCountProfile S y ha).val (countWindow S y r) m u.val ≤
+      let v j := countShell S N χ.val j u
+      weightedTagHess S (countProfile_cartesian S y ha).val (countWindow S y r) m u.val ≤
         12 * ∑ j ∈ Finset.range (2*N+2), (weightedShellCap j)^m * ∑ c ∈ labels R (h j),
           ∑' e : Fin 2 × (Fin 3 → ℤ), S.kin 0 e.2 ^ 2 * annihilatorSquare S (cutoffPlaneWave S (θ j c) e.1 e.2) (v j).val := by
   have hR : 0 ≤ R := by linarith
   obtain ⟨_,_,geometry⟩ := shell_cube_cutoff_geometry
-  filter_upwards [weighted_cube_core_jets Λ ha aR hh₀ hb cover,eventually_fit Λ (mul_pos two_pos hb),
+  filter_upwards [weighted_cube_core_jets Λ ha aR hh₀ hb cover,eventually_fit Λ (ρ := 2 * b),
     eventually_shell_cube_chart Λ hR hh₀] with l core fits chart
   intro hl y N hN u hu S χ h θ v
   let mu := fermionConfigMeasure S N
   let i : Fin N := ⟨0,hN⟩
-  let sel := (physicalCountProfile S y ha).val
+  let sel := (countProfile_cartesian S y ha).val
   let W := countWindow S y r
   let F := Finset.range (2*N+2)
   let L (j) := labels R (h j)
   have hs (j) := weightedShellSpacing_bounds (weightedShellCap_one_le j) hh₀ m
   let P (j c) := shellCubeProfile S y (hs j).1 c
-  let D (j c d) := WardPilot.second S (mult S (shellCut χ (P j c) j i) u.val) i d
+  let D (j c d) := WeightedDerivatives.second S (mult S (shellCut χ (P j c) j i) u.val) i d
   let Y (j c) (q : SectorConfig N) := ∑ d, ‖D j c d q‖^2
   have hfit : 2*b < greenInjectivityRadius S := fits hl
   have geom (j c) (hc : c ∈ L j) := geometry S y R h₀ b (h j) (hs j).1 hb c hc (hs j).2 cover
@@ -147,10 +148,10 @@ theorem weighted_hessian_fourier_readout (Λ : Lattice) {a r R h₀ b : ℝ} (ha
   have it (j c) : Integrable (Y j c) mu := integrable_finsetSum _ fun d _ => (Lp.memLp (D j c d)).norm.integrable_sq
   have ic (j) : Integrable (fun q => ∑ c ∈ L j, Y j c q) mu := integrable_finsetSum _ (fun c _ => it j c)
   have ij (j) : Integrable (fun q => (weightedShellCap j)^m * ∑ c ∈ L j, Y j c q) mu := (ic j).const_mul _
-  have price (j) : 0 ≤ (weightedShellCap j)^m := pow_nonneg (zero_le_one.trans (weightedShellCap_one_le j)) _
+  have weight_nonneg (j) : 0 ≤ (weightedShellCap j)^m := pow_nonneg (zero_le_one.trans (weightedShellCap_one_le j)) _
   have total (j) (q : SectorConfig N) : 0 ≤ ∑ c ∈ L j, Y j c q :=
     Finset.sum_nonneg fun c _ => Finset.sum_nonneg fun d _ => sq_nonneg _
-  have point : ∀ᵐ q ∂mu, sel (q i).1*(1+taggedCount W q)^m*(∑ d, ‖WardPilot.second S u.val i d q‖^2) ≤
+  have point : ∀ᵐ q ∂mu, sel (q i).1*(1+electronCount W q)^m*(∑ d, ‖WeightedDerivatives.second S u.val i d q‖^2) ≤
       ∑ j ∈ F, (weightedShellCap j)^m*∑ c ∈ L j, Y j c q := by
     filter_upwards [ae_all_iff.mpr (fun j => ae_all_iff.mpr (fun (c : {c // c ∈ L j}) =>
       ae_all_iff.mpr (dc j c)))] with q eq
@@ -164,38 +165,38 @@ theorem weighted_hessian_fourier_readout (Λ : Lattice) {a r R h₀ b : ℝ} (ha
       obtain ⟨j,hj,chosen⟩ := shell_cover nn nN
       have pad : padded j n := by
         by_contra off
-        rw [shellGate_off off] at chosen
+        rw [shellCutoff_off off] at chosen
         norm_num at chosen
-      have cnt : taggedCount W q ≤ n := by
-        rw [taggedCount_eq_sum]
+      have cnt : electronCount W q ≤ n := by
+        rw [electronCount_eq_sum]
         refine Finset.sum_le_sum fun z _ => ?_
         by_cases hit : (q z).1 ∈ W
         · rw [indicator_of_mem hit,show χ.val (q z).1 = 1 from countProfile_plateau S y hb hfit _
             (countWindow_mono S y (by linarith : r ≤ b/2) hit)]
         · rw [indicator_of_notMem hit]; exact profile_nonneg S y hb hfit _
-      have pk : (1+taggedCount W q)^m ≤ (weightedShellCap j)^m :=
-        pow_le_pow_left₀ (by linarith [(taggedCount_le W q).1]) ((show 1+taggedCount W q ≤ 1+n by linarith).trans pad.2) m
+      have pk : (1+electronCount W q)^m ≤ (weightedShellCap j)^m :=
+        pow_le_pow_left₀ (by linarith [(electronCount_le W q).1]) ((show 1+electronCount W q ≤ 1+n by linarith).trans pad.2) m
       obtain ⟨c,hc,one,flat⟩ := core hl y (h j) (hs j).1 (hs j).2 (q i).1 inside
-      have same (d) : D j c d q = WardPilot.second S u.val i d q := by
+      have same (d) : D j c d q = WeightedDerivatives.second S u.val i d q := by
         have e := eq j ⟨c,hc⟩ d
         have p1 : (P j c).val (q i).1 = 1 := one
         have p2 := flat d
         change (P j c).d d (q i).1 = 0 ∧ (P j c).dd d (q i).1 = 0 at p2
-        change D j c d q = (shellGate j n : ℂ) * _ at e
+        change D j c d q = (shellCutoff j n : ℂ) * _ at e
         simpa only [chosen,p1,p2.1,p2.2,Complex.ofReal_zero,Complex.ofReal_one,zero_mul,mul_zero,
           zero_add,one_mul] using e
-      have le0 : sel (q i).1*(1+taggedCount W q)^m ≤ (weightedShellCap j)^m :=
-        (mul_le_of_le_one_left (pow_nonneg (by linarith [(taggedCount_le W q).1]) _) selR.1.2).trans pk
+      have le0 : sel (q i).1*(1+electronCount W q)^m ≤ (weightedShellCap j)^m :=
+        (mul_le_of_le_one_left (pow_nonneg (by linarith [(electronCount_le W q).1]) _) selR.1.2).trans pk
       calc _ ≤ (weightedShellCap j)^m * Y j c q := by
              dsimp only [Y]; simp only [same]
              exact mul_le_mul_of_nonneg_right le0 (Finset.sum_nonneg fun d _ => sq_nonneg _)
            _ ≤ (weightedShellCap j)^m*∑ c ∈ L j, Y j c q := mul_le_mul_of_nonneg_left
-             (Finset.single_le_sum (f := fun c => Y j c q) (fun c _ => Finset.sum_nonneg fun d _ => sq_nonneg _) hc) (price j)
+             (Finset.single_le_sum (f := fun c => Y j c q) (fun c _ => Finset.sum_nonneg fun d _ => sq_nonneg _) hc) (weight_nonneg j)
            _ ≤ _ := Finset.single_le_sum (f := fun j => (weightedShellCap j)^m*∑ c ∈ L j, Y j c q)
-             (fun j _ => mul_nonneg (price j) (total j q)) hj
+             (fun j _ => mul_nonneg (weight_nonneg j) (total j q)) hj
     · have off : sel (q i).1 = 0 := le_antisymm (selR.2.trans_eq (indicator_of_notMem inside _)) selR.1.1
       rw [off,zero_mul,zero_mul]
-      exact Finset.sum_nonneg fun j _ => mul_nonneg (price j) (total j q)
+      exact Finset.sum_nonneg fun j _ => mul_nonneg (weight_nonneg j) (total j q)
   have int := integral_mono_ae (weightedTagHess_integrand_integrable S sel wmeas m u.val i)
     (integrable_finsetSum F fun j _ => ij j) point
   have ijEq (j) : (∫ q, (weightedShellCap j)^m*(∑ c ∈ L j, Y j c q) ∂mu) =
@@ -205,21 +206,21 @@ theorem weighted_hessian_fourier_readout (Λ : Lattice) {a r R h₀ b : ℝ} (ha
     refine Finset.sum_congr rfl fun c _ => ?_
     dsimp only [Y]
     rw [integral_finsetSum _ (fun d _ => (Lp.memLp (D j c d)).norm.integrable_sq)]
-    exact Finset.sum_congr rfl fun d _ => TaggedHessian.squared_norm_integral _
+    exact Finset.sum_congr rfl fun d _ => integral_norm_sq_Lp _
   rw [integral_finsetSum F (fun j _ => ij j)] at int
   simp_rw [ijEq] at int
   refine (weighted_hessian_tag_eq u hu sel W m i).le.trans ((mul_le_mul_of_nonneg_left int (Nat.cast_nonneg N)).trans ?_)
   rw [Finset.mul_sum,Finset.mul_sum]
   refine Finset.sum_le_sum fun j _ => ?_
   rw [mul_left_comm (N:ℝ),mul_left_comm (12:ℝ),Finset.mul_sum _ _ (N:ℝ),Finset.mul_sum _ _ (12:ℝ)]
-  apply mul_le_mul_of_nonneg_left _ (price j)
+  apply mul_le_mul_of_nonneg_left _ (weight_nonneg j)
   apply Finset.sum_le_sum
   intro c hc
   have hv : sectorMemH2 S (v j).val :=
-    (countMultiplier_graph S χ (shellGate j) (shellGate_smooth j) u hu).choose
-  have read := (cut_hessian_readout S hN (P j c) (v j).val hv).2
+    (countMultiplier_graph S χ (shellCutoff j) (shellCutoff_smooth j) u hu).choose
+  have read := (localized_hessian_le_occupations S hN (P j c) (v j).val hv).2
   have val : (P j c).val = θ j c := (geom j c hc).1
   change (N:ℝ)*(∑ d, ‖D j c d‖^2) ≤ _
   simpa only [D,← shellCut_mult,val] using read
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

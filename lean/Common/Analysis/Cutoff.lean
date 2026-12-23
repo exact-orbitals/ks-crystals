@@ -1,23 +1,25 @@
-import Common.Analysis.Defs
+module
 
-/-! # Shared analysis lemmas: Cutoff
+public import Common.Analysis.Defs
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # Smooth radial cutoffs -/
 
 open Filter Set Topology
 open scoped ContDiff
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace CoulombSystems
 
-open RealAnalysis.C2WeakGradient
+open RealAnalysis.WeakGradient
 
-private def unitBump : ContDiffBump (0 : R3) :=
+/-- Smooth cutoff data for radii `1` and `2`. -/
+def unitBump : ContDiffBump (0 : R3) :=
   { rIn := 1, rOut := 2, rIn_pos := by norm_num, rIn_lt_rOut := by norm_num }
 
-private def radialBump (x : R3) : ℝ :=
+/-- A smooth radial cutoff that equals one on the ball of radius `1` and vanishes outside the ball
+of radius `2`. -/
+def radialBump (x : R3) : ℝ :=
   (ContDiffBumpBase.ofInnerProductSpace R3).toFun
     (unitBump.rOut / unitBump.rIn) (unitBump.rIn⁻¹ • x)
 
@@ -54,17 +56,9 @@ private theorem radialBump_hasCompactSupport : HasCompactSupport radialBump := b
   rw [radialBump_eq_smoothTransition]
   exact Real.smoothTransition.zero_of_nonpos (by linarith)
 
-private theorem radialBump_anti {x y : R3} (h : ‖y‖ ≤ ‖x‖) : radialBump x ≤ radialBump y := by
-  rw [radialBump_eq_smoothTransition, radialBump_eq_smoothTransition]
-  exact Real.smoothTransition.monotone (sub_le_sub_left h 2)
-
 /-- Every positive-radius cutoff is smooth. -/
-theorem chiR_contDiff {R : ℝ} (_hR : 0 < R) : ContDiff ℝ ∞ (chiR R) := by
+theorem chiR_contDiff {R : ℝ} : ContDiff ℝ ∞ (chiR R) := by
   exact radialBump_contDiff.comp (contDiff_id.const_smul R⁻¹)
-
-/-- Every positive-radius cutoff has compact support. -/
-theorem chiR_hasCompactSupport {R : ℝ} (hR : 0 < R) : HasCompactSupport (chiR R) := by
-  exact radialBump_hasCompactSupport.comp_smul (inv_ne_zero hR.ne')
 
 /-- The cutoffs are nonnegative. -/
 theorem chiR_nonneg (R : ℝ) (x : R3) : 0 ≤ chiR R x := by
@@ -111,13 +105,5 @@ theorem chiR_gradient_bound :
     R⁻¹ * ‖fderiv ℝ radialBump (R⁻¹ • x)‖ ≤ R⁻¹ * C :=
       mul_le_mul_of_nonneg_left (hC _) (inv_nonneg.mpr hR0.le)
     _ = C / R := by rw [div_eq_inv_mul, mul_comm]
-
-/-- The family is increasing in its radius. -/
-theorem chiR_mono {R R' : ℝ} (hR : 0 < R) (hRR' : R ≤ R') (x : R3) :
-    chiR R x ≤ chiR R' x := by
-  apply radialBump_anti
-  have hR' : 0 < R' := hR.trans_le hRR'
-  simp only [norm_smul, Real.norm_eq_abs, abs_inv, abs_of_pos hR, abs_of_pos hR']
-  exact mul_le_mul_of_nonneg_right (inv_le_inv₀ hR' hR |>.mpr hRR') (norm_nonneg x)
 
 end CoulombSystems

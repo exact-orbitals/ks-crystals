@@ -1,38 +1,37 @@
-import ThermalCrystals.Ground.TwoHoleTailWeights
-import ThermalCrystals.Ground.NormingPhysicalPair
-import ThermalCrystals.Ground.TwoHoleTailGateSymbols
+module
+
+public import ThermalCrystals.Ground.TwoHoleTailWeights
+public import ThermalCrystals.Ground.NormingPair
+public import ThermalCrystals.Ground.TwoHoleTailCutoffSymbols
 
 /-!
-# 2B.1′: symbol bounds for the weighted gate ladder
+# Bounds for the symbols of the weighted cutoffs
 
-The IMS step of the 2B induction needs, for the weighted depth mask
+The localization step of the induction on the angular degree needs, for the weighted depth mask
 `J_i ∘ 𝔐^p 𝔖^q`, the pointwise symbol bound
 `Σ |∂(J_i 𝔐^p 𝔖^q)|² ≤ C (J_{i+1} 𝔐^p 𝔖^{q+1/2})²`.
 
 * `rpow_mul_first_sq_le`: generic product-of-powers bound. If two symbols `f, g ≥ 1` have
-  slot gradients bounded by `K g`, then `f^p g^q` has slot gradients bounded by
+  gradients in one electron bounded by `K g`, then `f^p g^q` has gradients in one electron bounded by
   `2K(p²+q²)(f^p g^{q+1/2})²`, for all real exponents.
 * `GroundCell.twoHoleWeight_first_sq_le`: the physical weight `𝔐^p 𝔖^q`, with one constant
   for all large cells, all centres and all spectator configurations.
-* `GroundCell.twoHoleGate_first_sq_le`: the weighted depth mask, dominated by the next
-  depth mask times the half-step heavier weight.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ContDiff
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary Transport GateKinetic SpectatorSymbol
-open private greenProjection_openQuotient from ThermalCrystals.GreenLocalRepresentative
+open Interacting Transport SmoothMultiplier SpectatorSymbol
 
 namespace SpectatorSymbol
 
 variable {S : Lattice} {n : ℕ}
 
-/-- Pointwise derivative of `f^p g^q` in one slot direction. -/
+/-- Pointwise derivative of `f^p g^q` in one coordinate of one electron. -/
 theorem rpow_mul_first_eq {f g : (Fin n → Cell) → ℝ} {p r : ℝ}
     (hf : ContDiff ℝ 1 (lift S f)) (hg : ContDiff ℝ 1 (lift S g))
     (hW : ContDiff ℝ 1 (lift S fun y => f y ^ p * g y ^ r))
@@ -42,7 +41,7 @@ theorem rpow_mul_first_eq {f g : (Fin n → Cell) → ℝ} {p r : ℝ}
         g (fun k => (q k).1) ^ r * (p * f (fun k => (q k).1) ^ (p - 1) * (first hf).d i j q) := by
   choose x hx using fun k => (greenProjection_openQuotient S).surjective (q k).1
   have hp : (fun k => greenProjection S (x k)) = fun k => (q k).1 := funext hx
-  rw [first_eq_slot hW i j q x hx, first_eq_slot hf i j q x hx, first_eq_slot hg i j q x hx]
+  rw [first_eq_index hW i j q x hx, first_eq_index hf i j q x hx, first_eq_index hg i j q x hx]
   let F := fun y => lift S f (Function.update x i y)
   let G := fun y => lift S g (Function.update x i y)
   have dF : HasFDerivAt F (fderiv ℝ F (x i)) (x i) :=
@@ -114,14 +113,6 @@ theorem rpow_mul_first_sq_le {f g : (Fin n → Cell) → ℝ} {p r K : ℝ}
       ≤ 2 * (a^2 * b^2 * r^2) * (K * G) + 2 * (a^2 * b^2 * p^2) * (K * G) := by gcongr
     _ = _ := by ring
 
-theorem pair_sum_eq {S : Lattice} {s m : Rep n}
-    (D : FirstDerivatives S s) (F : FirstDerivatives S m) (q : SectorConfig n) :
-    (∑ p : Fin n × Fin 3, ∑ k, ((normingPairDerivatives D F k).d p.1 p.2 q)^2) =
-      (∑ i, ∑ j, (D.d i j q)^2) + ∑ i, ∑ j, (F.d i j q)^2 := by
-  simp only [Fin.sum_univ_two, Fintype.sum_prod_type]
-  change (∑ i, ∑ j, ((D.d i j q)^2 + (F.d i j q)^2)) = _
-  simp only [Finset.sum_add_distrib]
-
 /-- Each part of a joint pair gradient sum is bounded by the joint sum. -/
 theorem pair_parts_le {S : Lattice} {s m : Rep n}
     (D : FirstDerivatives S s) (F : FirstDerivatives S m) (q : SectorConfig n) :
@@ -129,7 +120,7 @@ theorem pair_parts_le {S : Lattice} {s m : Rep n}
         ∑ p : Fin n × Fin 3, ∑ k, ((normingPairDerivatives D F k).d p.1 p.2 q)^2 ∧
       (∑ i, ∑ j, (F.d i j q)^2) ≤
         ∑ p : Fin n × Fin 3, ∑ k, ((normingPairDerivatives D F k).d p.1 p.2 q)^2 := by
-  rw [pair_sum_eq]
+  rw [pair_gradient_sum]
   have h₁ : 0 ≤ ∑ i, ∑ j, (D.d i j q)^2 := Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
   have h₂ : 0 ≤ ∑ i, ∑ j, (F.d i j q)^2 := Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
   exact ⟨le_add_of_nonneg_right h₂, le_add_of_nonneg_left h₁⟩
@@ -138,16 +129,16 @@ end SpectatorSymbol
 
 namespace GroundCell
 
-/-- **Weight symbol bound.** One constant `B`, fixed before the exponents, the cell size, the
-hole centres, the restored charges and the spectator configuration, bounds the slot gradients of
-`𝔐^p 𝔖^q` by `2 B (p² + q²)` times the half-step heavier weight `𝔐^p 𝔖^{q+1/2}`. -/
+/-- **Weight symbol bound.** One constant `B`, fixed before the exponents, the cell size, the hole
+centres, the restored charges and the spectator configuration, bounds the gradients in one electron
+of `𝔐^p 𝔖^q` by `2 B (p² + q²)` times the half-step heavier weight `𝔐^p 𝔖^{q+1/2}`. -/
 theorem twoHoleWeight_first_sq_le {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSmear) {ρ : ℝ}
     (hη : GreenSmear ρ η.profile) (r_obs : ℝ) :
     ∃ B ≥ (0:ℝ), ∃ L : ℕ, ∀ l ≥ L, ∀ (hl : 1 ≤ l) (E : GroundCell M l hl) (c R : Phys)
       (Z ζ p_exp q_exp : ℝ) (q : SectorConfig (M.q * l ^ 3 - 2)),
       (∑ i, ∑ j, ((first (E.twoHoleWeightFn_smooth η hη c R Z ζ r_obs p_exp q_exp)).d i j q)^2) ≤
         2 * B * (p_exp^2 + q_exp^2) * (E.twoHoleWeightRep η hη c R Z ζ r_obs p_exp (q_exp + 1/2) q)^2 := by
-  obtain ⟨B, hB, L, cost⟩ := norming_physical_pair_cost Λ η hη r_obs r_obs
+  obtain ⟨B, hB, L, cost⟩ := norming_pair_cost Λ η hη r_obs r_obs
   refine ⟨B, hB, L, ?_⟩
   intro l hlL hl E c R Z ζ p_exp q_exp q
   let S := Λ.supercell l hl
@@ -158,7 +149,7 @@ theorem twoHoleWeight_first_sq_le {Λ : Lattice} (M : NeutralMotif Λ) (η : Neu
   have hM : ContDiff ℝ 1 (lift S (E.twoHoleFieldFn η c R Z ζ r_obs)) :=
     patchAmplitude_smooth E.cell.green_eq η hI hJ (isCompact_closedBall _ _) (isCompact_closedBall _ _)
   have hS : ContDiff ℝ 1 (lift S (twoHoleCountFn (hl := hl) c R)) :=
-    countSmooth S l (cellPoint S c) (cellPoint S R) (M.q * l ^ 3 - 2)
+    countSmooth S l (reducePosition S c) (reducePosition S R) (M.q * l ^ 3 - 2)
   have pair := cost l hlL hl E.cell.green_eq c R (isCompact_closedBall _ _) (isCompact_closedBall _ _)
     Subset.rfl Subset.rfl hI hJ q
   have bm : (∑ i, ∑ j, ((first hM).d i j q)^2) ≤ B * twoHoleCountFn (hl := hl) c R (fun k => (q k).1) :=
@@ -180,24 +171,24 @@ theorem twoHoleWeightRep_le_half {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} 
       E.twoHoleWeightFn η c R Z ζ r_obs p_exp (q_exp + 1/2) (fun k => (q k).1)
   unfold twoHoleWeightFn
   have F1 := E.one_le_twoHoleFieldFn η c R Z ζ r_obs (fun k => (q k).1)
-  have G1 := one_le_twoHoleCountMajorant l (cellPoint (Λ.supercell l hl) c)
-    (cellPoint (Λ.supercell l hl) R) (fun k => (q k).1)
+  have G1 := one_le_twoHoleCountMajorant l (reducePosition (Λ.supercell l hl) c)
+    (reducePosition (Λ.supercell l hl) R) (fun k => (q k).1)
   have a0 := Real.rpow_nonneg (zero_le_one.trans F1) p_exp
   have b0 := Real.rpow_nonneg (zero_le_one.trans G1) q_exp
   refine ⟨mul_nonneg a0 b0, mul_le_mul_of_nonneg_left ?_ a0⟩
   exact Real.rpow_le_rpow_of_exponent_le G1 (by linarith)
 
-/-- **Gate symbol bound (IMS weight step), uniform in the exponents.** The slot gradients of
+/-- **Bound for the weighted cutoffs, uniform in the exponents.** The gradients in one electron of
 the weighted depth mask `J_i ∘ 𝔐^p 𝔖^q` are dominated by the next depth mask times the half-step
 heavier weight,
 `Σ |∂(J_i 𝔐^p 𝔖^q)|² ≤ (4 B (p² + q²) + K/δ_i²) (J_{i+1} 𝔐^p 𝔖^{q+1/2})²` with `δ_i = 8δ/2^i`.
 The constants `B, K` are fixed before the exponents, the cell size, the hole centres, the depth
 and `δ`. -/
-theorem twoHoleGate_first_sq_le_uniform {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSmear) {ρ : ℝ}
+theorem twoHoleWeightedMask_first_sq_le_uniform {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSmear) {ρ : ℝ}
     (hη : GreenSmear ρ η.profile) (r_obs : ℝ) :
     ∃ B ≥ (0:ℝ), ∃ K ≥ (0:ℝ), ∃ L : ℕ, ∀ l ≥ L, ∀ (hl : 1 ≤ l) (E : GroundCell M l hl)
       (c R : Phys) (Z ζ p_exp q_exp δ : ℝ), 0 < δ → ∀ (i : ℕ) (q : SectorConfig (M.q * l ^ 3 - 2)),
-      (∑ a, ∑ j, ((E.twoHoleGateFirst η hη c R Z ζ r_obs p_exp q_exp δ i).d a j q)^2) ≤
+      (∑ a, ∑ j, ((E.twoHoleWeightedMaskFirst η hη c R Z ζ r_obs p_exp q_exp δ i).d a j q)^2) ≤
         (2 * (2 * B * (p_exp^2 + q_exp^2)) + K / ((8 * δ) / (2:ℝ) ^ i)^2) *
           (twoHoleMaskRep (hl := hl) c R ((8 * δ) / (2:ℝ) ^ (i + 1)) q *
             E.twoHoleWeightRep η hη c R Z ζ r_obs p_exp (q_exp + 1/2) q)^2 := by
@@ -213,10 +204,10 @@ theorem twoHoleGate_first_sq_le_uniform {Λ : Lattice} (M : NeutralMotif Λ) (η
   have δi0 : 0 < δi := by positivity
   set δs := δi / (l:ℝ)
   have δs0 : 0 < δs := div_pos δi0 lpos
-  let Dm := twoHoleSmoothFirstDerivatives S n (cellPoint S c) (cellPoint S R) δs
+  let Dm := twoHoleSmoothFirstDerivatives S n (reducePosition S c) (reducePosition S R) δs
   let Dw := first (E.twoHoleWeightFn_smooth η hη c R Z ζ r_obs p_exp q_exp)
-  let m := twoHoleSmoothRep n (cellPoint S c) (cellPoint S R) δs q
-  let m' := twoHoleSmoothRep n (cellPoint S c) (cellPoint S R) (δs/2) q
+  let m := twoHoleSmoothRep n (reducePosition S c) (reducePosition S R) δs q
+  let m' := twoHoleSmoothRep n (reducePosition S c) (reducePosition S R) (δs/2) q
   let w := E.twoHoleWeightRep η hη c R Z ζ r_obs p_exp q_exp q
   let w' := E.twoHoleWeightRep η hη c R Z ζ r_obs p_exp (q_exp + 1/2) q
   have hδ' : ((8 * δ) / (2:ℝ) ^ (i + 1)) / (l:ℝ) = δs / 2 := by
@@ -231,11 +222,11 @@ theorem twoHoleGate_first_sq_le_uniform {Λ : Lattice} (M : NeutralMotif Λ) (η
   have Bm0 : 0 ≤ K₀ * ‖toCoordCLM Λ‖^2 / ((l:ℝ) * δs)^2 := by positivity
   have hBm : (K₀ * ‖toCoordCLM Λ‖^2 / ((l:ℝ) * δs)^2) = K₀ * ‖toCoordCLM Λ‖^2 / δi^2 := by
     simp only [δs]; field_simp
-  have bm := twoHoleSmoothFirst_dom S n (cellPoint S c) (cellPoint S R) δs0 Bm0
+  have bm := twoHoleSmoothFirst_dom S n (reducePosition S c) (reducePosition S R) δs0 Bm0
     (fun q => mk Λ l hl n _ _ δs δs0 q) q
   have bw := wt l hlL hl E c R Z ζ p_exp q_exp q
   have each (a : Fin n) (j : Fin 3) :
-      ((E.twoHoleGateFirst η hη c R Z ζ r_obs p_exp q_exp δ i).d a j q)^2 ≤
+      ((E.twoHoleWeightedMaskFirst η hη c R Z ζ r_obs p_exp q_exp δ i).d a j q)^2 ≤
         2 * w^2 * (Dm.d a j q)^2 + 2 * m^2 * (Dw.d a j q)^2 := by
     change ((Dm.d a j q) * w + m * (Dw.d a j q))^2 ≤ _
     nlinarith [sq_nonneg (Dm.d a j q * w - m * Dw.d a j q)]
@@ -258,20 +249,6 @@ theorem twoHoleGate_first_sq_le_uniform {Λ : Lattice} (M : NeutralMotif Λ) (η
       _ = _ := by ring
   calc _ ≤ 2 * (K₀ * ‖toCoordCLM Λ‖^2) / δi^2 * (m' * w')^2 + 2 * Cw * (m' * w')^2 := add_le_add t₁ t₂
     _ = _ := by ring
-
-/-- **Gate symbol bound (IMS weight step)** at fixed exponents: `twoHoleGate_first_sq_le_uniform`
-with `C = 4 B (p² + q²)`. -/
-theorem twoHoleGate_first_sq_le {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSmear) {ρ : ℝ}
-    (hη : GreenSmear ρ η.profile) (r_obs p_exp q_exp : ℝ) :
-    ∃ C ≥ (0:ℝ), ∃ K ≥ (0:ℝ), ∃ L : ℕ, ∀ l ≥ L, ∀ (hl : 1 ≤ l) (E : GroundCell M l hl)
-      (c R : Phys) (Z ζ δ : ℝ), 0 < δ → ∀ (i : ℕ) (q : SectorConfig (M.q * l ^ 3 - 2)),
-      (∑ a, ∑ j, ((E.twoHoleGateFirst η hη c R Z ζ r_obs p_exp q_exp δ i).d a j q)^2) ≤
-        (C + K / ((8 * δ) / (2:ℝ) ^ i)^2) *
-          (twoHoleMaskRep (hl := hl) c R ((8 * δ) / (2:ℝ) ^ (i + 1)) q *
-            E.twoHoleWeightRep η hη c R Z ζ r_obs p_exp (q_exp + 1/2) q)^2 := by
-  obtain ⟨B, hB, K, hK, L, h⟩ := twoHoleGate_first_sq_le_uniform M η hη r_obs
-  exact ⟨2 * (2 * B * (p_exp^2 + q_exp^2)), by positivity, K, hK, L,
-    fun l hlL hl E c R Z ζ δ hδ i q => h l hlL hl E c R Z ζ p_exp q_exp δ hδ i q⟩
 
 end GroundCell
 

@@ -1,10 +1,18 @@
-import ThermalCrystals.PhysicalBoundary
-noncomputable section
-open MeasureTheory
-namespace ThermalCrystals.PhysicalBoundary
+module
 
-/-- A tag centered at an arbitrary measurable function of the entire exterior
-still samples Haar null sets correctly under physical configuration volume. -/
+public import ThermalCrystals.PeriodicGreenSymbol
+public import ThermalCrystals.SectorKinetic
+public import ThermalCrystals.CanonicalGibbsWeights
+
+/-! Null sets of relative positions. If two even kernels agree almost everywhere on the cell, they
+agree at all relative positions of almost every configuration. -/
+
+@[expose] public noncomputable section
+open MeasureTheory
+namespace ThermalCrystals.Interacting
+
+/-- The position of electron `i` relative to a measurable function of the other electrons maps
+null sets of the cell to null sets of configurations under preimage. -/
 theorem exterior_centered_tag (S : Lattice) {n : ℕ} (i : Fin (n+1))
     (c : SectorConfig n → Cell) (hc : Measurable c) :
     QuasiMeasurePreserving (fun x : SectorConfig (n+1) => (x i).1 - c (fun j => x (i.succAbove j)))
@@ -12,7 +20,7 @@ theorem exterior_centered_tag (S : Lattice) {n : ℕ} (i : Fin (n+1))
   let f := fun p : (Cell × Fin 2) × SectorConfig n => p.1.1-c p.2
   have proj : QuasiMeasurePreserving Prod.fst (spaceSpinMeasure S) (cellMeasure S) :=
     Measure.quasiMeasurePreserving_fst
-  have raw : QuasiMeasurePreserving Prod.fst (spaceSpinMeasure S) μcell :=
+  have fst_qmp : QuasiMeasurePreserving Prod.fst (spaceSpinMeasure S) μcell :=
     ⟨measurable_fst.aemeasurable,proj.absolutelyContinuous.trans Measure.smul_absolutelyContinuous⟩
   have h : QuasiMeasurePreserving f ((spaceSpinMeasure S).prod (fermionConfigMeasure S n)) μcell := by
     apply QuasiMeasurePreserving.prod_of_left ((measurable_fst.comp measurable_fst).sub (hc.comp measurable_snd)).aemeasurable
@@ -21,7 +29,7 @@ theorem exterior_centered_tag (S : Lattice) {n : ℕ} (i : Fin (n+1))
     have trans : MeasurePreserving (fun θ : Cell => θ + -c y) μcell μcell := by
       unfold μcell; exact measurePreserving_add_right _ _
     change QuasiMeasurePreserving (fun x : Cell × Fin 2 => x.1 - c y) _ _
-    simpa only [sub_eq_add_neg, Function.comp_def] using trans.quasiMeasurePreserving.comp raw
+    simpa only [sub_eq_add_neg, Function.comp_def] using trans.quasiMeasurePreserving.comp fst_qmp
   exact h.comp (measurePreserving_piFinSuccAbove (fun _ : Fin (n+1) => spaceSpinMeasure S) i).quasiMeasurePreserving
 
 private theorem samples {S : Lattice} {N : ℕ} {G H : Cell → ℝ} (eqn : G =ᵐ[μcell] H)
@@ -37,8 +45,8 @@ private theorem samples {S : Lattice} {N : ℕ} {G H : Cell → ℝ} (eqn : G =�
     obtain ⟨k,rfl⟩ := Fin.exists_succAbove_eq hj
     exact (exterior_centered_tag S i (fun y => (y k).1) (measurable_fst.comp (measurable_pi_apply k))).ae_eq_comp eqn
 
-/-- Sampling at all distinct electronic and all replicated nuclear positions
-is simultaneous, so the choice of moving tag may depend on the configuration. -/
+/-- If `G = H` almost everywhere, then for almost every configuration `G` and `H` agree at all
+electron–electron and electron–nucleus differences. -/
 theorem radial_kernel_arguments {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l)
     {G H : Cell → ℝ} (eqn : G =ᵐ[μcell] H) :
     let S := Λ.supercell l hl
@@ -46,7 +54,7 @@ theorem radial_kernel_arguments {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (
       (∀ i j, j < i → G ((x i).1-(x j).1) = H ((x i).1-(x j).1)) ∧
       (∀ i (j : Fin 3 → Fin l) (a : M.Site), G ((x i).1-toCell (toCoord S (M.nuclearPosition l j a))) =
         H ((x i).1-toCell (toCoord S (M.nuclearPosition l j a)))) := by
-  letI := M.fintypeSite
+  let := M.fintypeSite
   intro S
   apply Filter.Eventually.and
   · apply ae_all_iff.2; intro i; apply ae_all_iff.2; intro j
@@ -56,4 +64,4 @@ theorem radial_kernel_arguments {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (
   · exact ae_all_iff.2 fun i => ae_all_iff.2 fun j => ae_all_iff.2 fun a =>
       (samples (S:=S) eqn i (toCell (toCoord S (M.nuclearPosition l j a)))).1
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

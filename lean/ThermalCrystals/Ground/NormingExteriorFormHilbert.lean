@@ -1,16 +1,18 @@
-import Mathlib.Analysis.InnerProductSpace.Adjoint
-import Mathlib.Topology.UniformSpace.Equiv
+module
 
-/-! # Hilbert realization of a closed positive form with its actual inner product -/
+public import Mathlib.Analysis.InnerProductSpace.Adjoint
+public import Mathlib.Topology.UniformSpace.Equiv
 
-noncomputable section
+/-! # Hilbert realization of a closed positive form with its inner product -/
+
+@[expose] public noncomputable section
 open Set
 open scoped InnerProductSpace ComplexConjugate
 namespace ThermalCrystals.Ground
 
 universe v u
 
-/-- A complete form space whose physical evaluation has the exact prescribed
+/-- A complete form space whose evaluation has the exact prescribed
 range and whose inner product is the prescribed complex form. -/
 structure NormingFormRealization (K : Type u) [NormedAddCommGroup K] [InnerProductSpace ℂ K]
     (domain : Set K) (pair : K → K → ℂ) where
@@ -25,16 +27,27 @@ structure NormingFormRealization (K : Type u) [NormedAddCommGroup K] [InnerProdu
 
 attribute [instance] NormingFormRealization.normed NormingFormRealization.hilbert NormingFormRealization.complete
 
-private def FormCopy (X : Type v) (_ : X → X → ℂ) := X
+/-- The evaluation of a realization is injective. -/
+theorem NormingFormRealization.evaluation_injective {K : Type u} [NormedAddCommGroup K]
+    [InnerProductSpace ℂ K] {domain : Set K} {pair : K → K → ℂ}
+    (Q : NormingFormRealization.{v, u} K domain pair) : Function.Injective Q.evaluation := by
+  intro x y h
+  have h0 : Q.evaluation (x - y) = Q.evaluation 0 := by rw [map_sub, h, sub_self, map_zero]
+  have hxy := Q.represents (x - y) (x - y)
+  rw [h0, ← Q.represents 0 0, inner_zero_left] at hxy
+  exact sub_eq_zero.mp (inner_self_eq_zero.mp hxy)
 
-private instance {X : Type v} [AddCommGroup X] (B : X → X → ℂ) : AddCommGroup (FormCopy X B) :=
+/-- The underlying vector space equipped with the specified form. -/
+def FormCopy (X : Type v) (_ : X → X → ℂ) := X
+
+instance {X : Type v} [AddCommGroup X] (B : X → X → ℂ) : AddCommGroup (FormCopy X B) :=
   inferInstanceAs (AddCommGroup X)
 
-private instance {X : Type v} [AddCommGroup X] [Module ℂ X] (B : X → X → ℂ) : Module ℂ (FormCopy X B) :=
+instance {X : Type v} [AddCommGroup X] [Module ℂ X] (B : X → X → ℂ) : Module ℂ (FormCopy X B) :=
   inferInstanceAs (Module ℂ X)
 
 /-- A fixed-system equivalence with the original complete graph norm proves completeness
-of the physical Hilbert form norm. Only mass domination enters the evaluation bound. -/
+of the Hilbert form norm. Only mass domination enters the evaluation bound. -/
 theorem exists_normingFormRealization {K : Type u} [NormedAddCommGroup K] [InnerProductSpace ℂ K]
     {X : Type v} [NormedAddCommGroup X] [InnerProductSpace ℂ X] [CompleteSpace X]
     (ev : X →L[ℂ] K) {domain : Set K} (range_eq : Set.range ev=domain) (pair : K → K → ℂ)

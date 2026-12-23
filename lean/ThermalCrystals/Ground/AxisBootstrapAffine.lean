@@ -1,12 +1,15 @@
-import ThermalCrystals.Ground.AxisBootstrapLaplacian
+module
 
-/-! # Affine translations and dilations of the physical test functions -/
+public import ThermalCrystals.Ground.AxisBootstrapLaplacian
 
-noncomputable section
+/-! # Affine translations and dilations of the test functions -/
+
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
 
+/-- The affine dilation multiplies the first derivative by the two scalar factors. -/
 theorem affine_derivative {d : ℕ} {f : Chart d → ℝ} (hf : ContDiff ℝ ∞ f)
     (b a : ℝ) (w z v : Chart d) : fderiv ℝ (fun x => b*f (w+a•x)) z v =
       (b*a)*fderiv ℝ f (w+a•z) v := by
@@ -17,6 +20,7 @@ theorem affine_derivative {d : ℕ} {f : Chart d → ℝ} (hf : ContDiff ℝ ∞
   simp [smul_eq_mul]
   ring
 
+/-- The Laplacian transforms by the square of the dilation factor. -/
 theorem affine_laplacian {d : ℕ} {f : Chart d → ℝ} (hf : ContDiff ℝ ∞ f)
     (b a : ℝ) (w z : Chart d) :
     laplacian (fun x => b*f (w+a•x)) z = (b*a^2)*laplacian f (w+a•z) := by

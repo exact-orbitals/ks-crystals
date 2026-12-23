@@ -1,8 +1,8 @@
 {
-  "title": "Exact Kohn–Sham representability for ideal crystals",
+  "title": "Every Ideal Crystal Has a Kohn–Sham Potential",
   "upload_type": "software",
-  "version": "1.0",
-  "description": "For ideal three-dimensional Coulomb crystals, every thermodynamic-limit electron density of supercell Gibbs states at positive temperature (Mermin's finite-temperature setting), and of translation-invariant ground-state ensembles, is reproduced exactly by non-interacting electrons in a periodic Kohn–Sham potential of Kato class; no potential in L3 represents it. At least one such limit exists; every statement holds for every limit. In the ground state the representing Kato potential is unique almost everywhere up to an additive constant; at positive temperature uniqueness is open. Written proofs, checked in Lean 4. Written proofs and documentation are licensed CC BY 4.0; the Lean source code under lean/ is licensed Apache-2.0. See LICENSE and lean/LICENSE.",
+  "version": "1.1",
+  "description": "<p>Kohn–Sham theory replaces the interacting electrons of a solid with noninteracting electrons that have the same density. The replacement is exact only if some potential gives them this density, and whether one exists has remained open. We prove that every ideal crystal has such a potential. The crystal is neutral, with point nuclei fixed on a three-dimensional lattice and electrons that repel one another with the full Coulomb interaction. A density of the crystal is a limit of the densities of larger and larger periodic pieces. Such limits exist, and each of them, in the ground state and at every positive temperature, is exactly the density of noninteracting electrons in a periodic potential, whether the crystal is a metal or an insulator. Among periodic potentials in the Kato class, this potential is unique up to a constant. The exact exchange–correlation potential therefore exists for every crystal, and its cube is integrable, so it has no 1/r term at a nucleus.</p><p>The proof rests on a general theorem: every periodic density with square-integrable second derivatives and no zeros has a Kohn–Sham potential. For a crystal, the first property follows from comparing energies when one electron moves a short distance, while the second has two origins: thermal motion at positive temperature and, in the ground state, the nuclei. With one electron near a zero, the density of the others would vanish at every other nucleus, and that costs too much energy. The whole proof is checked in Lean.</p><p>The paper and the documentation are licensed CC BY 4.0; the Lean source code under lean/ is licensed Apache-2.0. See LICENSE and lean/LICENSE.</p>",
   "creators": [
     {
       "name": "Amin, Victor",
@@ -23,5 +23,5 @@
     "formal verification"
   ],
   "license": "cc-by-4.0",
-  "notes": "Mixed licences: CC BY 4.0 for the written proofs and documentation; Apache-2.0 for the Lean source code under lean/ (see lean/LICENSE)."
+  "notes": "Mixed licenses: CC BY 4.0 for the paper and the documentation; Apache-2.0 for the Lean source code under lean/ (see lean/LICENSE)."
 }

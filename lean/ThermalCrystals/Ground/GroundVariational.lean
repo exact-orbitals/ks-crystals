@@ -1,36 +1,30 @@
-import ThermalCrystals.Ground.TaggedGraph
-import ThermalCrystals.GibbsTrialPartition
-import ThermalCrystals.PhysicalSpectatorInsertionGraph
-import ThermalCrystals.PhysicalSpectatorCreationSum
-import ThermalCrystals.PhysicalSpectatorProjectionGraph
-import ThermalCrystals.PhysicalSpectatorCoulombAssembly
+module
+
+public import ThermalCrystals.Ground.TaggedGraph
+public import ThermalCrystals.GibbsTrialPartition
+public import ThermalCrystals.SpectatorInsertionGraph
+public import ThermalCrystals.SpectatorCreationSum
+public import ThermalCrystals.SpectatorProjectionGraph
+public import ThermalCrystals.SpectatorCoulombCommutator
+public import ThermalCrystals.GibbsNonvacuity.GibbsCellOfKato
 
 /-!
-# The variational principle on the actual ground ensembles
+# The variational principle for ground states
 
-`GroundCell.variational_lower`: for every antisymmetric `N`-electron vector `Φ` in the physical
-`H²` graph domain whose Coulomb column is square integrable (so that `HΦ = KΦ + VΦ` is a vector
-of `SpaceSpinL2`), the ground energy bounds the energy expectation from below:
-
-`E₀ ‖Φ‖² ≤ Re ⟪Φ, KΦ + VΦ⟫`.
-
-Proof: the eigensystem `ψ_n` of the `GibbsCell` is complete in the full fermionic sector
-(`GroundCell.unrestricted`), so Parseval expands `⟪Φ, HΦ⟫ = ∑ conj ⟪ψ_n, Φ⟫ ⟪ψ_n, HΦ⟫`. The
-symmetry of the physical graph (`GibbsCell.trial_graph_overlap`) gives `⟪ψ_n, HΦ⟫ = E_n ⟪ψ_n, Φ⟫`,
-and every level is at least the ground energy (`GroundCell.groundEnergy_le`).
-
-This is the operator-domain form of the variational principle. It is the form used by the
-empty-shell trial states (`EmptyShellForm.lean`), which are built in the graph domain.
+Let `E₀` be the ground energy of a supercell. For every antisymmetric `N`-electron vector `Φ` in
+the domain of the kinetic energy operator `K` for which `V Φ` is square integrable, `E₀ ‖Φ‖² ≤ Re
+⟪Φ, KΦ + VΦ⟫`. The eigenstates form an orthonormal basis of the antisymmetric vectors, so `⟪Φ, HΦ⟫
+= ∑ E_n |⟪ψ_n, Φ⟫|²`, and no level is below `E₀`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory
 open scoped InnerProductSpace ComplexConjugate
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
@@ -39,47 +33,43 @@ namespace GroundCell
 local notation "S" => Λ.supercell l hl
 local notation "NN" => M.q * l ^ 3
 
-private instance fermion_complete (N : ℕ) : CompleteSpace (FermionSpace S N) :=
+instance fermion_complete (N : ℕ) : CompleteSpace (FermionSpace S N) :=
   (fermionSpace_isClosed S N).completeSpace_coe
 
-theorem ψ_mem_fermion (E : GroundCell M l hl) (n : ℕ) : E.cell.ψ n ∈ FermionSpace S NN := by
-  have h := E.cell.member n
-  rw [E.unrestricted] at h
-  exact h
+def fermionBasis (E : GroundCell M l hl) (n : ℕ) : FermionSpace S NN :=
+  ⟨E.cell.ψ n, E.member_fermion n⟩
 
-private def basisVec (E : GroundCell M l hl) (n : ℕ) : FermionSpace S NN :=
-  ⟨E.cell.ψ n, E.ψ_mem_fermion n⟩
-
-private theorem basisVec_ortho (E : GroundCell M l hl) : Orthonormal ℂ E.basisVec := by
+theorem fermionBasis_orthonormal (E : GroundCell M l hl) :
+    Orthonormal ℂ E.fermionBasis := by
   refine ⟨fun n => ?_, fun i j hij => ?_⟩
   · have := E.cell.ortho.1 n
-    simpa [basisVec] using this
+    simpa [fermionBasis] using this
   · have := E.cell.ortho.2 hij
-    simpa [basisVec, Submodule.coe_inner] using this
+    simpa [fermionBasis, Submodule.coe_inner] using this
 
-private theorem basisVec_span (E : GroundCell M l hl) :
-    (Submodule.span ℂ (Set.range E.basisVec))ᗮ = ⊥ := by
+theorem fermionBasis_span (E : GroundCell M l hl) :
+    (Submodule.span ℂ (Set.range E.fermionBasis))ᗮ = ⊥ := by
   rw [Submodule.eq_bot_iff]
   intro f hf
   have hf' : ∀ n, inner ℂ (E.cell.ψ n) (f : SpaceSpinL2 S NN) = 0 := by
     intro n
-    have := (Submodule.mem_orthogonal' _ _).1 hf (E.basisVec n)
+    have := (Submodule.mem_orthogonal' _ _).1 hf (E.fermionBasis n)
       (Submodule.subset_span ⟨n, rfl⟩)
     rw [← inner_conj_symm] at this
-    simpa [basisVec, Submodule.coe_inner] using congrArg (starRingEnd ℂ) this
+    simpa [fermionBasis, Submodule.coe_inner] using congrArg (starRingEnd ℂ) this
   have h0 := E.cell.complete (f : SpaceSpinL2 S NN) (by rw [E.unrestricted]; exact f.2) hf'
   exact Subtype.ext h0
 
-/-- The eigensystem as a Hilbert basis of the full fermionic sector. -/
+/-- The eigenstates as an orthonormal basis of the antisymmetric vectors. -/
 def groundBasis (E : GroundCell M l hl) : HilbertBasis ℕ ℂ (FermionSpace S NN) :=
-  HilbertBasis.mkOfOrthogonalEqBot E.basisVec_ortho E.basisVec_span
+  HilbertBasis.mkOfOrthogonalEqBot E.fermionBasis_orthonormal E.fermionBasis_span
 
 theorem groundBasis_apply (E : GroundCell M l hl) (n : ℕ) :
     ((E.groundBasis n : FermionSpace S NN) : SpaceSpinL2 S NN) = E.cell.ψ n := by
   rw [groundBasis, HilbertBasis.coe_mkOfOrthogonalEqBot]; rfl
 
-/-- **Variational principle (operator form).** For an antisymmetric vector `Φ` in the physical
-`H²` graph domain with `H = KΦ + VΦ` square integrable, `E₀ ‖Φ‖² ≤ Re ⟪Φ, H⟫`. -/
+/-- **Variational principle.** For an antisymmetric vector `Φ` in the domain of the kinetic energy
+operator with `H = KΦ + VΦ` square integrable, `E₀ ‖Φ‖² ≤ Re ⟪Φ, H⟫`. -/
 theorem variational_lower (E : GroundCell M l hl) (Φ H : SpaceSpinL2 S NN)
     (hΦ : Φ ∈ FermionSpace S NN) (hg : sectorMemH2 S Φ)
     (hH : ∀ᵐ c ∂fermionConfigMeasure S NN,
@@ -90,7 +80,7 @@ theorem variational_lower (E : GroundCell M l hl) (Φ H : SpaceSpinL2 S NN)
   let φ : K := ⟨Φ, hΦ⟩
   let P := K.orthogonalProjectionOnto
   let h : K := P H
-  -- Parseval in the fermionic sector
+  -- Parseval's identity for antisymmetric vectors
   have hsum := b.hasSum_inner_mul_inner φ h
   have hφh : inner ℂ φ h = inner ℂ Φ H := by
     exact Submodule.inner_orthogonalProjectionOnto_eq_of_mem_left φ H
@@ -131,44 +121,24 @@ theorem variational_lower (E : GroundCell M l hl) (Φ H : SpaceSpinL2 S NN)
 
 end GroundCell
 
-/-! ## Packet insertion
+/-!
+## Insertion of one electron
 
-A trial state for the empty-shell bound inserts a one-electron packet `f` in front of an
-antisymmetric spectator vector `u` and antisymmetrizes. If `f` and its kinetic image vanish
-outside a set `C` and `u` vanishes whenever a spectator lies in `C`, then all exchange terms of
-the antisymmetrized state vanish: its norm, kinetic energy and potential energy are those of the
-labelled product `f ⊗ u`, divided by the particle number. Combined with the variational principle
-this is the energy test `insertion_energy_test`. -/
+A trial state is obtained by placing an electron with orbital `f` in front of an antisymmetric
+vector `u` of the other electrons and antisymmetrizing. If `f` and its kinetic image vanish
+outside a set `C` and `u` vanishes whenever one of the other electrons lies in `C`, then all
+exchange terms vanish: the norm, the kinetic energy and the potential energy are those of the
+product `f ⊗ u` divided by the number of electrons.
+-/
 
 section Insertion
 
-open PhysicalSpectator
+open Spectator
 
 variable {S : Lattice} {n : ℕ}
 
-/-- One-electron space-spin modes of the supercell. -/
+/-- One-electron orbitals with spin on the supercell. -/
 abbrev OneMode (S : Lattice) := Lp ℂ 2 (spaceSpinMeasure S)
-
-private instance fermion_complete' (S : Lattice) (N : ℕ) : CompleteSpace (FermionSpace S N) :=
-  (fermionSpace_isClosed S N).completeSpace_coe
-
-theorem perm_measurePreserving (S : Lattice) {N : ℕ} (σ : Equiv.Perm (Fin N)) :
-    MeasurePreserving (fun x : Fin N → Cell × Fin 2 => x ∘ σ)
-      (fermionConfigMeasure S N) (fermionConfigMeasure S N) :=
-  measurePreserving_arrowCongr' (fun _ => spaceSpinMeasure S) (fun _ => spaceSpinMeasure S)
-    σ.symm (MeasurableEquiv.refl _) (fun _ => MeasurePreserving.id _)
-
-private theorem head_qmp (S : Lattice) (n : ℕ) :
-    QuasiMeasurePreserving (fun q : Fin (n + 1) → Cell × Fin 2 => q 0)
-      (fermionConfigMeasure S (n + 1)) (spaceSpinMeasure S) :=
-  Measure.quasiMeasurePreserving_fst.comp
-    (measurePreserving_piFinSuccAbove (fun _ : Fin (n + 1) => spaceSpinMeasure S) 0).quasiMeasurePreserving
-
-private theorem tail_qmp (S : Lattice) (n : ℕ) :
-    QuasiMeasurePreserving (fun q : Fin (n + 1) → Cell × Fin 2 => q ∘ Fin.succ)
-      (fermionConfigMeasure S (n + 1)) (fermionConfigMeasure S n) :=
-  Measure.quasiMeasurePreserving_snd.comp
-    (measurePreserving_piFinSuccAbove (fun _ : Fin (n + 1) => spaceSpinMeasure S) 0).quasiMeasurePreserving
 
 theorem inner_fermionPerm_left {N : ℕ} (σ : Equiv.Perm (Fin N)) (a b : SpaceSpinL2 S N) :
     inner ℂ (fermionPerm S σ a) b = inner ℂ a (fermionPerm S σ⁻¹ b) := by
@@ -176,17 +146,17 @@ theorem inner_fermionPerm_left {N : ℕ} (σ : Equiv.Perm (Fin N)) (a b : SpaceS
     rw [← fermionPerm_mul, mul_inv_cancel, fermionPerm_one]]
   exact fermionPerm_unitary σ a _
 
-/-- **Exchange terms vanish.** If `u` vanishes whenever a spectator lies in `C` and `X` vanishes
-whenever its first particle lies outside `C`, then `f ⊗ u` is orthogonal to every relabelling of
-`X` that moves the first slot. -/
+/-- **Exchange terms vanish.** If `u` vanishes whenever one of the other electrons lies in `C` and
+`X` vanishes whenever its first electron lies outside `C`, then `f ⊗ u` is orthogonal to every
+relabelling of `X` that moves the first electron. -/
 theorem inner_insert_perm_eq_zero (f : OneMode S) (u : SpaceSpinL2 S n) (C : Set (Cell × Fin 2))
     (hu : ∀ᵐ Y ∂fermionConfigMeasure S n, (∃ j, Y j ∈ C) → u Y = 0)
     (X : SpaceSpinL2 S (n + 1)) (hX : ∀ᵐ q ∂fermionConfigMeasure S (n + 1), q 0 ∉ C → X q = 0)
     (σ : Equiv.Perm (Fin (n + 1))) (hσ : σ 0 ≠ 0) :
     inner ℂ (insertMode S n f u) (fermionPerm S σ X) = 0 := by
   rw [L2.inner_def]
-  have hX' := (perm_measurePreserving S σ).quasiMeasurePreserving.ae hX
-  have hu' := (tail_qmp S n).ae hu
+  have hX' := (perm_preserving S σ).quasiMeasurePreserving.ae hX
+  have hu' := (kernelTail_qmp S n).ae hu
   refine integral_eq_zero_of_ae ?_
   obtain ⟨j, hj⟩ := Fin.exists_succ_eq.mpr hσ
   filter_upwards [insertMode_ae S f u, fermionPerm_apply_ae σ X, hX', hu'] with q h1 h2 h3 h4
@@ -197,7 +167,7 @@ theorem inner_insert_perm_eq_zero (f : OneMode S) (u : SpaceSpinL2 S n) (C : Set
   · have : X (q ∘ σ) = 0 := h3 (by simpa using hc)
     simp [this]
 
-/-- Inner product of two labelled insertions. -/
+/-- The inner product of two products `f ⊗ u` and `g ⊗ z`. -/
 theorem inner_insertMode (f g : OneMode S) (u z : SpaceSpinL2 S n) :
     inner ℂ (insertMode S n f u) (insertMode S n g z) = inner ℂ f g * inner ℂ u z := by
   let μ := spaceSpinMeasure S
@@ -212,8 +182,8 @@ theorem inner_insertMode (f g : OneMode S) (u z : SpaceSpinL2 S n) :
   simp only [RCLike.inner_apply, map_mul]
   ring
 
-/-- **Projection pairing.** For `X` supported where the first particle lies in `C`,
-`⟪f ⊗ u, P X⟫ = (n+1)⁻¹ ⟪f ⊗ u, X⟫`, with `P` the fermionic projection. -/
+/-- For `X` supported where the first electron lies in `C`, `⟪f ⊗ u, P X⟫ = (n+1)⁻¹ ⟪f ⊗ u, X⟫`,
+with `P` the projection onto the antisymmetric vectors. -/
 theorem inner_insert_projection (f : OneMode S) (u : FermionSpace S n) (C : Set (Cell × Fin 2))
     (hu : ∀ᵐ Y ∂fermionConfigMeasure S n, (∃ j, Y j ∈ C) → u.val Y = 0)
     (X : SpaceSpinL2 S (n + 1)) (hX : ∀ᵐ q ∂fermionConfigMeasure S (n + 1), q 0 ∉ C → X q = 0) :
@@ -228,7 +198,7 @@ theorem inner_insert_projection (f : OneMode S) (u : FermionSpace S n) (C : Set 
       inner ℂ (((FermionSpace S (n + 1)).orthogonalProjectionOnto w : FermionSpace S (n + 1)) :
         SpaceSpinL2 S (n + 1)) X :=
     (Submodule.inner_starProjection_left_eq_right _ w X).symm
-  rw [h1, insertion_projection_slots S f u, inner_smul_left, sum_inner]
+  rw [h1, insertion_projection_sum S f u, inner_smul_left, sum_inner]
   have hterm : ∀ i : Fin (n + 1), inner ℂ (signedRelabel S (Equiv.swap 0 i) w) X =
       if i = 0 then inner ℂ w X else 0 := by
     intro i
@@ -245,8 +215,8 @@ theorem inner_insert_projection (f : OneMode S) (u : FermionSpace S n) (C : Set 
     show (starRingEnd ℂ) ((n + 1 : ℂ)⁻¹) = (n + 1 : ℂ)⁻¹ by simp]
   simp only [Finset.mem_univ, ite_true]; rfl
 
-/-- A configuration potential that is symmetric almost everywhere commutes with the fermionic
-projection. -/
+/-- Multiplication by a function of the configuration that is symmetric almost everywhere commutes
+with the projection onto the antisymmetric vectors. -/
 theorem projection_mul_ae {N : ℕ} (V : (Fin N → Cell × Fin 2) → ℝ)
     (hV : ∀ σ : Equiv.Perm (Fin N), ∀ᵐ q ∂fermionConfigMeasure S N, V (q ∘ σ) = V q)
     (w Y : SpaceSpinL2 S N) (hY : Y =ᵐ[fermionConfigMeasure S N] fun q => (V q : ℂ) * w q) :
@@ -262,7 +232,7 @@ theorem projection_mul_ae {N : ℕ} (V : (Fin N → Cell × Fin 2) → ℝ)
     rw [ae_all_iff]
     intro σ
     filter_upwards [fermionPerm_apply_ae σ Y, fermionPerm_apply_ae σ w,
-      (perm_measurePreserving S σ).quasiMeasurePreserving.ae_eq_comp hY, hV σ] with q h1 h2 h3 h4
+      (perm_preserving S σ).quasiMeasurePreserving.ae_eq_comp hY, hV σ] with q h1 h2 h3 h4
     exact ⟨h1, h2, h3, h4⟩
   have hsumY := Lp.coeFn_finsetSum Finset.univ (fun σ : Equiv.Perm (Fin N) =>
     ((Equiv.Perm.sign σ : ℤ) : ℂ) • fermionPerm S σ Y)
@@ -287,20 +257,20 @@ theorem projection_mul_ae {N : ℕ} (V : (Fin N → Cell × Fin 2) → ℝ)
   rw [e5 σ, e6 σ, (e7 σ).1, (e7 σ).2.1, (e7 σ).2.2.1, (e7 σ).2.2.2]
   ring
 
-private theorem inner_self_ofReal {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+theorem inner_self_ofReal {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
     (x : E) : inner ℂ x x = ((‖x‖ ^ 2 : ℝ) : ℂ) := by
   rw [inner_self_eq_norm_sq_to_K]; norm_cast
 
-/-- **Energy test of an inserted packet.** Let `V` be an almost everywhere symmetric
-configuration potential for `N = n + 1` electrons whose Hamiltonian `K + V` satisfies the
-variational principle at `E₀` on the antisymmetric graph domain. Insert a packet `f` in front of
-an antisymmetric graph vector `u`, where `f` and its kinetic image vanish outside `C` and `u`
-vanishes whenever a spectator lies in `C`. If `V · (f ⊗ u)` is square integrable (`Y`), then
+/-- **The energy of an inserted electron.** Let `V` be an almost everywhere symmetric potential
+for `N = n + 1` electrons such that `K + V` satisfies the variational principle with lowest energy
+`E₀`. Let the orbital `f` and its kinetic image vanish outside `C`, and let the antisymmetric
+vector `u` vanish whenever one of its electrons lies in `C`. If `V · (f ⊗ u)` is square
+integrable, then
 
 `E₀ ‖f‖² ‖u‖² ≤ Re ⟪f, Kf⟫ ‖u‖² + ‖f‖² Re ⟪u, Ku⟫ + Re ⟪f ⊗ u, V (f ⊗ u)⟫`.
 
-The trial state is the fermionic projection of `f ⊗ u`; all its exchange terms vanish. -/
-theorem insertion_energy_test {N : ℕ} (hN : N = n + 1) (V : (Fin N → Cell × Fin 2) → ℝ)
+The trial state is the projection of `f ⊗ u` onto the antisymmetric vectors. -/
+theorem insertion_energy_identity {N : ℕ} (hN : N = n + 1) (V : (Fin N → Cell × Fin 2) → ℝ)
     (hV : ∀ σ : Equiv.Perm (Fin N), ∀ᵐ q ∂fermionConfigMeasure S N, V (q ∘ σ) = V q)
     (E₀ : ℝ)
     (hvar : ∀ (Φ H : SpaceSpinL2 S N), Φ ∈ FermionSpace S N → ∀ hg : sectorMemH2 S Φ,
@@ -309,13 +279,13 @@ theorem insertion_energy_test {N : ℕ} (hN : N = n + 1) (V : (Fin N → Cell ×
     (f : OneMode S) (hf : sectorMemH2 S (oneElectron S f))
     (u : FermionSpace S n) (hu : sectorMemH2 S u.val) (C : Set (Cell × Fin 2))
     (hfC : ∀ᵐ p ∂spaceSpinMeasure S, p ∉ C → f p = 0)
-    (hKfC : ∀ᵐ p ∂spaceSpinMeasure S, p ∉ C → probeKinOp S f hf p = 0)
+    (hKfC : ∀ᵐ p ∂spaceSpinMeasure S, p ∉ C → kineticOrbital S f hf p = 0)
     (huC : ∀ᵐ Y ∂fermionConfigMeasure S n, (∃ j, Y j ∈ C) → u.val Y = 0)
     (Y : SpaceSpinL2 S (n + 1))
     (hY : Y =ᵐ[fermionConfigMeasure S (n + 1)]
       fun q => (V (q ∘ Fin.cast hN) : ℂ) * insertMode S n f u.val q) :
     E₀ * (‖f‖ ^ 2 * ‖u.val‖ ^ 2) ≤
-      (inner ℂ f (probeKinOp S f hf)).re * ‖u.val‖ ^ 2 +
+      (inner ℂ f (kineticOrbital S f hf)).re * ‖u.val‖ ^ 2 +
         ‖f‖ ^ 2 * (inner ℂ u.val (sectorKinOp S u.val hu)).re +
           (inner ℂ (insertMode S n f u.val) Y).re := by
   subst hN
@@ -335,16 +305,16 @@ theorem insertion_energy_test {N : ℕ} (hN : N = n + 1) (V : (Fin N → Cell ×
       projection_mul_ae V hV w Y hY] with c h1 h2
     rw [h1, Pi.add_apply, h2, hKΨ]
   have key := hvar (P w : SpaceSpinL2 S (n + 1)) H (P w).2 hΨ hH
-  -- supports in the first slot
-  have hhead := head_qmp S n
+  -- supports in the first electron
+  have hhead := kernelHead_qmp S n
   have hwC : ∀ᵐ q ∂fermionConfigMeasure S (n + 1), q 0 ∉ C → w q = 0 := by
     filter_upwards [insertMode_ae S f u.val, hhead.ae hfC] with q h1 h2 hq
     rw [hw_def, h1, h2 hq, zero_mul]
   have hKwC : ∀ᵐ q ∂fermionConfigMeasure S (n + 1), q 0 ∉ C → sectorKinOp S w hw q = 0 := by
     rw [hKw]
-    filter_upwards [Lp.coeFn_add (insertMode S n (probeKinOp S f hf) u.val)
+    filter_upwards [Lp.coeFn_add (insertMode S n (kineticOrbital S f hf) u.val)
         (insertMode S n f (sectorKinOp S u.val hu)),
-      insertMode_ae S (probeKinOp S f hf) u.val, insertMode_ae S f (sectorKinOp S u.val hu),
+      insertMode_ae S (kineticOrbital S f hf) u.val, insertMode_ae S f (sectorKinOp S u.val hu),
       hhead.ae hfC, hhead.ae hKfC] with q h0 h1 h2 h3 h4 hq
     rw [h0, Pi.add_apply, h1, h2, h3 hq, h4 hq, zero_mul, zero_mul, add_zero]
   have hYC : ∀ᵐ q ∂fermionConfigMeasure S (n + 1), q 0 ∉ C → Y q = 0 := by
@@ -387,7 +357,7 @@ theorem insertion_energy_test {N : ℕ} (hN : N = n + 1) (V : (Fin N → Cell ×
     rw [← Complex.ofReal_mul] at h
     exact Complex.ofReal_injective h
   have hKww : (inner ℂ w (sectorKinOp S w hw)).re =
-      (inner ℂ f (probeKinOp S f hf)).re * ‖u.val‖ ^ 2 +
+      (inner ℂ f (kineticOrbital S f hf)).re * ‖u.val‖ ^ 2 +
         ‖f‖ ^ 2 * (inner ℂ u.val (sectorKinOp S u.val hu)).re := by
     rw [hKw, inner_add_right, inner_insertMode, inner_insertMode, inner_self_ofReal,
       inner_self_ofReal, Complex.add_re, mul_comm, Complex.re_ofReal_mul, Complex.re_ofReal_mul]
@@ -397,63 +367,12 @@ theorem insertion_energy_test {N : ℕ} (hN : N = n + 1) (V : (Fin N → Cell ×
 
 end Insertion
 
-/-! ## Permutation symmetry of the physical Coulomb energy -/
+/-! ## Symmetry of the Coulomb energy -/
 
 section Symmetry
 
-private theorem pairSum_eq_half {N : ℕ} (F : Fin N → Fin N → ℝ) (hF : ∀ i j, F i j = F j i) :
-    ∑ i, ∑ j ∈ Finset.Iio i, F i j = (∑ i, ∑ j, if i ≠ j then F i j else 0) / 2 := by
-  classical
-  have h1 : ∀ i, ∑ j ∈ Finset.Iio i, F i j = ∑ j, if j < i then F i j else 0 := by
-    intro i
-    rw [← Finset.sum_filter]
-    congr 1
-    ext j; simp
-  simp only [h1]
-  have h2 : (∑ i, ∑ j, if j < i then F i j else 0) = ∑ i, ∑ j, if i < j then F i j else 0 := by
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-    rw [hF]
-  have h3 : (∑ i, ∑ j, if i ≠ j then F i j else 0) =
-      (∑ i, ∑ j, if j < i then F i j else 0) + ∑ i, ∑ j, if i < j then F i j else 0 := by
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rcases lt_trichotomy i j with h | h | h
-    · simp [h, h.ne, not_lt.mpr h.le]
-    · simp [h]
-    · simp [h, h.ne', not_lt.mpr h.le]
-  rw [h3, ← h2]; ring
-
-/-- The physical Coulomb energy with an everywhere even Green representative is symmetric under
-every relabelling of the electrons. -/
-theorem coulomb_perm_of_even {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l)
-    {G : Cell → ℝ} (hG : ∀ x, G (-x) = G x) (σ : Equiv.Perm (Fin (M.q * l ^ 3)))
-    (q : Fin (M.q * l ^ 3) → Cell × Fin 2) :
-    coulomb M l hl G (q ∘ σ) = coulomb M l hl G q := by
-  classical
-  letI := M.fintypeSite
-  have hF : ∀ (x : Fin (M.q * l ^ 3) → Cell × Fin 2) i j,
-      G ((x i).1 - (x j).1) = G ((x j).1 - (x i).1) := fun x i j => by
-    rw [← hG, neg_sub]
-  have hpair : (∑ i, ∑ j ∈ Finset.Iio i, G (((q ∘ σ) i).1 - ((q ∘ σ) j).1)) =
-      ∑ i, ∑ j ∈ Finset.Iio i, G ((q i).1 - (q j).1) := by
-    rw [pairSum_eq_half _ (hF (q ∘ σ)), pairSum_eq_half _ (hF q)]
-    congr 1
-    simp only [Function.comp_apply]
-    rw [← Equiv.sum_comp σ (fun i => ∑ j, if i ≠ j then G ((q i).1 - (q j).1) else 0)]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [← Equiv.sum_comp σ (fun j => if σ i ≠ j then G ((q (σ i)).1 - (q j).1) else 0)]
-    simp [σ.injective.ne_iff]
-  unfold coulomb
-  simp only at hpair ⊢
-  rw [hpair]
-  congr 1
-  exact Fintype.sum_equiv σ _ _ (fun _ => rfl)
-
-/-- **Permutation symmetry.** The Coulomb energy of the actual Green function of a ground cell
-is symmetric under every relabelling, almost everywhere. -/
+/-- The Coulomb energy of a supercell is symmetric under every relabelling of the electrons,
+almost everywhere. -/
 theorem GroundCell.coulomb_perm_ae {M : NeutralMotif Λ} (E : GroundCell M l hl)
     (σ : Equiv.Perm (Fin (M.q * l ^ 3))) :
     ∀ᵐ q ∂fermionConfigMeasure (Λ.supercell l hl) (M.q * l ^ 3),
@@ -466,10 +385,10 @@ theorem GroundCell.coulomb_perm_ae {M : NeutralMotif Λ} (E : GroundCell M l hl)
     change E.cell.green x = (E.cell.green x + E.cell.green (-x)) / 2
     rw [hx]; ring
   have h := coulomb_congr_ae M l hl hae
-  have hσ := (perm_measurePreserving (Λ.supercell l hl) σ).quasiMeasurePreserving.ae_eq_comp h
+  have hσ := (perm_preserving (Λ.supercell l hl) σ).quasiMeasurePreserving.ae_eq_comp h
   filter_upwards [h, hσ] with q h1 h2
   simp only [Function.comp_apply] at h2
-  rw [h2, h1, coulomb_perm_of_even M l hl hG' σ q]
+  rw [h2, h1, GibbsNonvacuity.coulomb_perm M l hl hG' σ q]
 
 end Symmetry
 

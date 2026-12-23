@@ -1,8 +1,10 @@
-import ThermalCrystals.Ground.AxisBootstrapKernelJets
+module
 
-/-! # Full multilinear derivatives and physical local bounds for the smoothed source -/
+public import ThermalCrystals.Ground.AxisBootstrapKernelJets
 
-noncomputable section
+/-! # Full multilinear derivatives and local bounds for the smoothed source -/
+
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
@@ -49,11 +51,13 @@ private theorem average_taylor {d : ℕ} {E : Type*} [NormedAddCommGroup E] [Nor
       exact scaledTest_smul_iteratedFDeriv hφ a k w z (u z)
     exact he ▸ hf.ftaylorSeries.hasFTaylorSeriesUpToOn univ
 
+/-- Compact smooth kernels produce smooth averages of integrable functions. -/
 theorem average_smooth {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     [CompleteSpace E] {φ : Chart d → ℝ} (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ)
     {Ω : Set (Chart d)} {u : Chart d → E} (hu : IntegrableOn u Ω) {a : ℝ} (ha : 0≤a) :
     ContDiff ℝ ∞ (average Ω φ a u) := (average_taylor hφ hc hu ha).contDiff
 
+/-- The derivative of the average is the integral of the corresponding kernel derivative. -/
 theorem average_jet {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     [CompleteSpace E] {φ : Chart d → ℝ} (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ)
     {Ω : Set (Chart d)} {u : Chart d → E} (hu : IntegrableOn u Ω) {a : ℝ} (ha : 0≤a)
@@ -62,7 +66,7 @@ theorem average_jet {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace �
   ((average_taylor hφ hc hu ha).eq_iteratedFDeriv (by simp) w).symm
 
 /-- The complete operator norm of the k-th derivative costs a^k, at inverse radius a.
-Only the actual source mass on the local ball enters the bound. -/
+Only the source mass on the local ball enters the bound. -/
 theorem average_jet_bound {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     [CompleteSpace E] {φ : Chart d → ℝ} (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ)
     (hzero : ∀ z, 1≤‖z‖ → φ z=0) {Ω : Set (Chart d)} {u : Chart d → E}

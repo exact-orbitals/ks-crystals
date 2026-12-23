@@ -1,20 +1,21 @@
-import ThermalCrystals.Ground.TwoHoleFormLower
+module
+
+public import ThermalCrystals.Ground.TwoHoleFormLower
+public import ThermalCrystals.CellCoordinates
+public import ThermalCrystals.EuclideanCalculus
 
 /-! # Physical radial means of the two-hole regular potential -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ENNReal Convolution
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private greenBareCoulomb_locallyIntegrable from ThermalCrystals.GreenSmearing
-open private exterior_shift from ThermalCrystals.Ground.TwoHoleEwaldShift
-open private greenProjection_add from ThermalCrystals.GreenLocalRepresentative
+open Interacting
 
 /-- Physical probability measure of a radial smear. -/
 def twoHoleRadialLaw (ρ : Phys → ℝ) : Measure Phys := volume.withDensity (fun t => ENNReal.ofReal (ρ t))
 
-private theorem radial_integrable {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (F : Phys → ℝ) :
+theorem radial_integrable {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (F : Phys → ℝ) :
     Integrable F (twoHoleRadialLaw ρ) ↔ Integrable (fun t => ρ t*F t) volume := by
   rw [twoHoleRadialLaw, integrable_withDensity_iff hρ.smooth.continuous.measurable.ennreal_ofReal
     (ae_of_all _ fun _ => ENNReal.ofReal_lt_top)]
@@ -32,7 +33,7 @@ theorem twoHoleRadialLaw_probability {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenS
   rw [twoHoleRadialLaw, withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ,
     ← ofReal_integral_eq_lintegral_ofReal hρ.integrable (ae_of_all _ hρ.nonneg), hρ.mass_one, ENNReal.ofReal_one]
 
-private theorem radial_reflect {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (F : Phys → ℝ)
+theorem radial_reflect {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (F : Phys → ℝ)
     (hi : Integrable F (twoHoleRadialLaw ρ)) :
     Integrable (fun t => F (-t)) (twoHoleRadialLaw ρ) ∧
     (∫ t, F (-t) ∂twoHoleRadialLaw ρ) = ∫ t, F t ∂twoHoleRadialLaw ρ := by
@@ -44,7 +45,7 @@ private theorem radial_reflect {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r
   rw [integral_twoHoleRadialLaw hρ, integral_twoHoleRadialLaw hρ]
   simpa only [neg,K] using (integral_neg_eq_self K volume)
 
-private theorem green_mean_minus {S : Lattice} {G : Cell → ℝ} (g : GreenLocalRepresentative S G)
+theorem green_mean_minus {S : Lattice} {G : Cell → ℝ} (g : GreenLocalRepresentative S G)
     (hG : IsPeriodicGreen S G) {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (θ : Cell) :
     Integrable (fun t => g.value (θ-greenProjection S t)) (twoHoleRadialLaw ρ) ∧
     (∫ t, g.value (θ-greenProjection S t) ∂twoHoleRadialLaw ρ) = smearPotential S G ρ θ := by
@@ -52,21 +53,21 @@ private theorem green_mean_minus {S : Lattice} {G : Cell → ℝ} (g : GreenLoca
   exact ⟨(radial_integrable hρ _).2 h.1,
     (integral_twoHoleRadialLaw hρ _).trans (h.2.symm.trans (smearPotential_congr_ae S g.ae_eq ρ θ))⟩
 
-private theorem green_mean_plus {S : Lattice} {G : Cell → ℝ} (g : GreenLocalRepresentative S G)
+theorem green_mean_plus {S : Lattice} {G : Cell → ℝ} (g : GreenLocalRepresentative S G)
     (hG : IsPeriodicGreen S G) {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (θ : Cell) :
     Integrable (fun t => g.value (θ+greenProjection S t)) (twoHoleRadialLaw ρ) ∧
     (∫ t, g.value (θ+greenProjection S t) ∂twoHoleRadialLaw ρ) = smearPotential S G ρ θ := by
   obtain ⟨hi, id⟩ := green_mean_minus g hG hρ θ
   obtain ⟨hi',id'⟩ := radial_reflect hρ _ hi
-  simpa only [greenProjection, greenLift_neg, sub_neg_eq_add] using And.intro hi' (id'.trans id)
+  simpa only [greenProjection, lift_id_neg, sub_neg_eq_add] using And.intro hi' (id'.trans id)
 
-private theorem pole_correction_mean {S : Lattice} {G : Cell → ℝ} (g : GreenLocalRepresentative S G)
+theorem pole_correction_mean {S : Lattice} {G : Cell → ℝ} (g : GreenLocalRepresentative S G)
     {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (x : Phys) (hfit : ‖x‖+r ≤ greenInjectivityRadius S) :
     Integrable (fun t => twoHolePoleCorrection g (x+t)) (twoHoleRadialLaw ρ) ∧
     (∫ t, twoHolePoleCorrection g (x+t) ∂twoHoleRadialLaw ρ) =
       (greenBareCoulomb ⋆[ContinuousLinearMap.mul ℝ ℝ,volume] ρ) x := by
   have hb : Integrable (fun t => greenBareCoulomb (x-t)) (twoHoleRadialLaw ρ) :=
-    (radial_integrable hρ _).2 (hρ.hasCompactSupport'.convolutionExists_left (ContinuousLinearMap.mul ℝ ℝ)
+    (radial_integrable hρ _).2 (hρ.hasCompactSupport.convolutionExists_left (ContinuousLinearMap.mul ℝ ℝ)
       hρ.smooth.continuous greenBareCoulomb_locallyIntegrable x)
   have back := radial_reflect hρ _ hb
   simp only [sub_neg_eq_add] at back
@@ -84,7 +85,7 @@ private theorem pole_correction_mean {S : Lattice} {G : Cell → ℝ} (g : Green
   rw [convolution_symm (ContinuousLinearMap.mul ℝ ℝ) (by ext; simp) (f := greenBareCoulomb) (f' := ρ)]
   rfl
 
-/-- The exact one-tag Ewald increment leaves only the compensated, physical bare convolution
+/-- The exact one-tag Ewald increment leaves only the compensated, bare convolution
 at its own site. Every exterior spectator and every other nucleus contributes the same mean,
 so the remainder is the background constant `(n − q l³) · pointShortMass ρ / vol`. -/
 theorem exact_tag_increment {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l)
@@ -177,7 +178,6 @@ private theorem tag_mean {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 
     twoHoleSmearTagIncrement, mul_sub, Finset.sum_sub_distrib]
   ring
 
-open private frozen_decompose from ThermalCrystals.Ground.TwoHoleCoulombAverage
 
 /-- Radial mean of the regular tag potential, for any spectator count. -/
 theorem regular_tag_mean {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l)
@@ -212,7 +212,7 @@ namespace GroundCell
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl)
 local notation "S" => Λ.supercell l hl
 
-private theorem regular_shift_left {n : ℕ} (hN : M.q*l^3=n+2)
+theorem regular_shift_left {n : ℕ} (hN : M.q*l^3=n+2)
     (g : GreenLocalRepresentative S E.cell.green) (c R : Cell) (x y u : Phys) (q : SectorConfig n) :
     let X := c+greenProjection S x
     let Y := R+greenProjection S y
@@ -235,15 +235,15 @@ private theorem regular_shift_left {n : ℕ} (hN : M.q*l^3=n+2)
     abel
   change V (x+u) y = (A + P u) + U u
   dsimp only [V,A,P,U, twoHoleRegularPotential]
-  change twoHoleFrozenCoulomb M l hl hN g.value (c+greenProjection S (x+u)) Y q + _ + _ - _ = _
-  rw [hloc, frozen_decompose M l hl hN g.value X Y q (X+greenProjection S u) Y]
+  change twoHoleCoulombPotential M l hl hN g.value (c+greenProjection S (x+u)) Y q + _ + _ - _ = _
+  rw [hloc, coulombPotential_decompose M l hl hN g.value X Y q (X+greenProjection S u) Y]
   rw [show Y - (X+greenProjection S u) = (Y-X) - greenProjection S u by abel]
   simp only [show toCell (toCoord S x) = greenProjection S x from rfl,
     show toCell (toCoord S y) = greenProjection S y from rfl]
   dsimp only [W,Z,X,Y]
   ring
 
-private theorem regular_shift_right {n : ℕ} (hN : M.q*l^3=n+2)
+theorem regular_shift_right {n : ℕ} (hN : M.q*l^3=n+2)
     (g : GreenLocalRepresentative S E.cell.green) (c R : Cell) (x y u : Phys) (q : SectorConfig n) :
     let X := c+greenProjection S x
     let Y := R+greenProjection S y
@@ -266,15 +266,15 @@ private theorem regular_shift_right {n : ℕ} (hN : M.q*l^3=n+2)
     abel
   change V x (y+u) = (A + P u) + U u
   dsimp only [V,A,P,U, twoHoleRegularPotential]
-  change twoHoleFrozenCoulomb M l hl hN g.value X (R+greenProjection S (y+u)) q + _ + _ - _ = _
-  rw [hloc, frozen_decompose M l hl hN g.value X Y q X (Y+greenProjection S u)]
+  change twoHoleCoulombPotential M l hl hN g.value X (R+greenProjection S (y+u)) q + _ + _ - _ = _
+  rw [hloc, coulombPotential_decompose M l hl hN g.value X Y q X (Y+greenProjection S u)]
   rw [show (Y+greenProjection S u) - X = (Y-X) + greenProjection S u by abel]
   simp only [show toCell (toCoord S x) = greenProjection S x from rfl,
     show toCell (toCoord S y) = greenProjection S y from rfl]
   dsimp only [W,Z,X,Y]
   ring
 
-/-- Exact physical radial mean of the frozen potential in the left tag displacement,
+/-- The radial mean of the held potential in the left tag displacement,
 with both nuclear poles regularized. The remaining mean shift is one unit of background. -/
 theorem twoHoleRegularPotential_radial_left {n : ℕ} (hN : M.q*l^3=n+2)
     (g : GreenLocalRepresentative S E.cell.green) {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ)
@@ -320,7 +320,7 @@ theorem twoHoleRegularPotential_radial_left {n : ℕ} (hN : M.q*l^3=n+2)
   change _ = V x y - _
   linarith
 
-/-- Exact physical radial mean of the frozen potential in the right tag displacement,
+/-- The radial mean of the held potential in the right tag displacement,
 with both nuclear poles regularized. The remaining mean shift is one unit of background. -/
 theorem twoHoleRegularPotential_radial_right {n : ℕ} (hN : M.q*l^3=n+2)
     (g : GreenLocalRepresentative S E.cell.green) {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ)
@@ -365,7 +365,6 @@ theorem twoHoleRegularPotential_radial_right {n : ℕ} (hN : M.q*l^3=n+2)
   change smearPotential S E.cell.green ρ (Y-X) - g.value (Y-X) = _ at ce
   change _ = V x y - _
   linarith
-
 
 end GroundCell
 end ThermalCrystals.Ground

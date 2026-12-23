@@ -1,16 +1,21 @@
-import ThermalCrystals.LocalWindowPreparedSpectrum
-import ThermalCrystals.LocalGibbsAcceptedMass
-import ThermalCrystals.SharedCountFiniteTrace
-import ThermalCrystals.Uniqueness.Overlap
+module
 
-/-! # Variational comparison for the Gibbs mixture of accepted chamber operators -/
-noncomputable section
+public import ThermalCrystals.LocalWindowTrialSpectrum
+public import ThermalCrystals.LocalGibbsAcceptedMass
+public import ThermalCrystals.SectorOperatorTrace
+public import ThermalCrystals.Uniqueness.Overlap
+public import ThermalCrystals.HilbertBasisSums
+
+/-! The comparison of the Gibbs state with a trial state that is a countable weighted sum of
+positive operators. The sum is normalized as a whole, and the entropy is that of its eigenvalues.
+-/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Filter Topology InnerProductSpace
 open scoped ENNReal InnerProductSpace
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-/-- The positive trace bounds the operator norm, including zero mass.
-Parseval uses the actual compact spectral basis. -/
+/-- The norm of a positive compact operator is at most its trace. -/
 private theorem opNorm_le_trace {H : Type} [NormedAddCommGroup H] [InnerProductSpace ℂ H]
     [CompleteSpace H] (T : H →L[ℂ] H) (compact : IsCompactOperator T) (pos : T.IsPositive)
     {m : ℝ} (tr : ∀ {ι : Type} (e : HilbertBasis ι ℂ H),
@@ -30,8 +35,8 @@ private theorem opNorm_le_trace {H : Type} [NormedAddCommGroup H] [InnerProductS
   apply T.opNorm_le_bound mpos
   intro x
   let a := fun i => ‖inner ℂ (e i) x‖^2
-  have sx := Uniqueness.hasSum_sq_inner e x
-  have sy := Uniqueness.hasSum_sq_inner e (T x)
+  have sx := hasSum_norm_inner_sq e x
+  have sy := hasSum_norm_inner_sq e (T x)
   have upper (i) : ‖inner ℂ (e i) (T x)‖^2 ≤ m^2 * a i := by
     have h : inner ℂ (T (e i)) x = inner ℂ (e i) (T x) := pos.isSymmetric (e i) x
     rw [← h,spec,← cast,inner_smul_left,norm_mul,
@@ -41,13 +46,13 @@ private theorem opNorm_le_trace {H : Type} [NormedAddCommGroup H] [InnerProductS
   rw [mul_pow,← sy.tsum_eq,← (sx.mul_left (m^2)).tsum_eq]
   exact sy.summable.tsum_le_tsum upper (sx.summable.mul_left _)
 
-/-- A discrete mixture is normalized only after all its operators are added.
-Its entropy is computed in the spectral basis of the sum. -/
+/-- If the weighted sum of the traces is finite, the sum of the operators converges in norm, has
+this trace, and satisfies the comparison with the Gibbs state when the trace is positive. -/
 theorem GibbsCell.weighted_window_comparison_in_trace {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
     {l : ℕ} {hl : 1≤l} (B : GibbsCell M β l hl)
-    (g : GateKinetic.Rep (M.q*l^3)) (D : GateKinetic.Derivatives (Λ.supercell l hl) g)
+    (g : SmoothMultiplier.Rep (M.q*l^3)) (D : SmoothMultiplier.Derivatives (Λ.supercell l hl) g)
     (hg : ∀ x, |g x|≤1) (symm : ∀ x (σ : Equiv.Perm (Fin (M.q*l^3))), g (x ∘ σ)=g x)
-    (hp : (B.radialGateLaw g) univ ≠ 0) {J : Type} (c d : J → ℝ) (hc : ∀ j,0≤c j)
+    (hp : (B.truncatedLaw g) univ ≠ 0) {J : Type} (c d : J → ℝ) (hc : ∀ j,0≤c j)
     (R : J → SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3) →L[ℂ] SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3))
     (comp : ∀ j, IsCompactOperator (R j)) (pos : ∀ j, (R j).IsPositive)
     (sector : ∀ j z, R j z ∈ B.trace.space (Λ.supercell l hl))
@@ -85,7 +90,7 @@ theorem GibbsCell.weighted_window_comparison_in_trace {Λ : Lattice} {M : Neutra
   intro hm
   obtain ⟨ι,e,q,occ,one,ev,inSector⟩ := normalized_chamber_spectrum T compact tp _ ts hm tt
   have ok i (hi : 0<q i) : e i ∈ B.trace.space S := inSector i hi
-  obtain ⟨κ,u,s,sev,sone,compare⟩ := B.smooth_gate_vs_trial g D hg symm hp e q occ one ok
+  obtain ⟨κ,u,s,sev,sone,compare⟩ := B.smooth_cutoff_vs_trial g D hg symm hp e q occ one ok
   exact ⟨ι,e,q,κ,u,s,fun i => ⟨occ i,ev i⟩,one,sev,sone,compare⟩
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

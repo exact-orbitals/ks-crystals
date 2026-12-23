@@ -1,36 +1,25 @@
-import ThermalCrystals.Ground.OneHoleJetTailXLayer
-import ThermalCrystals.Ground.OneHoleJetTailLocality
-import ThermalCrystals.Ground.OneHoleJetTailPiece
-import ThermalCrystals.Ground.OneHoleJetTailShells
-import ThermalCrystals.Ground.OneHoleJetIncrementSplitRep
+module
 
-/-! # Piece 1 of the residual increment: the degree-`≥ k` tail
+public import ThermalCrystals.Ground.OneHoleJetTailRadii
+public import ThermalCrystals.Ground.OneHoleJetTailLocality
+public import ThermalCrystals.Ground.OneHoleJetTailPiece
+public import ThermalCrystals.Ground.OneHoleJetTailShells
+public import ThermalCrystals.Ground.OneHoleJetIncrementSplitRep
 
-The regular increment `rep_x` times the pointwise degree-`≥ k` tail of the masked chart column
-has physical shell mass `O(ε^{2k+3})`. Pointwise, `|rep_x| ≤ K ‖x‖ 𝔐` on the mask support, so
-the integrand is at most `K ‖x‖` times the gated weighted tail, which is the localized pad tail
-of the J3 x-layer at the weighted stage `k`. The J3 pad energy bounds its dyadic shell mass.
+/-! The regular increment times the degree-at-least-k angular tail has physical shell mass
+O(ε^(2k+3)), by the field-weighted angular energy bound. -/
 
-* `oneHole_piece_dom`: the pointwise domination by the localized pad tail.
-* `memLp_localizedTail_of_continuous`: a localized tail with a continuous bounded radial factor
-  is square integrable.
-* `oneHole_tail_piece_cell`: the shell mass of the piece in one cell, from the localized pad tail.
-* `oneHole_tail_piece_shell`: J3 at word length `0`, stage `weighted k`, pad `0`, field power
-  `1` and count power `0`, at the mask scale `δ_*` with `2^{2k+9} δ_* ≤ δ`, gives the bound
-  `B² ε^{2k+3}` uniformly in large cells, given the pointwise increment bound.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Metric Set
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open ColumnEngine GateKinetic NormingFormRealization
+open ColumnRegularity SmoothMultiplier NormingFormRealization
 
-/-- **Domination of the tail piece.** Let `|rep_x| ≤ K ‖x‖ Wt` on the support of the gate `s`
-for `‖x‖ < R`, `|s| ≤ 1`, the pad gate `sw` be one on the support of `s` and `Wt ≥ 0`. If
+/-- **Domination of the tail piece.** Let `|rep_x| ≤ K ‖x‖ Wt` on the support of the cutoff `s`
+for `‖x‖ < R`, `|s| ≤ 1`, the outer cutoff `sw` be one on the support of `s` and `Wt ≥ 0`. If
 `LT = √2 · (sw · Wt)` applied to the pointwise tail of `w`, a.e. on the ball, and the sphere
 slices of `w` are integrable there, then `rep_x` applied to the pointwise tail of `s · w` is at
 most `K ‖x‖ ‖LT x‖`, a.e. on the ball. -/
@@ -47,9 +36,9 @@ theorem oneHole_piece_dom {S : Lattice} {n : ℕ} (k : ℕ) (rep : Phys → Rep 
       ‖columnMult S (rep x) (pointwiseTail k (fun y => columnMult S s (w y)) x)‖ ≤
         K * ‖x‖ * ‖LT x‖ := by
   filter_upwards [hLT, hslice] with x h1 h2 hx
-  have e : (fun y => columnMult S s (w y)) = fun y => gateCLM S n s (w y) :=
-    funext fun y => (gateCLM_apply s (w y)).symm
-  rw [e, pointwiseTail_comp_clm k (gateCLM S n s) w (h2 hx), gateCLM_apply, h1 hx, norm_smul]
+  have e : (fun y => columnMult S s (w y)) = fun y => columnMultCLM S n s (w y) :=
+    funext fun y => (columnMultCLM_apply s (w y)).symm
+  rw [e, pointwiseTail_comp_clm k (columnMultCLM S n s) w (h2 hx), columnMultCLM_apply, h1 hx, norm_smul]
   have hKx : 0 ≤ K * ‖x‖ := mul_nonneg hK (norm_nonneg x)
   have hpt : ∀ q, |rep x q * s q| ≤ K * ‖x‖ * |(sw * Wt) q| := by
     intro q
@@ -90,12 +79,8 @@ theorem integrableOn_norm_sq_of_memLp {f : Phys → H} (hf : MemLp f 2 (volume :
   have h := hf.integrable_norm_pow two_ne_zero
   exact h.integrableOn
 
-
-/-- **The tail piece in one cell.** Abstract form of piece 1 for one cell: the root `Cr` of the
-x-layer agrees after the gate `J` with the cut column `u`, whose evaluation is `χ · w` with
-`χ = 1` on the ball; `J` is the pad gate `sw · Wt`; the target column is `s · w`; and the
-dyadic shell mass of the localized pad tail is at most `Bsh`. Then the increment piece has
-physical shell mass at most `K² ε² Bsh`. -/
+/-- If the localized weighted angular tail has squared shell mass at most Bsh, the increment times
+the target masked tail has squared shell mass at most K² ε² Bsh. -/
 theorem oneHole_tail_piece_cell {S : Lattice} {n : ℕ} {F : Type*} [NormedAddCommGroup F]
     [InnerProductSpace ℂ F] [CompleteSpace F] (k : ℕ) (ev kin : F →L[ℂ] ColumnSpace S n)
     (hkv : ∀ v, kin v = (Real.sqrt 2 : ℂ) • ev v) (u Cr : Lp F 2 (volume : Measure Phys)) (J : ColumnSpace S n →L[ℂ] ColumnSpace S n)
@@ -143,22 +128,22 @@ theorem padBound_nonneg_of {K M : ℝ} (hK : 0 ≤ K) (hM : 0 ≤ M) (r : ℕ) :
   | zero => exact mul_nonneg hK (by linarith)
   | succ r ih => exact le_max_of_le_left ih
 
-open PhysicalBoundary Transport in
-/-- **Piece 1: the tail piece has shell mass `O(ε^{2k+3})`.** Take observation data at the
-mask scale `δ_*` with `2^{2k+9} δ_* ≤ δ` and weighted chart moments through `A ≥ 1`, and a
+open Interacting Transport in
+/-- **The tail piece has shell mass `O(ε^{2k+3})`.** Take observation data at the
+mask scale `δ_*` with `2^{2k+9} δ_* ≤ δ` with bounded weighted chart moments, and a
 pointwise increment bound `|rep_x| ≤ K ‖x‖ 𝔐` on the support of the `δ` mask. Then the
 increment rep applied to the pointwise degree-`≥ k` tail of the `δ`-masked chart column has
 mass at most `B² ε^{2k+3}` on the physical shell of every scale `ε < R`, uniformly in large
 cells and ground mixtures. -/
 theorem oneHole_tail_piece_shell {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) (ρ_c Z δ : ℝ)
-    (hc : OneHoleCentre M c ρ_c Z) (k A : ℕ) (hA : 1 ≤ A) {δs : ℝ} (hδs : 0 < δs)
+    (hc : OneHoleCentre M c ρ_c Z) (k : ℕ) {δs : ℝ} (hδs : 0 < δs)
     (hδsδ : 2 ^ (2 * k + 9) * δs ≤ δ) {r_obs ρ : ℝ} {η : NeutralSmear}
     (hη : GreenSmear ρ η.profile) (hr : 0 < r_obs)
-    (mom : oneHoleChartMoments M c δs r_obs η A)
+    (mom : oneHoleChartMoments M c δs r_obs η)
     (hinc : ∃ L₀ : ℕ, ∃ K ≥ (0 : ℝ), ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l → ∀ (E : GroundCell M l hl)
       (_g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green)
       (q : SectorConfig (spectators M l)),
-      oneHoleSmoothRep (cellPoint (Λ.supercell l hl) c) (δ / (l : ℝ)) (spectators M l) q ≠ 0 →
+      oneHoleSmoothRep (reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ)) (spectators M l) q ≠ 0 →
       ∀ x : Phys, ‖x‖ < r_obs / 2 →
         |E.oneHoleIncrementRep η hη c x q| ≤ K * ‖x‖ * E.oneHoleFieldFn η c r_obs (fun i => (q i).1)) :
     ∃ (R B : ℝ) (L₀ : ℕ), 0 < R ∧ 0 ≤ B ∧ ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l →
@@ -166,10 +151,10 @@ theorem oneHole_tail_piece_shell {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys)
         (ε : ℝ), 0 < ε → ε < R →
         (∫⁻ x in oneHolePhysShell ε, ‖columnMult (Λ.supercell l hl) (E.oneHoleIncrementRep η hη c x)
           (pointwiseTail k (fun y => oneHoleSmoothMask (Λ.supercell l hl) (spectators M l)
-            (cellPoint (Λ.supercell l hl) c) (δ / (l : ℝ)) (E.chartColumn c y)) x)‖ₑ ^ 2) ≤
+            (reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ)) (E.chartColumn c y)) x)‖ₑ ^ 2) ≤
           ENNReal.ofReal (B ^ 2 * ε ^ (2 * k + 3)) := by
   obtain ⟨Li, Ki, hKi, hinc⟩ := hinc
-  have J3 := oneHole_xword_pad_bounds_of_data M c ρ_c Z δs hc hδs A hη mom 1 0 hA 0 k k
+  have J3 := oneHole_word_bounds_of_radii M c ρ_c Z δs hc hδs hη mom 1 0 0 k k
       (ε := 1 / 8) (by norm_num) (by norm_num)
   obtain ⟨r_row, shift, κ₀, C₁, K, Cm, r₀, L₃, χ, γ, J3⟩ := J3
   obtain ⟨hrow, -, -, -, -, hK, hCm, -, -, -, χ1, -, J3⟩ := J3
@@ -191,12 +176,12 @@ theorem oneHole_tail_piece_shell {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys)
   have hkin : ∀ v, (AngularChartDomain.oneTag ((Real.sqrt 2 : ℂ) • Q.evaluation) inj).kinetic v =
       (Real.sqrt 2 : ℂ) • Q.evaluation v := fun v => by
     rw [AngularChartDomain.oneTag_kinetic]; rfl
-  -- the gate of pad `0`
+  -- the cutoff of pad `0`
   have hJv : ∀ v, (Rw 0).J.value v = columnMult (Λ.supercell l hl)
-      (oneHoleSmoothRep (cellPoint (Λ.supercell l hl) c)
+      (oneHoleSmoothRep (reducePosition (Λ.supercell l hl) c)
           (2 ^ (0 + 1 + 2 + (2 * k + 5 - 0)) * (δs / (l : ℝ))) (spectators M l) *
         E.oneHoleWeightRep η hη c r_obs ((1 : ℕ) : ℝ) (((0 : ℕ) : ℝ) + ((0 : ℕ) : ℝ) / 2)) v := by
-    intro v; rw [hJ 0]; exact gateMask_value Q inj _ _ v
+    intro v; rw [hJ 0]; exact multMask_value Q inj _ _ v
   have hWt : ∀ q, E.oneHoleWeightRep η hη c r_obs ((1 : ℕ) : ℝ) (((0 : ℕ) : ℝ) + ((0 : ℕ) : ℝ) / 2) q =
       E.oneHoleFieldFn η c r_obs (fun i => (q i).1) := by
     intro q; rw [GroundCell.oneHoleWeightRep_apply]; simp
@@ -213,32 +198,32 @@ theorem oneHole_tail_piece_shell {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys)
     refine le_trans ?_ h2pad
     have : (1 : ℝ) ≤ 2 ^ (0 + 1 + 2 + (2 * k + 5 - 0)) := one_le_pow₀ (by norm_num)
     nlinarith
-  have hsw : ∀ q, oneHoleSmoothRep (cellPoint (Λ.supercell l hl) c) (δ / (l : ℝ)) (spectators M l) q ≠ 0 →
-      oneHoleSmoothRep (cellPoint (Λ.supercell l hl) c)
+  have hsw : ∀ q, oneHoleSmoothRep (reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ)) (spectators M l) q ≠ 0 →
+      oneHoleSmoothRep (reducePosition (Λ.supercell l hl) c)
         (2 ^ (0 + 1 + 2 + (2 * k + 5 - 0)) * (δs / (l : ℝ))) (spectators M l) q = 1 := by
     intro q hq
-    have h := oneHoleSmoothRep_mul_of_scale (cellPoint (Λ.supercell l hl) c) hwpad h2pad
+    have h := oneHoleSmoothRep_mul_of_scale (reducePosition (Λ.supercell l hl) c) hwpad h2pad
       (spectators M l) q
     exact mul_right_cancel₀ hq (h.trans (one_mul _).symm)
-  have hwδ : ∀ y, oneHoleSmoothMask (Λ.supercell l hl) (spectators M l) (cellPoint (Λ.supercell l hl) c)
+  have hwδ : ∀ y, oneHoleSmoothMask (Λ.supercell l hl) (spectators M l) (reducePosition (Λ.supercell l hl) c)
       (δ / (l : ℝ)) (E.chartColumn c y) =
-      columnMult (Λ.supercell l hl) (oneHoleSmoothRep (cellPoint (Λ.supercell l hl) c) (δ / (l : ℝ))
+      columnMult (Λ.supercell l hl) (oneHoleSmoothRep (reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ))
         (spectators M l)) (oneHoleSmoothMask (Λ.supercell l hl) (spectators M l)
-          (cellPoint (Λ.supercell l hl) c) (δs / (l : ℝ)) (E.chartColumn c y)) := by
+          (reducePosition (Λ.supercell l hl) c) (δs / (l : ℝ)) (E.chartColumn c y)) := by
     intro y
-    rw [oneHoleSmoothMask_eq_columnMult, oneHoleSmoothMask_eq_columnMult, ← columnMult_gate_mul]
+    rw [oneHoleSmoothMask_eq_columnMult, oneHoleSmoothMask_eq_columnMult, ← columnMult_symbol_mul]
     congr 1
     ext q
     rw [ContinuousMap.mul_apply, mul_comm]
-    exact (oneHoleSmoothRep_mul_of_scale (cellPoint (Λ.supercell l hl) c) hδs0 h2δs
+    exact (oneHoleSmoothRep_mul_of_scale (reducePosition (Λ.supercell l hl) c) hδs0 h2δs
       (spectators M l) q).symm
   have hroot0 : ∀ᵐ x ∂(volume : Measure Phys), ‖x‖ < ρ' →
       (Rw 0).J.value (Q.evaluation ((C.level []).val.fst x)) = (Rw 0).J.value (Q.evaluation (u x)) := by
     filter_upwards [hroot 0] with x h hx
     exact h (by norm_num; linarith)
   obtain ⟨hne, hB⟩ := hsec (δa := ε) hε hε1 [] (ConormalStage.weighted k) 0 (by simp)
-    (by simp [ConormalStage.slot]) (by simp [ConormalIndex.rank, ConormalStage.slot])
-  have ha : (0 : ℝ) ≤ (ConormalStage.weighted k).lemA (1 / 8) := by
+    (by simp [ConormalStage.position]) (by simp [ConormalIndex.rank, ConormalStage.position])
+  have ha : (0 : ℝ) ≤ (ConormalStage.weighted k).weightExponent (1 / 8) := by
     show 0 ≤ angularExponent k (1 / 8)
     unfold angularExponent
     have := Nat.cast_nonneg (α := ℝ) k
@@ -255,7 +240,7 @@ theorem oneHole_tail_piece_shell {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys)
     hwδ hε hερ hsh
   refine hcell.trans (ENNReal.ofReal_le_ofReal ?_)
   have hrate := oneHole_shell_rate_le k hε hε1 (ε' := 1 / 8) (by norm_num) (by norm_num) hP0
-  have e : (ConormalStage.weighted k).lemA (1 / 8) = (k : ℝ) + 1 / 2 - 1 / 8 := rfl
+  have e : (ConormalStage.weighted k).weightExponent (1 / 8) = (k : ℝ) + 1 / 2 - 1 / 8 := rfl
   rw [e, ← hP, mul_pow, Real.sq_sqrt (by positivity)]
   calc Ki ^ 2 * ε ^ 2 * ((5 * ε ^ 2) ^ ((k : ℝ) + 1 / 2 - 1 / 8) * (4 * ε ^ 2) * P)
       = Ki ^ 2 * (ε ^ 2 * ((5 * ε ^ 2) ^ ((k : ℝ) + 1 / 2 - 1 / 8) * (4 * ε ^ 2) * P)) := by ring

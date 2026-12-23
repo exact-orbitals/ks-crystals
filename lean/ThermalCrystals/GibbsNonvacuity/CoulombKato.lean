@@ -1,23 +1,26 @@
-import ThermalCrystals.GibbsNonvacuity.TagEstimate
-import ThermalCrystals.GibbsNonvacuity.GibbsCellOfKato
+module
 
-/-! # The quarter Kato bound for the actual torus Coulomb energy
+public import ThermalCrystals.GibbsNonvacuity.TagEstimate
+public import ThermalCrystals.GibbsNonvacuity.GibbsCellOfKato
+public import ThermalCrystals.ElectronicKernelSampling
 
-Every term of `coulomb M l hl G` is `G((x i) - τ x)` with a tag `τ` that does not
-depend on particle `i`: the partner `x j` (`j < i`) or a fixed nucleus. We split a
-measurable square-integrable `G` into a bounded part and an L²-small tail. The bounded
-part gives a multiple of `‖u‖`; the tail is controlled by the tagged estimate
-`tag_bound` through `‖u‖ + 2 ‖T u‖`, with a coefficient as small as we like.
--/
+/-!
+# The Kato–Rellich bound for the Coulomb energy of a supercell
 
-noncomputable section
+Every term of the Coulomb energy is `G((x i) - τ x)`, where `τ` does not depend on electron `i`:
+it is the position of another electron `x j`, `j < i`, or of a nucleus. A measurable
+square-integrable `G` is the sum of a bounded part and a part that is small in `L²`. The bounded
+part gives a multiple of `‖u‖`. The small part is bounded by `‖u‖ + 2 ‖T u‖`, through `tag_bound`,
+with a coefficient as small as we like. This gives the Gibbs state of every supercell. -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Filter Topology
 open scoped ENNReal NNReal
 
 namespace ThermalCrystals.GibbsNonvacuity
 
-open PhysicalBoundary
+open Interacting
 
 variable {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l)
 
@@ -28,7 +31,7 @@ def coulombWeight : ℝ :=
     ∑ _j : Fin 3 → Fin l, ∑ a : M.Site, M.charge a)
 
 theorem coulombWeight_nonneg : 0 ≤ coulombWeight M l := by
-  letI := M.fintypeSite
+  let := M.fintypeSite
   unfold coulombWeight
   exact Finset.sum_nonneg fun i _ => add_nonneg (Nat.cast_nonneg _)
     (Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun a _ => (M.charge_pos a).le)
@@ -36,12 +39,13 @@ theorem coulombWeight_nonneg : 0 ≤ coulombWeight M l := by
 theorem coulomb_measurable {H : Cell → ℝ} (hH : Measurable H) :
     Measurable (coulomb M l hl H) := by
   classical
-  letI := M.fintypeSite
+  let := M.fintypeSite
   unfold coulomb
   simp only
   fun_prop
 
-/-- Termwise reduction: a bound `B` for every tagged term gives `W · B`. -/
+/-- A bound `B` for every single term gives the bound `W · B` for the Coulomb energy, where `W` is
+the number of terms. -/
 theorem coulomb_mul_le (H : Cell → ℝ) (u : SpaceSpinL2 (Λ.supercell l hl) (M.q * l ^ 3))
     (B : ℝ≥0∞)
     (hB : ∀ (i : Fin (M.q * l ^ 3)) (τ : (Fin (M.q * l ^ 3) → Cell × Fin 2) → Cell),
@@ -52,7 +56,7 @@ theorem coulomb_mul_le (H : Cell → ℝ) (u : SpaceSpinL2 (Λ.supercell l hl) (
         (fermionConfigMeasure (Λ.supercell l hl) (M.q * l ^ 3)) ≤
       ENNReal.ofReal (coulombWeight M l) * B := by
   classical
-  letI := M.fintypeSite
+  let := M.fintypeSite
   set μ := fermionConfigMeasure (Λ.supercell l hl) (M.q * l ^ 3)
   let nuc (j : Fin 3 → Fin l) (a : M.Site) : Cell :=
     toCell (toCoord (Λ.supercell l hl) (M.nuclearPosition l j a))
@@ -109,15 +113,8 @@ theorem coulomb_mul_le (H : Cell → ℝ) (u : SpaceSpinL2 (Λ.supercell l hl) (
 
 /-! ## Bounded part plus small L² tail -/
 
-theorem coulomb_add' (G H : Cell → ℝ) (x : Fin (M.q * l ^ 3) → Cell × Fin 2) :
-    coulomb M l hl (G + H) x = coulomb M l hl G x + coulomb M l hl H x := by
-  classical
-  let _ := M.fintypeSite
-  simp only [coulomb, Pi.add_apply, mul_add, Finset.sum_add_distrib]
-  ring
-
-/-- **Quarter Kato bound** for the actual configuration Coulomb energy, for any
-measurable square-integrable (periodic Green) function `G`. -/
+/-- The Coulomb energy of the supercell, formed with any measurable square-integrable `G`, has a
+Kato–Rellich bound with relative constant `1/4`. -/
 theorem coulomb_kato_nonempty {G : Cell → ℝ} (hGm : Measurable G) (hG2 : MemLp G 2 μcell) :
     Nonempty (KatoQuarter (Λ.supercell l hl) (M.q * l ^ 3) (coulomb M l hl G)) := by
   classical
@@ -138,14 +135,14 @@ theorem coulomb_kato_nonempty {G : Cell → ℝ} (hGm : Measurable G) (hG2 : Mem
   rw [← hGt] at hR
   have hGtm : Measurable Gt := by
     rw [hGt]
-    exact hGm.indicator (measurableSet_le measurable_const hGm.nnnorm.coe_nnreal_real)
+    exact hGm.indicator (measurableSet_le measurable_const hGm.nnNorm.coe_nnreal_real)
   set R' := max R 0
   have hR' : 0 ≤ R' := le_max_right _ _
   have hGb (θ : Cell) : |(G - Gt) θ| ≤ R' := by
     rw [hGt, Pi.sub_apply, Set.indicator_apply]
     split_ifs with h
     · simp [hR']
-    · simp only [Set.mem_setOf_eq, not_le] at h
+    · simp only [Set.mem_ofPred_eq, not_le] at h
       rw [sub_zero]
       have : |G θ| = (‖G θ‖₊ : ℝ) := by simp [Real.norm_eq_abs]
       rw [this]
@@ -165,7 +162,7 @@ theorem coulomb_kato_nonempty {G : Cell → ℝ} (hGm : Measurable G) (hG2 : Mem
         (fun x => (coulomb M l hl (G - Gt) x : ℂ) * u x) +
           (fun x => (coulomb M l hl Gt x : ℂ) * u x) := by
       funext x
-      rw [Pi.add_apply, ← add_mul, ← Complex.ofReal_add, ← coulomb_add', sub_add_cancel]
+      rw [Pi.add_apply, ← add_mul, ← Complex.ofReal_add, ← coulomb_add, sub_add_cancel]
     have hBb : ∀ (i : Fin (M.q * l ^ 3)) (τ : (Fin (M.q * l ^ 3) → Cell × Fin 2) → Cell),
         Measurable τ → (∀ x θ, τ (Function.update x i (θ, (x i).2)) = τ x) →
         eLpNorm (fun x => ((G - Gt) ((x i).1 - τ x) : ℂ) * u x) 2 μ ≤
@@ -220,11 +217,7 @@ theorem coulomb_kato_nonempty {G : Cell → ℝ} (hGm : Measurable G) (hG2 : Mem
       rw [Lp.norm_toLp]
       exact ENNReal.toReal_le_of_le_ofReal (by positivity) (key u hu) }⟩
 
-/-! ## A measurable even Green representative -/
-
-private instance : μcell.IsNegInvariant := ⟨(measurePreserving_pi
-  (fun _ : Fin 3 => AddCircle.haarAddCircle) (fun _ => AddCircle.haarAddCircle)
-  (fun _ => Measure.measurePreserving_neg (AddCircle.haarAddCircle : Measure UnitAddCircle))).map_eq⟩
+/-! ## A measurable even Green function -/
 
 theorem exists_even_green_measurable (Λ : Lattice) :
     ∃ G : Cell → ℝ, IsPeriodicGreen Λ G ∧ MemLp G 2 μcell ∧ Measurable G ∧
@@ -243,11 +236,11 @@ theorem exists_even_green_measurable (Λ : Lattice) :
     (h2.ae_eq hGG').ae_eq (evenPart_ae he'), ?_, evenPart_neg G'⟩
   exact (hm.add (hm.comp measurable_neg)).div_const 2
 
-/-! ## The warm theorem is not vacuous -/
+/-! ## Existence of the Gibbs states -/
 
-/-- **Nonvacuity of the warm theorem.** For every neutral motif, supercell size `l`,
-inverse temperature `β > 0` and spin trace sector `t`, there is a `GibbsCell` for the
-actual torus Coulomb Hamiltonian in that sector. -/
+/-- **Existence of the Gibbs state.** For every neutral motif, supercell size `l`, inverse
+temperature `β > 0` and spin sector `t`, the supercell Hamiltonian has a Gibbs state in that
+sector. -/
 theorem exists_gibbsCell {β : ℝ} (hβ : 0 < β) (t : SpinTrace (M.q * l ^ 3)) :
     ∃ B : GibbsCell M β l hl, B.trace = t := by
   obtain ⟨G, hG, h2, hm, heven⟩ := exists_even_green_measurable (Λ.supercell l hl)

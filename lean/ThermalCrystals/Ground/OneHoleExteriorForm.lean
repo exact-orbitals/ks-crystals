@@ -1,19 +1,19 @@
-import ThermalCrystals.Ground.OneHoleFormTrace
-import ThermalCrystals.Ground.SpectatorFormDensityHardy
+module
+
+public import ThermalCrystals.Ground.OneHoleFormTrace
+public import ThermalCrystals.Ground.SpectatorFormDensityHardy
+public import ThermalCrystals.L2Norm
 
 /-! # Stability and graph-norm bounds for the one-hole exterior form -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Metric Set
 open scoped InnerProductSpace ComplexConjugate
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
-open private GroundCell.green_short_split nuclearShort_form_real taggedCoulomb_congr_ae
-  taggedCoulomb_split_short from ThermalCrystals.Ground.SpectatorFormDensityHardy
-open private coulomb_abs_le_of_bounded from ThermalCrystals.SharedCountCoulombFormBound
+open Interacting
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
@@ -65,14 +65,14 @@ private theorem fixed_oneHole_sector_potential_bounds (E : GroundCell M l hl) (z
   intro S n
   obtain ⟨η, _, K, m, κ, hη, -, hK, hs⟩ := GroundCell.green_short_split E
   obtain ⟨C, hC, hLower⟩ := taggedCoulomb_ge_short_attraction E z η K m κ hK hs
-  obtain ⟨bN, hbN, hNuc⟩ := nuclearShort_form_real M hl n η hη
+  obtain ⟨bN, hbN, hNuc⟩ := integrable_shortNuclear_of_memH1 M hl n η hη
   obtain ⟨a, b, ha, hb, hUpper⟩ := E.taggedCoulomb_form_bound z
   refine ⟨a, b, C + bN, ha, hb, add_nonneg hC hbN, fun u hu => ?_⟩
   let μ := fermionConfigMeasure S n
   let V (q : SectorConfig n) := taggedCoulomb M l hl E.cell.green z q
   let W (q : SectorConfig n) := ∑ i : Fin n,
     shortNuclearPotential M hl (positiveShort S η) (q i).1
-  have hMass : Integrable (fun q => ‖u q‖ ^ 2) μ := L2_integrable_norm_sq u
+  have hMass : Integrable (fun q => ‖u q‖ ^ 2) μ := integrable_norm_sq_Lp u
   have hV : Integrable (fun q => V q * ‖u q‖ ^ 2) μ :=
     E.integrable_taggedCoulomb_of_memH1 z hu
   obtain ⟨hi, hUp⟩ := hUpper u hu
@@ -90,7 +90,7 @@ private theorem fixed_oneHole_sector_potential_bounds (E : GroundCell M l hl) (z
           _ ≤ _ := mul_le_mul_of_nonneg_right hq (sq_nonneg _))
     have hMassEq : (∫ q, A q ∂μ) = C * ‖u‖ ^ 2 := by
       dsimp only [A]
-      rw [integral_const_mul, L2_integral_norm_sq]
+      rw [integral_const_mul, integral_norm_sq_Lp]
     rw [integral_neg, integral_add hA hN, hMassEq] at hLow
     change (∫ q, N q ∂μ) ≤ _ at hUpN
     change _ ≤ ∫ q, V q * ‖u q‖ ^ 2 ∂μ
@@ -131,49 +131,49 @@ theorem GroundCell.oneHole_fixed_form_bounds (E : GroundCell M l hl) (z : Cell) 
   rw [hEq]
   exact ⟨by nlinarith only [hLower, hT], by nlinarith only [hUpper, hT']⟩
 
-private theorem oneHoleFormDomain_hasHole {l : ℕ} (hl : 1 ≤ l) {n : ℕ}
+theorem oneHoleFormDomain_hasHole {l : ℕ} (hl : 1 ≤ l) {n : ℕ}
     (c : Phys) {δ : ℝ} (hδ : 0 < δ) {v : ColumnSpace (Λ.supercell l hl) n}
-    (hv : OneHoleFormDomain (Transport.cellPoint (Λ.supercell l hl) c) (δ / (l : ℝ)) v) :
+    (hv : OneHoleFormDomain (reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ)) v) :
     Transport.HasHole (Λ.supercell l hl) c (oneHolePhysRadius Λ δ) v := by
   let S := Λ.supercell l hl
-  have hsub := radialCoreBall_subset_oneHoleBall hl (c := c) (mul_oneHolePhysRadius_lt_two_mul Λ hδ)
+  have hsub := torusBall_subset_oneHoleBall hl (c := c) (mul_oneHolePhysRadius_lt_two_mul Λ hδ)
   filter_upwards [hv.exterior] with p hp hne
-  have hsupp : p ∈ oneHoleSupport (Transport.cellPoint S c) (δ / (l : ℝ)) n :=
+  have hsupp : p ∈ oneHoleSupport (reducePosition S c) (δ / (l : ℝ)) n :=
     not_not.mp (fun hnot => hne (hp hnot))
-  have hout (i : Fin n) : (p.2.2 i).1 ∉ radialCoreBall S c (oneHolePhysRadius Λ δ) := by
+  have hout (i : Fin n) : (p.2.2 i).1 ∉ torusBall S c (oneHolePhysRadius Λ δ) := by
     intro hi
     have hlt := mem_ball.mp (hsub hi)
     rw [dist_comm] at hlt
     exact (not_lt_of_ge (hsupp i)) hlt
   classical
-  unfold taggedCount regionTagCount
+  unfold electronCount
   have hcard :
-      (Finset.univ.filter fun i : Fin n => (p.2.2 i).1 ∈ radialCoreBall S c
+      (Finset.univ.filter fun i : Fin n => (p.2.2 i).1 ∈ torusBall S c
         (oneHolePhysRadius Λ δ)) = ∅ :=
     Finset.filter_eq_empty_iff.mpr fun i _ => hout i
   rw [hcard]
   simp
 
-/-- The uniform physical lower bound dominates the mass on the reduced exterior domain
+/-- The uniform lower bound dominates the mass on the reduced exterior domain
 after the addition of one unit to the shift. -/
 theorem oneHole_shift_dominates_mass (M : NeutralMotif Λ) (c : Phys) (δ : ℝ) (hδ : 0 < δ) :
     ∃ (s₀ : ℝ) (L₀ : ℕ), 0 ≤ s₀ ∧
       ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l → ∀ (E : GroundCell M l hl) (shift : ℝ), s₀ ≤ shift →
         ∀ v : ColumnSpace (Λ.supercell l hl) (spectators M l),
-          OneHoleFormDomain (Transport.cellPoint (Λ.supercell l hl) c) (δ / (l : ℝ)) v →
-          ‖v‖ ^ 2 ≤ Transport.holeForm E (Transport.cellPoint (Λ.supercell l hl) c) v + shift * ‖v‖ ^ 2 := by
-  obtain ⟨C, L₀, hLower⟩ := Transport.oneHoleLowerAt_physical M c
+          OneHoleFormDomain (reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ)) v →
+          ‖v‖ ^ 2 ≤ Transport.holeForm E (reducePosition (Λ.supercell l hl) c) v + shift * ‖v‖ ^ 2 := by
+  obtain ⟨C, L₀, hLower⟩ := Transport.exists_oneHoleLowerAt M c
     (oneHolePhysRadius Λ δ) (oneHolePhysRadius_pos Λ hδ)
   refine ⟨max C 0 + 1, L₀, by positivity, ?_⟩
   intro l hl hLarge E shift hShift v hv
-  let z := Transport.cellPoint (Λ.supercell l hl) c
+  let z := reducePosition (Λ.supercell l hl) c
   have hForm : SpectatorFormDomain E z v := hv.toSpectatorFormDomain E z z _
   have h := hLower l hl hLarge E v hForm (oneHoleFormDomain_hasHole hl c hδ hv)
   have hBig : C + 1 ≤ shift := (add_le_add (le_max_left C 0) (le_refl (1 : ℝ))).trans hShift
   have hMul := mul_le_mul_of_nonneg_right hBig (sq_nonneg ‖v‖)
   linarith only [h, hMul]
 
-private theorem oneHoleExteriorGraph_norm_sq {S : Lattice} {n : ℕ} {z : Cell} {width : ℝ}
+theorem oneHoleExteriorGraph_norm_sq {S : Lattice} {n : ℕ} {z : Cell} {width : ℝ}
     (w : oneHoleExteriorGraph S n z width) :
     ‖w‖ ^ 2 = ‖oneHoleExteriorEmbed S n z width w‖ ^ 2 +
       2 * columnKinForm (oneHoleExteriorEmbed S n z width w) := by
@@ -203,7 +203,7 @@ theorem GroundCell.oneHole_exterior_graph_bounds (E : GroundCell M l hl) (z : Ce
   have hv : OneHoleFormDomain z width v := oneHoleExteriorEmbed_domain w
   obtain ⟨hLow, hUp⟩ := hForm v (hv.toSpectatorFormDomain E z z width)
   have hk : 0 ≤ columnKinForm v := hv.kin_summable.hasSum.nonneg fun k =>
-    Finset.sum_nonneg fun σ _ => (sectorKin_self_nonneg S _ (hv.memH1 k σ)).2
+    Finset.sum_nonneg fun σ _ => (sectorKin_self_nonneg S _).2
   have he : ‖w‖ ^ 2 = ‖v‖ ^ 2 + 2 * columnKinForm v := oneHoleExteriorGraph_norm_sq w
   have hm : ‖v‖ ^ 2 ≤ q := hMass v hv
   have hM := mul_le_mul_of_nonneg_left hm hD
@@ -221,11 +221,11 @@ theorem GroundCell.oneHole_exterior_graph_bounds (E : GroundCell M l hl) (z : Ce
           (mul_le_mul_of_nonneg_left hVw (add_nonneg hb hShift))
       _ = _ := by ring
 
-private theorem oneHoleKineticPair_conj {S : Lattice} {n : ℕ} (u v : ColumnSpace S n) :
+theorem oneHoleKineticPair_conj {S : Lattice} {n : ℕ} (u v : ColumnSpace S n) :
     conj (oneHoleKineticPair u v) = oneHoleKineticPair v u := by
   simp only [oneHoleKineticPair, RCLike.conj_tsum, map_sum, sectorKin_conj]
 
-private theorem oneHoleKineticPair_add_right {S : Lattice} {n : ℕ} {z : Cell} {width : ℝ}
+theorem oneHoleKineticPair_add_right {S : Lattice} {n : ℕ} {z : Cell} {width : ℝ}
     {u v w : ColumnSpace S n} (hu : OneHoleFormDomain z width u)
     (hv : OneHoleFormDomain z width v) (hw : OneHoleFormDomain z width w) :
     oneHoleKineticPair u (v + w) = oneHoleKineticPair u v + oneHoleKineticPair u w := by
@@ -234,13 +234,13 @@ private theorem oneHoleKineticPair_add_right {S : Lattice} {n : ℕ} {z : Cell} 
     Finset.sum_add_distrib]
   exact (oneHoleKineticPair_summable hu hv).tsum_add (oneHoleKineticPair_summable hu hw)
 
-private theorem oneHoleKineticPair_smul_right {S : Lattice} {n : ℕ}
+theorem oneHoleKineticPair_smul_right {S : Lattice} {n : ℕ}
     (a : ℂ) (u v : ColumnSpace S n) :
     oneHoleKineticPair u (a • v) = a * oneHoleKineticPair u v := by
-  simp only [oneHoleKineticPair, oneHoleSlice_smul, sectorKin_smul_right, ← Finset.mul_sum,
+  simp only [oneHoleKineticPair, columnSlice_smul_complex, sectorKin_smul_right, ← Finset.mul_sum,
     tsum_mul_left]
 
-private theorem integrable_oneHole_potential_pair {S : Lattice} {n : ℕ}
+theorem integrable_oneHole_potential_pair {S : Lattice} {n : ℕ}
     (V : ColumnIndex n → ℝ) (hV : Measurable V) (u v : ColumnSpace S n)
     (hu : Integrable (fun p => V p * ‖u p‖ ^ 2) (columnMeasure S n))
     (hv : Integrable (fun p => V p * ‖v p‖ ^ 2) (columnMeasure S n)) :
@@ -255,8 +255,8 @@ private theorem integrable_oneHole_potential_pair {S : Lattice} {n : ℕ}
     mul_nonneg (abs_nonneg (V p)) (sq_nonneg ‖u p‖),
     mul_nonneg (abs_nonneg (V p)) (sq_nonneg ‖v p‖)]
 
-/-- A fixed-cell shift that dominates column mass realizes the actual exterior form as a Hilbert
-space. Its evaluation has the full exterior form domain as range. -/
+/-- At fixed cell size, the shifted exterior form gives a Hilbert space whose evaluation has the
+exterior form domain as range. -/
 theorem GroundCell.exists_oneHoleShiftedExteriorForm (E : GroundCell M l hl)
     (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green) (z : Cell) (width shift : ℝ)
     (hShift : 0 ≤ shift)
@@ -279,7 +279,7 @@ theorem GroundCell.exists_oneHoleShiftedExteriorForm (E : GroundCell M l hl)
         tagJoin (particles_succ M hl) ((z + greenProjection S 0, 0), p.2.2)) :=
       (tagJoin (particles_succ M hl)).measurable.comp
         (measurable_const.prodMk (measurable_snd.comp measurable_snd))
-    exact (((coulomb_measurable_of M l hl hG).comp hConfig).add_const _).sub_const _
+    exact (((GibbsNonvacuity.coulomb_measurable M l hl hG).comp hConfig).add_const _).sub_const _
   have hDiag (v : ColumnSpace S n) (hv : OneHoleFormDomain z width v) :
       (P v v).re = Transport.holeForm E z v + shift * ‖v‖ ^ 2 := by
     dsimp only [P]
@@ -342,19 +342,19 @@ theorem GroundCell.exists_oneHoleShiftedExteriorForm (E : GroundCell M l hl)
   exact exists_normingFormRealization I (range_oneHoleExteriorEmbed S n z width) P
     (fun u v => hSymm (I u) (I v)) hAddLeft hSmulLeft hMassDiag hA hB hA' hB'
 
-/-- The frozen one-hole exterior form realization, with the uniform physical mass shift. -/
-theorem oneHole_shifted_form_realization_holds : oneHole_shifted_form_realization_statement := by
+/-- Realization of the held one-hole form on the exterior with a uniform mass shift. -/
+theorem oneHole_shifted_form_realization :
+    ∀ {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) (δ : ℝ), 0 < δ →
+      ∃ (shift₀ : ℝ) (L₀ : ℕ), 0 ≤ shift₀ ∧
+        ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l → ∀ (E : GroundCell M l hl)
+          (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green)
+          (shift : ℝ), shift₀ ≤ shift →
+            Nonempty (E.OneHoleShiftedExteriorForm g
+              (Interacting.reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ)) shift) := by
   intro Λ M c δ hδ
   obtain ⟨s₀, L₀, hs₀, hMass⟩ := oneHole_shift_dominates_mass M c δ hδ
   exact ⟨s₀, L₀, hs₀, fun l hl hL E g shift hShift =>
     E.exists_oneHoleShiftedExteriorForm g _ _ shift (hs₀.trans hShift)
       (hMass l hl hL E shift hShift)⟩
-
-
-/-- The harmonic trace asymptotics statement with the physical exterior form realization discharged. -/
-theorem oneHole_harmonic_trace_asymptotics_of_trace_jet_and_lift
-    (hLift : oneHole_ambient_jet_lift_statement) (hJet : oneHole_trace_jet_statement) :
-    oneHole_harmonic_trace_asymptotics_statement :=
-  oneHole_harmonic_trace_asymptotics_of_trace_jet oneHole_shifted_form_realization_holds hLift hJet
 
 end ThermalCrystals.Ground

@@ -1,23 +1,19 @@
-import ThermalCrystals.WeightedShellAnchors
-import ThermalCrystals.WeightedShellLongGibbs
+module
 
-/-! # The physical anchor law used in the adaptive long-field estimate
+public import ThermalCrystals.WeightedShellAnchors
+public import ThermalCrystals.WeightedShellLongGibbs
+public import ThermalCrystals.L2Norm
 
-Lift each configuration-space anchor to the embedded ball about its own
-cube centre. Its squared norm is the probability density with spin
-included. The common lift identifies observables of the torus position
-under the anchor average, also for a cube crossing a coordinate seam.
--/
+/-! # The averaged density of the replacing orbitals as a probability measure on `ℝ³` -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ENNReal
-namespace ThermalCrystals.PhysicalBoundary
-open WardShell PhysicalSpectator
+namespace ThermalCrystals.Interacting
+open CubePartition Spectator
 
-/-- The equally weighted bank of normalized cube anchors defines a
-probability law on the centred physical ball. Pushing this law back by the
-chart projection gives exactly the averaged spin-summed orbital densities. -/
+/-- The averaged density of the orbitals is the image of a probability measure on a ball of `ℝ³`
+about the centre of the cube. -/
 theorem WeightedCubeAnchors.lifted_law {S : Lattice} {s : Fin 2} {y v : Phys} {h : ℝ} {J : ℕ}
     (Q : WeightedCubeAnchors S s (y+v) h J) (hJ : 0 < J) (hh : 0 ≤ h)
     (fit : 4*h < greenInjectivityRadius S) :
@@ -25,7 +21,7 @@ theorem WeightedCubeAnchors.lifted_law {S : Lattice} {s : Fin 2} {y v : Phys} {h
       ∀ f : Cell → ℝ≥0∞, Measurable f →
         (∫⁻ z, f (greenProjection S (y+z)) ∂P) =
         (J:ℝ≥0∞)⁻¹ * ∑ i, ∫⁻ t, ENNReal.ofReal (‖Q.g i t‖^2) * f t.1 ∂spaceSpinMeasure S := by
-  obtain ⟨_,L,mL,_,right⟩ := BlobBudget.windowGate_lift S (y+v) (by positivity : 0 ≤ 4*h) fit
+  obtain ⟨_,L,mL,_,right⟩ := Crowding.windowCutoff_lift S (y+v) (by positivity : 0 ≤ 4*h) fit
   let d := fun (i : Fin J) (t : Cell × Fin 2) => ENNReal.ofReal (‖Q.g i t‖^2)
   let μ := fun i => (spaceSpinMeasure S).withDensity (d i)
   let liftPos := fun t : Cell × Fin 2 => L t.1 - y
@@ -46,7 +42,7 @@ theorem WeightedCubeAnchors.lifted_law {S : Lattice} {s : Fin 2} {y v : Phys} {h
   have mass (i) : μ i univ = 1 := by
     change (spaceSpinMeasure S).withDensity (d i) univ = 1
     rw [withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
-    simpa [d,Q.unit i] using kernel_lintegral_norm_sq (Q.g i)
+    simpa [d,Q.unit i] using lintegral_ofReal_norm_sq_Lp (Q.g i)
   let P := (J:ℝ≥0∞)⁻¹ • ∑ i, (μ i).map liftPos
   have jp : (J:ℝ≥0∞) ≠ 0 := by exact_mod_cast hJ.ne'
   have normJ := ENNReal.inv_mul_cancel jp (ENNReal.natCast_ne_top J)
@@ -68,4 +64,4 @@ theorem WeightedCubeAnchors.lifted_law {S : Lattice} {s : Fin 2} {y v : Phys} {h
       _ = ∫⁻ t, f t.1 ∂μ i := lintegral_congr_ae ((chart i).mono fun _ ht => congrArg f ht.1)
       _ = _ := lintegral_withDensity_eq_lintegral_mul (spaceSpinMeasure S) (md i) (mf.comp measurable_fst)
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

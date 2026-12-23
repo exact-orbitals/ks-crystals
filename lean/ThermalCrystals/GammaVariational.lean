@@ -1,12 +1,19 @@
-import ThermalCrystals.Uniqueness.Tails
-import ThermalCrystals.QuotientCovGradient
+module
+
+public import ThermalCrystals.Uniqueness.Tails
+public import ThermalCrystals.QuotientCovGradient
+
+/-! The variational principle for the lowest eigenvalue of a Bloch fibre, and the form of a real
+function at quasimomentum `κ`. -/
 
 open MeasureTheory Set Filter Topology Complex
 open scoped ENNReal ComplexConjugate InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.GammaGround
 open ThermalCrystals.Quotient ThermalCrystals.Uniqueness
 
+/-- Summability of the Fermi–Dirac occupations forces the eigenvalues to have a smallest element.
+-/
 theorem eigenbasis_has_bottom {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) {β μ : ℝ} (hβ : 0 < β) (hfd : Summable fun i => fd β μ (E.ε i)) :
     ∃ i, ∀ j, E.ε i ≤ E.ε j := by
@@ -17,6 +24,7 @@ theorem eigenbasis_has_bottom {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → �
   obtain ⟨i,hi,hle⟩ := Set.exists_min_image S E.ε hfin ⟨0, show E.ε 0 ≤ E.ε 0 from le_rfl⟩
   exact ⟨i,fun j => if hj : E.ε j ≤ E.ε 0 then hle j hj else le_trans hi (le_of_not_ge hj)⟩
 
+/-- A lower bound for all eigenvalues is a lower bound for the quadratic form. -/
 theorem spectral_rayleigh {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (hv : AEStronglyMeasurable v μcell) (E : Eigenbasis L v κ)
     {e C : ℝ} (he : ∀ j, e ≤ E.ε j)
@@ -28,48 +36,8 @@ theorem spectral_rayleigh {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     tsum_nonneg fun i => mul_nonneg (sub_nonneg.mpr (he i)) (sq_nonneg _)
   linarith
 
-/-- A minimizer for the actual semibounded canonical form satisfies its weak equation. -/
-theorem weakEigen_of_rayleigh_eq {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (hv : AEStronglyMeasurable v μcell) {e : ℝ}
-    (hl : ∀ f, FormDom v f → e * (inner2 f f).re ≤ (form L v κ f f).re)
-    {g : Cell → ℂ} (hg : FormDom v g)
-    (he : (form L v κ g g).re = e * (inner2 g g).re) : IsWeakEigen L v κ g e := by
-  let D := formSpace v hv
-  let q := formMap L v κ hv - (e : ℂ) • formInner v hv
-  have happ (f h : D) : q f h = form L v κ f h - (e : ℂ) * inner2 f h := by
-    change form L v κ f h - (e : ℂ) * formInner v hv f h = _
-    rw [formInner_apply]
-  have hsym (f h : D) : conj (q h f) = q f h := by
-    simp only [happ, map_sub, map_mul, Complex.conj_ofReal]
-    rw [← form_conj L v κ h.property.1 f.property.1]
-    have hi := (formInner_symm v hv).eq h f
-    simpa only [formInner_apply] using congrArg (fun z : ℂ => form L v κ f h - (e:ℂ)*z) hi
-  have hnon (f : D) : 0 ≤ (q f f).re := by
-    rw [happ]
-    simp only [Complex.sub_re, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero]
-    exact sub_nonneg.mpr (hl f f.property)
-  let _ : PreInnerProductSpace.Core ℂ D := {
-    inner := fun x y => q x y
-    conj_inner_symm := hsym
-    re_inner_nonneg := hnon
-    add_left := fun x y z => by simp only [map_add, LinearMap.add_apply]
-    smul_left := fun x y r => by simp only [LinearMap.map_smulₛₗ, LinearMap.smul_apply, smul_eq_mul] }
-  let x : D := ⟨g,hg⟩
-  have hx : (q x x).re = 0 := by
-    simp only [happ, Complex.sub_re, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
-      zero_mul, sub_zero]
-    exact sub_eq_zero.mpr he
-  refine ⟨hg, fun ψ hψ => ?_⟩
-  let y : D := ⟨ψ,hψ⟩
-  have hh := InnerProductSpace.Core.inner_mul_inner_self_le (𝕜 := ℂ) x y
-  change ‖q x y‖ * ‖q y x‖ ≤ (q x x).re * (q y y).re at hh
-  rw [hx, zero_mul, ← hsym x y, Complex.norm_conj] at hh
-  have hz : q y x = 0 := norm_eq_zero.mp (by nlinarith [norm_nonneg (q y x)])
-  have := hsym x y
-  rw [hz, map_zero, happ] at this
-  exact sub_eq_zero.mp this.symm
-
-/-- A real trial costs exactly the physical free energy of the Bloch phase. -/
+/-- For real `g` the form at `κ` is the form at `0` plus `|κ|²/2 ∫ g²`, written with the kinetic
+symbol. -/
 theorem real_trial_form (L : Lattice) (v : Cell → ℝ) (κ : Fin 3 → ℝ)
     {g : Cell → ℝ} (hg : MemH1 fun x => (g x : ℂ)) :
     form L v κ (fun x => (g x : ℂ)) (fun x => (g x : ℂ)) =

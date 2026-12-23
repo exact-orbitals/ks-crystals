@@ -1,23 +1,23 @@
-import Mathlib.MeasureTheory.Function.Holder
-import ThermalCrystals.CoulombHardy
-import ThermalCrystals.CoulombPairForm
+module
 
-/-!
-# Spectator-damped inverse-square estimates
+public import Mathlib.MeasureTheory.Function.Holder
+public import ThermalCrystals.CoulombHardy
+public import ThermalCrystals.CoulombPairForm
+public import ThermalCrystals.CellCoordinates
+public import ThermalCrystals.L2Norm
 
-The counting argument uses the other tags in the larger window. In the
-relative-pole integral it is the coordinate of the distinguished tag that
-varies, so both this count and the pole list are fixed on each slice.
--/
+/-! Sums of inverse squares `|xᵢ - xⱼ|⁻²` over the electrons in a bounded region, weighted by
+`exp(-2εn)` in the number `n` of other electrons there. Hardy's inequality is applied in the
+coordinate of one electron, with the number of the others and the pole fixed. -/
 
 open MeasureTheory Filter Topology
 open scoped BigOperators ContDiff ENNReal
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
-/-- The tags in a physical window. -/
+/-- The electrons in the region `U`. -/
 def hardyWindowTags {ι : Type*} [Fintype ι] (U : Set Phys) (q : ι → Phys) : Finset ι := by
   classical
   exact Finset.univ.filter fun j => q j ∈ U
@@ -27,7 +27,7 @@ def hardyWindowTags {ι : Type*} [Fintype ι] (U : Set Phys) (q : ι → Phys) :
   classical
   simp [hardyWindowTags]
 
-/-- The tags in the window, with the distinguished tag removed. -/
+/-- The electrons in `U` other than electron `i`. -/
 def hardySpectators {ι : Type*} [Fintype ι] (U : Set Phys) (q : ι → Phys) (i : ι) :
     Finset ι := by
   classical
@@ -38,7 +38,7 @@ def hardySpectators {ι : Type*} [Fintype ι] (U : Set Phys) (q : ι → Phys) (
   classical
   simp [hardySpectators]
 
-/-- The weight on a distinguished tag with `n` other tags in the window. -/
+/-- The weight `(1 + n)² exp(-2εn)` for `n` other electrons in the region. -/
 def hardySpectatorWeight (ε : ℝ) (n : ℕ) : ℝ≥0∞ :=
   ENNReal.ofReal ((1 + (n : ℝ)) ^ 2 * Real.exp (-(2 * ε * n)))
 
@@ -78,7 +78,8 @@ private theorem hardySpectatorWeight_count_le {ε : ℝ} (hε : 0 < ε) (n : ℕ
       _ ≤ 48 / (2 * ε) ^ 3 := hc
       _ ≤ _ := le_add_of_nonneg_left zero_le_one
 
-/-- The total distinguished-tag weight is bounded independently of the sector size. -/
+/-- The weights of all electrons in the region sum to at most `1 + 48 / (2ε)³`, whatever their
+number. -/
 theorem hardySpectatorWeight_sum_le {ι : Type*} [Fintype ι] {K U : Set Phys}
     (hKU : K ⊆ U) (q : ι → Phys) {ε : ℝ} (hε : 0 < ε) :
     (∑ i ∈ hardyWindowTags K q,
@@ -111,8 +112,8 @@ theorem hardySpectatorWeight_sum_le {ι : Type*} [Fintype ι] {K U : Set Phys}
             hardySpectatorWeight ε (B.card - 1) := congrArg (· * _) hc
         _ ≤ _ := hardySpectatorWeight_count_le hε _
 
-/-- Drop the omitted pole in the nonnegative fixed-center sum, then sum out the
-distinguished tag before evaluating the one-coordinate Hardy integrals. -/
+/-- The weighted double sum of `pole j` over ordered pairs is at most a constant times the sum of
+`pole j` over the electrons in `U`. -/
 theorem hardySpectator_fixedCenter_pointwise {ι : Type*} [Fintype ι] {K U : Set Phys}
     (hKU : K ⊆ U) (q : ι → Phys) {ε : ℝ} (hε : 0 < ε) (pole : ι → ℝ≥0∞) :
     (∑ i ∈ hardyWindowTags K q,
@@ -134,9 +135,7 @@ theorem hardySpectator_fixedCenter_pointwise {ι : Type*} [Fintype ι] {K U : Se
       gcongr
       exact hardySpectatorWeight_sum_le hKU q hε
 
-
-/-- Hardy's bound for a real slice supported by a fixed cutoff. The product rule
-keeps the cutoff-gradient contribution in the local kinetic energy. -/
+/-- Hardy's inequality on `U` for a function multiplied by a smooth `χ` that equals one on `U`. -/
 theorem hardy_inverseSquare_cutoff {U : Set Phys} (hU : MeasurableSet U)
     {χ f : Phys → ℝ} (hχ : ContDiff ℝ ∞ χ) (hf : ContDiff ℝ ∞ f)
     (hχcs : HasCompactSupport χ) (hone : ∀ y ∈ U, χ y = 1) (a : Phys) :
@@ -154,7 +153,7 @@ theorem hardy_inverseSquare_cutoff {U : Set Phys} (hU : MeasurableSet U)
       ‖gradient g y‖ ^ 2 ≤ 2 *
         (χ y ^ 2 * ‖gradient f y‖ ^ 2 + ‖gradient χ y‖ ^ 2 * f y ^ 2) := by
     dsimp [g]
-    rw [TwoCentre.OneElectron.gradient_mul (hχ.differentiable (by simp))
+    rw [RealAnalysis.FormBoundExtension.gradient_mul (hχ.differentiable (by simp))
       (hf.differentiable (by simp))]
     let u := χ y • gradient f y
     let v := f y • gradient χ y
@@ -184,10 +183,7 @@ theorem hardy_inverseSquare_cutoff {U : Set Phys} (hU : MeasurableSet U)
       rw [lintegral_const_mul' _ _ (by norm_num), ← mul_assoc]
       norm_num
 
-
-
-/-- The complex cutoff estimate uses Hardy separately on the real and imaginary
-parts of the same wavefunction. -/
+/-- The same inequality for complex functions, from the real and the imaginary part. -/
 theorem hardy_inverseSquare_cutoff_complex {U : Set Phys} (hU : MeasurableSet U)
     {χ : Phys → ℝ} {f : Phys → ℂ} (hχ : ContDiff ℝ ∞ χ) (hf : ContDiff ℝ ∞ f)
     (hχcs : HasCompactSupport χ) (hone : ∀ y ∈ U, χ y = 1) (a : Phys) :
@@ -231,8 +227,7 @@ theorem hardy_inverseSquare_cutoff_complex {U : Set Phys} (hU : MeasurableSet U)
   exact add_le_add (hardy_inverseSquare_cutoff hU hχ hre hχcs hone a)
     (hardy_inverseSquare_cutoff hU hχ him hχcs hone a)
 
-/-- The two finite position-law estimates pass to countable mixtures with the
-same constant. The mixture coefficient multiplies each single-state term once. -/
+/-- Two bounds that hold for each state hold for their weighted sums. -/
 theorem hardy_spectator_countable_mixture {ι : Type*} (weight fixed relative energy : ι → ℝ≥0∞)
     {C : ℝ≥0∞} (hfixed : ∀ r, fixed r ≤ C * energy r)
     (hrelative : ∀ r, relative r ≤ C * energy r) :
@@ -244,8 +239,7 @@ theorem hardy_spectator_countable_mixture {ι : Type*} (weight fixed relative en
   · rw [← ENNReal.tsum_mul_left]
     exact tsum_le_tsum fun r => (mul_le_mul_right (hrelative r) _).trans_eq (by ac_rfl)
 
-
-private theorem lintegral_hardy_tag {α : Type*} [MeasurableSpace α] {μ : Measure α}
+theorem lintegral_hardy_tag {α : Type*} [MeasurableSpace α] {μ : Measure α}
     [SigmaFinite μ] {N : ℕ} (i : Fin (N + 1)) {F : (Fin (N + 1) → α) → ℝ≥0∞}
     (hF : Measurable F) :
     (∫⁻ q, F q ∂Measure.pi (fun _ => μ)) =
@@ -255,10 +249,11 @@ private theorem lintegral_hardy_tag {α : Type*} [MeasurableSpace α] {μ : Meas
   rw [hpres.lintegral_map_equiv F e]
   exact lintegral_prod_symm' (F ∘ e) (hF.comp e.measurable)
 
-private def hardyPole (a y : Phys) : ℝ≥0∞ :=
+/-- The inverse square `|y - a|⁻²`. -/
+def hardyPole (a y : Phys) : ℝ≥0∞ :=
   ENNReal.ofReal (‖y - a‖ ^ 2)⁻¹
 
-private theorem measurable_hardyPole {α : Type*} [MeasurableSpace α] {a y : α → Phys}
+theorem measurable_hardyPole {α : Type*} [MeasurableSpace α] {a y : α → Phys}
     (ha : Measurable a) (hy : Measurable y) : Measurable fun q => hardyPole (a q) (y q) :=
   ((((hy.sub ha).norm.pow_const 2).inv).ennreal_ofReal)
 
@@ -296,7 +291,6 @@ private theorem measurable_hardySpectators_card {α : Type*} [MeasurableSpace α
       rw [he]
       exact hU.preimage (hp.comp (measurable_pi_apply (X := fun _ : ι => α) j))
     exact Measurable.ite hset measurable_const measurable_const
-
 
 private theorem sector_hardy_from_tag_slices {α : Type*} [MeasurableSpace α]
     {μ : Measure α} [SigmaFinite μ] [Nonempty α] {N : ℕ} {p : α → Phys} (hp : Measurable p)
@@ -453,32 +447,29 @@ private theorem sector_hardy_from_tag_slices {α : Type*} [MeasurableSpace α]
       Finset.mul_sum]
     exact Finset.sum_le_sum fun i _ => hfreeze i
 
-
-private def hardyChartCube (b : Fin 3 → ℝ) : Set (Fin 3 → ℝ) :=
+/-- The half-open unit cube with smallest corner `b`. -/
+def hardyChartCube (b : Fin 3 → ℝ) : Set (Fin 3 → ℝ) :=
   {θ | ∀ k, θ k ∈ Set.Ioc (b k) (b k + 1)}
 
 private theorem measurableSet_hardyChartCube (b : Fin 3 → ℝ) : MeasurableSet (hardyChartCube b) :=
   MeasurableSet.univ_pi' fun _ => measurableSet_Ioc
 
-/-- A fundamental physical chart from a translated unit cube in reduced coordinates. -/
+/-- The region of `ℝ³` with reduced coordinates in the unit cube at `b`, a fundamental domain of
+the lattice. -/
 def hardyChartRegion (S : Lattice) (b : Fin 3 → ℝ) : Set Phys :=
   fromCoord S '' hardyChartCube b
 
-/-- The physical representative of a cell point in the chosen chart. -/
-def hardyChartPosition (S : Lattice) (b : Fin 3 → ℝ) (θ : Cell) : Phys :=
-  fromCoord S (UnitAddTorus.measurableEquivPiIoc b θ).val
-
 theorem hardyChartPosition_mem (S : Lattice) (b : Fin 3 → ℝ) (θ : Cell) :
-    hardyChartPosition S b θ ∈ hardyChartRegion S b :=
+    chartLift S b θ ∈ hardyChartRegion S b :=
   ⟨_, (UnitAddTorus.measurableEquivPiIoc b θ).property, rfl⟩
 
-private theorem measurableSet_hardyChartRegion (S : Lattice) (b : Fin 3 → ℝ) :
+theorem measurableSet_hardyChartRegion (S : Lattice) (b : Fin 3 → ℝ) :
     MeasurableSet (hardyChartRegion S b) :=
   (coordMeasurableEquiv S).measurableEmbedding.measurableSet_image.mpr (measurableSet_hardyChartCube b)
 
-private theorem hardyChartPosition_lift (S : Lattice) (b : Fin 3 → ℝ) {y : Phys}
+theorem hardyChartPosition_lift (S : Lattice) (b : Fin 3 → ℝ) {y : Phys}
     (hy : y ∈ hardyChartRegion S b) :
-    hardyChartPosition S b (S.lift id y) = y := by
+    chartLift S b (S.lift id y) = y := by
   obtain ⟨θ, hθ, rfl⟩ := hy
   let e := UnitAddTorus.measurableEquivPiIoc b
   have he : S.lift id (fromCoord S θ) = e.symm ⟨θ, hθ⟩ := by
@@ -488,15 +479,15 @@ private theorem hardyChartPosition_lift (S : Lattice) (b : Fin 3 → ℝ) {y : P
   exact congrArg (fun z : hardyChartCube b => fromCoord S z.val) (e.apply_symm_apply ⟨θ, hθ⟩)
 
 theorem lift_hardyChartPosition (S : Lattice) (b : Fin 3 → ℝ) (θ : Cell) :
-    S.lift id (hardyChartPosition S b θ) = θ := by
+    S.lift id (chartLift S b θ) = θ := by
   let e := UnitAddTorus.measurableEquivPiIoc b
-  have h : S.lift id (hardyChartPosition S b θ) = e.symm (e θ) := by
+  have h : S.lift id (chartLift S b θ) = e.symm (e θ) := by
     change toCell (toCoord S (fromCoord S (e θ).val)) = toCell (e θ).val
     rw [toCoord_fromCoord]
   exact h.trans (e.symm_apply_apply θ)
 
 theorem measurePreserving_hardyChartPosition (S : Lattice) (b : Fin 3 → ℝ) :
-    MeasurePreserving (hardyChartPosition S b) (cellMeasure S)
+    MeasurePreserving (chartLift S b) (cellMeasure S)
       ((volume : Measure Phys).restrict (hardyChartRegion S b)) := by
   let e := UnitAddTorus.measurableEquivPiIoc b
   let k := coordMeasurableEquiv S
@@ -525,20 +516,21 @@ theorem measurePreserving_hardyChartPosition (S : Lattice) (b : Fin 3 → ℝ) :
   have hscale : ENNReal.ofReal S.vol * ENNReal.ofReal S.vol⁻¹ = 1 := by
     rw [← ENNReal.ofReal_mul (vol_pos S).le, mul_inv_cancel₀ (vol_pos S).ne', ENNReal.ofReal_one]
   refine ⟨k.measurable.comp her.measurable, ?_⟩
-  have hcomp : hardyChartPosition S b = k ∘ (fun θ : Cell => (e θ).val) := rfl
+  have hcomp : chartLift S b = k ∘ (fun θ : Cell => (e θ).val) := rfl
   rw [hcomp, cellMeasure, Measure.map_smul,
     ← Measure.map_map k.measurable her.measurable, her.map_eq, hk, smul_smul, hscale, one_smul]
   exact (k.measurable.comp her.measurable).aemeasurable
 
-
-private def hardyPhysicalSlice {N : ℕ} (S : Lattice) (i : Fin (N + 1))
+/-- The configuration in which the electron `i` has position `y` and spin `s`, and the others are
+given by `r`. -/
+def hardySlice {N : ℕ} (S : Lattice) (i : Fin (N + 1))
     (r : Fin N → Cell × Fin 2) (s : Fin 2) (y : Phys) : SectorConfig (N + 1) :=
   i.insertNth (S.lift id y, s) r
 
-private theorem hardyPhysicalSlice_shift {N : ℕ} (S : Lattice) (i : Fin (N + 1))
+theorem hardySlice_shift {N : ℕ} (S : Lattice) (i : Fin (N + 1))
     (r : Fin N → Cell × Fin 2) (s : Fin 2) (y : Phys) (j : Fin 3) (t : ℝ) :
-    hardyPhysicalSlice S i r s (y + t • EuclideanSpace.single j 1) =
-      sectorDisplace S (sectorAxis i j t) (hardyPhysicalSlice S i r s y) := by
+    hardySlice S i r s (y + t • EuclideanSpace.single j 1) =
+      sectorDisplace S (sectorAxis i j t) (hardySlice S i r s y) := by
   classical
   have hadd (a c : Phys) : toCoord S (a + c) = toCoord S a + toCoord S c := by
     unfold toCoord
@@ -553,32 +545,32 @@ private theorem hardyPhysicalSlice_shift {N : ℕ} (S : Lattice) (i : Fin (N + 1
     exact AddCircle.coe_add _ _ _
   funext k
   rcases i.eq_self_or_eq_succAbove k with rfl | ⟨l, rfl⟩
-  · simp only [hardyPhysicalSlice, sectorDisplace, Fin.insertNth_apply_same,
+  · simp only [hardySlice, sectorDisplace, Fin.insertNth_apply_same,
       sectorAxis, Pi.single_eq_same]
     change (toCell (toCoord S (y + t • EuclideanSpace.single j 1)), s) =
       (toCell (toCoord S (t • EuclideanSpace.single j 1)) + toCell (toCoord S y), s)
     rw [hcell, add_comm]
-  · simp [hardyPhysicalSlice, sectorDisplace, sectorAxis, hz]
+  · simp [hardySlice, sectorDisplace, sectorAxis, hz]
 
-private theorem hardyPhysicalSlice_gradSq {N : ℕ} (S : Lattice)
+private theorem hardySlice_gradSq {N : ℕ} (S : Lattice)
     {u : C(SectorConfig (N + 1), ℂ)} {d : Fin (N + 1) → Fin 3 → C(SectorConfig (N + 1), ℂ)}
-    (hd : HasSectorPhysicalGradient S u d) (i : Fin (N + 1)) (r : Fin N → Cell × Fin 2)
-    (s : Fin 2) (y : Phys) (hf : ContDiff ℝ ∞ fun z => u (hardyPhysicalSlice S i r s z)) :
-    let f := fun z => u (hardyPhysicalSlice S i r s z)
+    (hd : HasSectorGradient S u d) (i : Fin (N + 1)) (r : Fin N → Cell × Fin 2)
+    (s : Fin 2) (y : Phys) (hf : ContDiff ℝ ∞ fun z => u (hardySlice S i r s z)) :
+    let f := fun z => u (hardySlice S i r s z)
     ‖gradient (Complex.re ∘ f) y‖ ^ 2 + ‖gradient (Complex.im ∘ f) y‖ ^ 2 =
-      ∑ j, ‖d i j (hardyPhysicalSlice S i r s y)‖ ^ 2 := by
-  let f := fun z => u (hardyPhysicalSlice S i r s z)
+      ∑ j, ‖d i j (hardySlice S i r s y)‖ ^ 2 := by
+  let f := fun z => u (hardySlice S i r s z)
   dsimp only
   have ha (j : Fin 3) : HasDerivAt (fun t : ℝ => f (y + t • EuclideanSpace.single j 1))
-      (d i j (hardyPhysicalSlice S i r s y)) 0 := by
-    simp_rw [f, hardyPhysicalSlice_shift]
-    have hz : sectorDisplace S (sectorAxis i j 0) (hardyPhysicalSlice S i r s y) =
-        hardyPhysicalSlice S i r s y := by
-      rw [← hardyPhysicalSlice_shift]
+      (d i j (hardySlice S i r s y)) 0 := by
+    simp_rw [f, hardySlice_shift]
+    have hz : sectorDisplace S (sectorAxis i j 0) (hardySlice S i r s y) =
+        hardySlice S i r s y := by
+      rw [← hardySlice_shift]
       simp
-    simpa only [hz] using hd i j (hardyPhysicalSlice S i r s y) 0
+    simpa only [hz] using hd i j (hardySlice S i r s y) 0
   have hcoord (L : ℂ →L[ℝ] ℝ) (j : Fin 3) :
-      gradient (L ∘ f) y j = L (d i j (hardyPhysicalSlice S i r s y)) := by
+      gradient (L ∘ f) y j = L (d i j (hardySlice S i r s y)) := by
     let v := EuclideanSpace.single j (1 : ℝ)
     have hline : HasDerivAt (fun t : ℝ => y + t • v) v 0 :=
       by simpa using ((hasDerivAt_id (0 : ℝ)).smul_const v).const_add y
@@ -602,13 +594,14 @@ private theorem hardyPole_mul_norm_sq (a y : Phys) (z : ℂ) :
     hardyPole a y * ENNReal.ofReal (‖z‖ ^ 2) = ENNReal.ofReal (‖z‖ ^ 2 / ‖y - a‖ ^ 2) := by
   rw [hardyPole, ← ENNReal.ofReal_mul (by positivity), div_eq_mul_inv, mul_comm]
 
-private def hardyLocalEnergy {N : ℕ} (χ : Phys → ℝ) (U : Set Phys)
+/-- The localized energy density of electron `i`: `χ² |∇ᵢu|² + (|∇χ|² + 1_U) |u|²`. -/
+def hardyLocalEnergy {N : ℕ} (χ : Phys → ℝ) (U : Set Phys)
     (pos : SectorConfig N → Fin N → Phys) (u : SectorConfig N → ℂ)
     (d : Fin N → Fin 3 → SectorConfig N → ℂ) (i : Fin N) (q : SectorConfig N) : ℝ≥0∞ :=
   ENNReal.ofReal (χ (pos q i) ^ 2 * (∑ j, ‖d i j q‖ ^ 2) +
     (‖gradient χ (pos q i)‖ ^ 2 + U.indicator (fun _ => (1 : ℝ)) (pos q i)) * ‖u q‖ ^ 2)
 
-private theorem measurable_hardyLocalEnergy {N : ℕ} {χ : Phys → ℝ} {U : Set Phys}
+theorem measurable_hardyLocalEnergy {N : ℕ} {χ : Phys → ℝ} {U : Set Phys}
     (hχ : ContDiff ℝ ∞ χ) (hU : MeasurableSet U)
     {pos : SectorConfig N → Fin N → Phys} (hp : ∀ i, Measurable fun q => pos q i)
     {u : SectorConfig N → ℂ} (hu : Measurable u)
@@ -622,21 +615,20 @@ private theorem measurable_hardyLocalEnergy {N : ℕ} {χ : Phys → ℝ} {U : S
     (((((hg.measurable.comp (hp i)).norm.pow_const 2).add
       ((measurable_const.indicator hU).comp (hp i)))).mul (hu.norm.pow_const 2))
 
-
-private theorem hardy_sector_slice {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
+theorem hardy_sector_slice {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
     {U : Set Phys} (hU : MeasurableSet U) (hUD : U ⊆ hardyChartRegion S b)
     {χ : Phys → ℝ} (hχ : ContDiff ℝ ∞ χ) (hχc : HasCompactSupport χ)
     (hχD : tsupport χ ⊆ hardyChartRegion S b) (hone : ∀ y ∈ U, χ y = 1)
     {u : C(SectorConfig (N + 1), ℂ)} {d : Fin (N + 1) → Fin 3 → C(SectorConfig (N + 1), ℂ)}
-    (hd : HasSectorPhysicalGradient S u d) (i : Fin (N + 1)) (r : Fin N → Cell × Fin 2)
-    (hsmooth : ∀ s : Fin 2, ContDiff ℝ ∞ fun z => u (hardyPhysicalSlice S i r s z)) (a : Phys) :
-    let p := hardyChartPosition S b ∘ (Prod.fst : Cell × Fin 2 → Cell)
+    (hd : HasSectorGradient S u d) (i : Fin (N + 1)) (r : Fin N → Cell × Fin 2)
+    (hsmooth : ∀ s : Fin 2, ContDiff ℝ ∞ fun z => u (hardySlice S i r s z)) (a : Phys) :
+    let p := chartLift S b ∘ (Prod.fst : Cell × Fin 2 → Cell)
     let E := hardyLocalEnergy χ U (fun q j => p (q j)) u (fun j k => d j k) i
     (∫⁻ y, (p ⁻¹' U).indicator (fun t =>
       hardyPole a (p t) * ENNReal.ofReal (‖u (i.insertNth t r)‖ ^ 2)) y ∂spaceSpinMeasure S) ≤
       8 * (∫⁻ y, E (i.insertNth y r) ∂spaceSpinMeasure S) := by
   dsimp only
-  let P := hardyChartPosition S b
+  let P := chartLift S b
   let D := hardyChartRegion S b
   let p := P ∘ (Prod.fst : Cell × Fin 2 → Cell)
   let E := hardyLocalEnergy χ U (fun q j => p (q j)) u (fun j k => d j k) i
@@ -663,14 +655,14 @@ private theorem hardy_sector_slice {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
     ← lintegral_const_mul' 8 _ (by norm_num)]
   apply lintegral_mono
   intro s
-  let f := fun y => u (hardyPhysicalSlice S i r s y)
+  let f := fun y => u (hardySlice S i r s y)
   let A : Phys → ℝ≥0∞ := fun y => ENNReal.ofReal (‖f y‖ ^ 2 / ‖y - a‖ ^ 2)
   let Q : Phys → ℝ≥0∞ := fun y => ENNReal.ofReal
     (χ y ^ 2 * (‖gradient (Complex.re ∘ f) y‖ ^ 2 + ‖gradient (Complex.im ∘ f) y‖ ^ 2) +
       ‖gradient χ y‖ ^ 2 * ‖f y‖ ^ 2)
   have hleft (θ : Cell) : L (θ, s) = U.indicator A (P θ) := by
-    have hi : hardyPhysicalSlice S i r s (P θ) = i.insertNth (θ, s) r := by
-      unfold hardyPhysicalSlice
+    have hi : hardySlice S i r s (P θ) = i.insertNth (θ, s) r := by
+      unfold hardySlice
       rw [lift_hardyChartPosition]
     by_cases hθ : P θ ∈ U
     · unfold L
@@ -682,10 +674,10 @@ private theorem hardy_sector_slice {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
     · unfold L
       rw [Set.indicator_of_notMem (show (θ, s) ∉ p ⁻¹' U from hθ), Set.indicator_of_notMem hθ]
   have hright (θ : Cell) : Q (P θ) ≤ E (i.insertNth (θ, s) r) := by
-    have hi : hardyPhysicalSlice S i r s (P θ) = i.insertNth (θ, s) r := by
-      unfold hardyPhysicalSlice
+    have hi : hardySlice S i r s (P θ) = i.insertNth (θ, s) r := by
+      unfold hardySlice
       rw [lift_hardyChartPosition]
-    have hgrad := hardyPhysicalSlice_gradSq S hd i r s (P θ) (hsmooth s)
+    have hgrad := hardySlice_gradSq S hd i r s (P θ) (hsmooth s)
     dsimp only at hgrad
     unfold Q
     rw [hgrad, hi]
@@ -727,9 +719,8 @@ private theorem hardy_sector_slice {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
       · rw [Set.indicator_of_notMem hy, hzero y hy]
     _ ≤ _ := mul_le_mul_right (lintegral_mono hright) _
 
-
-/-- The two-tag observable with either an inserted center or the distinguished
-tag as center. The position-law density is applied when the observable is integrated. -/
+/-- The weighted sum of `|xⱼ - cᵢ|⁻²` over ordered pairs of electrons `i` in `K` and `j` in `U`,
+for centres `cᵢ`. -/
 def hardyPairObservable {ι : Type*} [Fintype ι] (ε : ℝ) (K U : Set Phys)
     (pos : ι → Phys) (center : ι → Phys) : ℝ≥0∞ :=
   ∑ i ∈ hardyWindowTags K pos, hardySpectatorWeight ε (hardySpectators U pos i).card *
@@ -748,32 +739,32 @@ private theorem hardyPairObservable_relative {ι : Type*} [Fintype ι] (ε : ℝ
   intro j _
   exact congrArg (fun t : ℝ => ENNReal.ofReal (t ^ 2)⁻¹) (norm_sub_rev (pos j) (pos i))
 
-/-- The localized kinetic and mass budget on the ordered space–spin sector. -/
-def hardySectorBudget {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ) (χ : Phys → ℝ) (U : Set Phys)
+/-- The integral of the localized energy density, summed over the electrons. -/
+def hardySectorEnergy {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ) (χ : Phys → ℝ) (U : Set Phys)
     (u : SectorConfig N → ℂ) (d : Fin N → Fin 3 → SectorConfig N → ℂ) : ℝ≥0∞ :=
-  ∫⁻ q, ∑ i, hardyLocalEnergy χ U (fun q i => hardyChartPosition S b (q i).1) u d i q
+  ∫⁻ q, ∑ i, hardyLocalEnergy χ U (fun q i => chartLift S b (q i).1) u d i q
     ∂fermionConfigMeasure S N
 
-/-- Both spectator bounds on a smooth periodic sector, using physical volume
-and Cartesian derivatives. The bounds hold at every inserted point. -/
+/-- For a smooth function the weighted sums of `|xⱼ - x|⁻²` and of `|xⱼ - xᵢ|⁻²` have integrals
+bounded by the localized energy, for every point `x`. -/
 theorem spectator_two_hardy_bounds_core {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
     {K U : Set Phys} (hK : MeasurableSet K) (hU : MeasurableSet U) (hKU : K ⊆ U)
     (hUD : U ⊆ hardyChartRegion S b) {χ : Phys → ℝ}
     (hχ : ContDiff ℝ ∞ χ) (hχc : HasCompactSupport χ)
     (hχD : tsupport χ ⊆ hardyChartRegion S b) (hone : ∀ y ∈ U, χ y = 1)
     {u : C(SectorConfig (N + 1), ℂ)} {d : Fin (N + 1) → Fin 3 → C(SectorConfig (N + 1), ℂ)}
-    (hd : HasSectorPhysicalGradient S u d)
+    (hd : HasSectorGradient S u d)
     (hsmooth : ∀ (i : Fin (N + 1)) (r : Fin N → Cell × Fin 2) (s : Fin 2),
-      ContDiff ℝ ∞ fun z => u (hardyPhysicalSlice S i r s z))
+      ContDiff ℝ ∞ fun z => u (hardySlice S i r s z))
     {ε : ℝ} (hε : 0 < ε) (x : Phys) :
     let C := 8 * ENNReal.ofReal (1 + 48 / (2 * ε) ^ 3)
-    let pos (q : SectorConfig (N + 1)) (i : Fin (N + 1)) := hardyChartPosition S b (q i).1
-    let Q := hardySectorBudget S b χ U u (fun i j => d i j)
+    let pos (q : SectorConfig (N + 1)) (i : Fin (N + 1)) := chartLift S b (q i).1
+    let Q := hardySectorEnergy S b χ U u (fun i j => d i j)
     ((∫⁻ q, hardyPairObservable ε K U (pos q) (fun _ => x) * ENNReal.ofReal (‖u q‖ ^ 2)
       ∂fermionConfigMeasure S (N + 1)) ≤ C * Q) ∧
     ((∫⁻ q, hardyPairObservable ε K U (pos q) (pos q) * ENNReal.ofReal (‖u q‖ ^ 2)
       ∂fermionConfigMeasure S (N + 1)) ≤ C * Q) := by
-  let p := hardyChartPosition S b ∘ (Prod.fst : Cell × Fin 2 → Cell)
+  let p := chartLift S b ∘ (Prod.fst : Cell × Fin 2 → Cell)
   have hp : Measurable p := (measurePreserving_hardyChartPosition S b).measurable.comp measurable_fst
   let E : Fin (N + 1) → SectorConfig (N + 1) → ℝ≥0∞ :=
     hardyLocalEnergy χ U (fun q i => p (q i)) (fun q => u q) (fun j k q => d j k q)
@@ -795,101 +786,61 @@ theorem spectator_two_hardy_bounds_core {N : ℕ} (S : Lattice) (b : Fin 3 → �
   · simp_rw [hardyPairObservable_relative]
     exact h.2
 
-
-private def hardyMomentumFactor {N : ℕ} (S : Lattice) (i : Fin N) (j : Fin 3)
-    (n : SectorFreq N) : ℂ :=
-  Complex.I * (S.momentum 0 (n i) j : ℂ)
-
-private def hardyTruncateC {N : ℕ} (S : Lattice) (M : ℕ) (f : SpaceSpinL2 S N) :
+/-- The trigonometric polynomial obtained by keeping the frequencies up to `M`. -/
+def hardyTruncateC {N : ℕ} (S : Lattice) (M : ℕ) (f : SpaceSpinL2 S N) :
     C(SectorConfig N, ℂ) :=
   ∑ s : SectorSpin N, ∑ n ∈ sectorCutoff N M, sectorCoeff S f s n • sectorModeContinuous S s n
 
-private def hardyTruncateGradC {N : ℕ} (S : Lattice) (M : ℕ) (f : SpaceSpinL2 S N)
+/-- The derivative of this trigonometric polynomial in the `j`-th coordinate of the electron `i`.
+-/
+def hardyTruncateGradC {N : ℕ} (S : Lattice) (M : ℕ) (f : SpaceSpinL2 S N)
     (i : Fin N) (j : Fin 3) : C(SectorConfig N, ℂ) :=
   ∑ s : SectorSpin N, ∑ n ∈ sectorCutoff N M,
-    (hardyMomentumFactor S i j n * sectorCoeff S f s n) • sectorModeContinuous S s n
+    (sectorGradFactor S i j n * sectorCoeff S f s n) • sectorModeContinuous S s n
 
-private theorem hardyTruncate_hasGradient {N : ℕ} (S : Lattice) (M : ℕ)
+theorem hardyTruncate_hasGradient {N : ℕ} (S : Lattice) (M : ℕ)
     (f : SpaceSpinL2 S N) :
-    HasSectorPhysicalGradient S (hardyTruncateC S M f) (hardyTruncateGradC S M f) := by
+    HasSectorGradient S (hardyTruncateC S M f) (hardyTruncateGradC S M f) := by
   intro i j q t
   simp only [hardyTruncateC, hardyTruncateGradC, ContinuousMap.sum_apply, ContinuousMap.smul_apply]
   apply HasDerivAt.fun_sum
   intro s _
   apply HasDerivAt.fun_sum
   intro n _
-  simpa [hardyMomentumFactor, mul_assoc, mul_left_comm] using
+  simpa [sectorGradFactor, mul_assoc, mul_left_comm] using
     (sectorMode_classicalGradient S s n i j q t).const_mul (sectorCoeff S f s n)
 
-private theorem hardyModeValue_expansion {N : ℕ} (S : Lattice) (s : SectorSpin N)
-    (n : SectorFreq N) (q : SectorConfig N) :
-    sectorModeValue S s n q =
-      ∏ i, ((constantOrbitalValue S * UnitAddTorus.mFourier (n i) (q i).1) *
-        (if (q i).2 = s i then (1 : ℂ) else 0)) := rfl
-
-private theorem hardyTruncate_smoothSlice {N : ℕ} (S : Lattice) (M : ℕ)
+theorem hardyTruncate_smoothSlice {N : ℕ} (S : Lattice) (M : ℕ)
     (f : SpaceSpinL2 S (N + 1)) (i : Fin (N + 1)) (r : Fin N → Cell × Fin 2) (s : Fin 2) :
-    ContDiff ℝ ∞ (fun y => hardyTruncateC S M f (hardyPhysicalSlice S i r s y)) := by
+    ContDiff ℝ ∞ (fun y => hardyTruncateC S M f (hardySlice S i r s y)) := by
   simp only [hardyTruncateC, ContinuousMap.sum_apply, ContinuousMap.smul_apply]
   apply ContDiff.sum
   intro t _
   apply ContDiff.sum
   intro n _
   apply ContDiff.const_smul
-  change ContDiff ℝ ∞ (fun y => sectorModeValue S t n (hardyPhysicalSlice S i r s y))
-  simp_rw [hardyModeValue_expansion]
+  change ContDiff ℝ ∞ (fun y => sectorModeValue S t n (hardySlice S i r s y))
+  simp_rw [sectorModeValue_eq]
   apply contDiff_prod
   intro k _
   rcases i.eq_self_or_eq_succAbove k with rfl | ⟨l, rfl⟩
-  · simp only [hardyPhysicalSlice, Fin.insertNth_apply_same]
+  · simp only [hardySlice, Fin.insertNth_apply_same]
     exact (contDiff_const.mul (Uniqueness.contDiff_lift_mFourier S (n k))).mul contDiff_const
-  · simp only [hardyPhysicalSlice, Fin.insertNth_apply_succAbove]
+  · simp only [hardySlice, Fin.insertNth_apply_succAbove]
     exact contDiff_const
 
-private theorem hardyMode_toLp {N : ℕ} (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) :
-    continuousSectorLp S (sectorModeContinuous S s n) = sectorMode S s n := by
-  apply Lp.ext
-  exact (ContinuousMap.coeFn_toLp (p := 2) (𝕜 := ℂ) (fermionConfigMeasure S N)
-    (sectorModeContinuous S s n)).trans (sectorMode_apply_ae S s n).symm
-
-private theorem hardyTruncate_toLp {N : ℕ} (S : Lattice) (M : ℕ) (f : SpaceSpinL2 S N) :
+theorem hardyTruncate_toLp {N : ℕ} (S : Lattice) (M : ℕ) (f : SpaceSpinL2 S N) :
     continuousSectorLp S (hardyTruncateC S M f) = sectorTruncate S M f := by
-  simp only [hardyTruncateC, sectorTruncate, map_sum, map_smul, hardyMode_toLp]
+  simp only [hardyTruncateC, sectorTruncate, map_sum, map_smul, continuousSectorLp_sectorMode]
 
-private theorem hardyCutoff_tendsto (N : ℕ) : Filter.Tendsto (sectorCutoff N) Filter.atTop Filter.atTop := by
-  apply tendsto_atTop_finset_of_monotone
-  · intro a b hab n hn
-    exact mem_sectorCutoff.mpr fun i j => (mem_sectorCutoff.mp hn i j).trans (by exact_mod_cast hab)
-  · intro n
-    let M := ∑ i, ∑ j, (n i j).natAbs
-    refine ⟨M, mem_sectorCutoff.mpr fun i j => ?_⟩
-    have h : (n i j).natAbs ≤ M :=
-      (Finset.single_le_sum (f := fun j => (n i j).natAbs) (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)).trans
-        (Finset.single_le_sum (f := fun i => ∑ j, (n i j).natAbs) (fun _ _ => Nat.zero_le _) (Finset.mem_univ i))
-    rw [← Int.natCast_natAbs]
-    exact_mod_cast h
-
-/-- The physical Cartesian gradient of an H¹ state, defined by the Fourier
-series with the (i p) multiplier. -/
+/-- The derivative of an `H¹` function in the coordinate `j` of electron `i`, defined by its
+Fourier series. -/
 def hardySectorGradient {N : ℕ} (S : Lattice) (f : SpaceSpinL2 S N)
     (i : Fin N) (j : Fin 3) : SpaceSpinL2 S N :=
   ∑ s : SectorSpin N, ∑' n : SectorFreq N,
-    (hardyMomentumFactor S i j n * sectorCoeff S f s n) • sectorMode S s n
+    (sectorGradFactor S i j n * sectorCoeff S f s n) • sectorMode S s n
 
-private theorem hardyMomentumFactor_norm_sq_le {N : ℕ} (S : Lattice) (i : Fin N) (j : Fin 3)
-    (n : SectorFreq N) : ‖hardyMomentumFactor S i j n‖ ^ 2 ≤ 1 + 2 * sectorSymbol S n := by
-  have h1 : (S.momentum 0 (n i) j) ^ 2 ≤ ∑ k, (S.momentum 0 (n i) k) ^ 2 :=
-    Finset.single_le_sum (fun k _ => sq_nonneg (S.momentum 0 (n i) k)) (Finset.mem_univ j)
-  have h2 : (∑ k, (S.momentum 0 (n i) k) ^ 2) ≤ ∑ l, ∑ k, (S.momentum 0 (n l) k) ^ 2 :=
-    Finset.single_le_sum (fun l _ => Finset.sum_nonneg fun k _ => sq_nonneg (S.momentum 0 (n l) k))
-      (Finset.mem_univ i)
-  simp only [hardyMomentumFactor, norm_mul, Complex.norm_I, Complex.norm_real, one_mul, Real.norm_eq_abs, sq_abs,
-    sectorSymbol, Lattice.kin, Finset.mul_sum]
-  have he (a : ℝ) : 2 * (1 / 2 * a ^ 2) = a ^ 2 := by ring
-  simp_rw [he]
-  linarith [h1.trans h2]
-
-private theorem hardyTruncateGrad_tendsto {N : ℕ} (S : Lattice)
+theorem hardyTruncateGrad_tendsto {N : ℕ} (S : Lattice)
     (f : SpaceSpinL2 S N) (hf : sectorMemH1 S f) (i : Fin N) (j : Fin 3) :
     Filter.Tendsto (fun M => continuousSectorLp S (hardyTruncateGradC S M f i j))
       Filter.atTop (nhds (hardySectorGradient S f i j)) := by
@@ -904,29 +855,18 @@ private theorem hardyTruncateGrad_tendsto {N : ℕ} (S : Lattice)
     intro n m hnm c c'
     simp [V, LinearIsometry.toSpanSingleton_apply, inner_smul_left, inner_smul_right,
       orthonormal_iff_ite.mp (hn s), hnm]
-  let c s n := hardyMomentumFactor S i j n * sectorCoeff S f s n
+  let c s n := sectorGradFactor S i j n * sectorCoeff S f s n
   have hsum (s : SectorSpin N) : Summable fun n => V s n (c s n) := by
     rw [(hV s).summable_iff_norm_sq_summable (c s)]
     apply Summable.of_nonneg_of_le (fun _ => sq_nonneg _) _ (hf s)
     intro n
     simp only [c, norm_mul, mul_pow]
-    exact mul_le_mul_of_nonneg_right (hardyMomentumFactor_norm_sq_le S i j n) (sq_nonneg _)
+    exact mul_le_mul_of_nonneg_right (sectorGradFactor_normSq_le S i j n) (sq_nonneg _)
   have h := tendsto_finsetSum (Finset.univ : Finset (SectorSpin N))
-    (fun s _ => (hsum s).hasSum.comp (hardyCutoff_tendsto N))
+    (fun s _ => (hsum s).hasSum.comp (sectorCutoff_tendsto N))
   simpa only [hardyTruncateGradC, map_sum, map_smul,
-    hardyMode_toLp, V, LinearIsometry.toSpanSingleton_apply, c, hardySectorGradient,
+    continuousSectorLp_sectorMode, V, LinearIsometry.toSpanSingleton_apply, c, hardySectorGradient,
     Function.comp_apply] using h
-
-private theorem hardy_lintegral_norm_sq {α : Type*} [MeasurableSpace α] {μ : Measure α}
-    (f : Lp ℂ 2 μ) :
-    (∫⁻ q, ENNReal.ofReal (‖f q‖ ^ 2) ∂μ) = ENNReal.ofReal (‖f‖ ^ 2) := by
-  rw [← ofReal_integral_eq_lintegral_ofReal
-    ((Lp.memLp f).integrable_norm_pow (by norm_num : (2 : ℕ) ≠ 0))
-    (ae_of_all _ fun _ => by positivity)]
-  congr 1
-  let : InnerProductSpace ℝ ℂ := InnerProductSpace.complexToReal
-  rw [← real_inner_self_eq_norm_sq, L2.inner_def]
-  simp_rw [real_inner_self_eq_norm_sq]
 
 private theorem hardy_continuous_weighted_sq {α : Type*} [MeasurableSpace α] {μ : Measure α}
     [IsFiniteMeasure μ] {a : α → ℝ} (ha : Measurable a) {B : ℝ} (hB : ∀ q, ‖a q‖ ≤ B) :
@@ -948,7 +888,7 @@ private theorem hardy_continuous_weighted_sq {α : Type*} [MeasurableSpace α] {
     exact Lp.norm_smul_le A (f - g)
   have heq (f : Lp ℂ 2 μ) :
       (∫⁻ q, ENNReal.ofReal (a q ^ 2 * ‖f q‖ ^ 2) ∂μ) = ENNReal.ofReal (‖T f‖ ^ 2) := by
-    rw [← hardy_lintegral_norm_sq (T f)]
+    rw [← lintegral_ofReal_norm_sq_Lp (T f)]
     apply lintegral_congr_ae
     filter_upwards [Lp.coeFn_lpSMul (r := 2) A f, hm.coeFn_toLp] with q hq hqa
     rw [show (T f) q = a q • f q from hq.trans (congrArg (· • f q) hqa)]
@@ -956,16 +896,15 @@ private theorem hardy_continuous_weighted_sq {α : Type*} [MeasurableSpace α] {
   simp_rw [heq]
   exact ⟨ENNReal.continuous_ofReal.comp (hT.norm.pow 2), fun _ => ENNReal.ofReal_lt_top⟩
 
-
-private theorem hardy_budget_tendsto {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ) {χ : Phys → ℝ}
+theorem hardy_lintegral_tendsto {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ) {χ : Phys → ℝ}
     (hχ : ContDiff ℝ ∞ χ) (hχc : HasCompactSupport χ) {U : Set Phys} (hU : MeasurableSet U)
     {uM : ℕ → SpaceSpinL2 S N} {dM : ℕ → Fin N → Fin 3 → SpaceSpinL2 S N}
     {u : SpaceSpinL2 S N} {d : Fin N → Fin 3 → SpaceSpinL2 S N}
     (hu : Tendsto uM atTop (𝓝 u)) (hd : ∀ i j, Tendsto (fun M => dM M i j) atTop (𝓝 (d i j))) :
-    Tendsto (fun M => hardySectorBudget S b χ U (uM M) (fun i j => dM M i j))
-      atTop (𝓝 (hardySectorBudget S b χ U u (fun i j => d i j))) ∧
-    hardySectorBudget S b χ U u (fun i j => d i j) < ⊤ := by
-  let pos (i : Fin N) (q : SectorConfig N) := hardyChartPosition S b (q i).1
+    Tendsto (fun M => hardySectorEnergy S b χ U (uM M) (fun i j => dM M i j))
+      atTop (𝓝 (hardySectorEnergy S b χ U u (fun i j => d i j))) ∧
+    hardySectorEnergy S b χ U u (fun i j => d i j) < ⊤ := by
+  let pos (i : Fin N) (q : SectorConfig N) := chartLift S b (q i).1
   have hp (i : Fin N) : Measurable (pos i) :=
     ((measurePreserving_hardyChartPosition S b).measurable.comp measurable_fst).comp
       (measurable_pi_apply (X := fun _ : Fin N => Cell × Fin 2) i)
@@ -996,7 +935,7 @@ private theorem hardy_budget_tendsto {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
   have hBcont (i : Fin N) : Continuous (I (B i)) ∧ ∀ g, I (B i) g < ⊤ :=
     hardy_continuous_weighted_sq (hBm i) (hBd i)
   have hexpand (g : SpaceSpinL2 S N) (G : Fin N → Fin 3 → SpaceSpinL2 S N) :
-      hardySectorBudget S b χ U g (fun i j => G i j) =
+      hardySectorEnergy S b χ U g (fun i j => G i j) =
         ∑ i, ((∑ j, I (A i) (G i j)) + I (B i) g) := by
     have hm (i : Fin N) : AEMeasurable
         (hardyLocalEnergy χ U (fun q i => pos i q) g (fun j k => G j k) i) μ := by
@@ -1014,7 +953,7 @@ private theorem hardy_budget_tendsto {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
         Measurable fun q => ENNReal.ofReal (A i q ^ 2 * ‖G i j q‖ ^ 2) :=
       (((hχ.continuous.measurable.comp (hp i)).pow_const 2).mul
         ((Lp.stronglyMeasurable (G i j)).measurable.norm.pow_const 2)).ennreal_ofReal
-    unfold hardySectorBudget
+    unfold hardySectorEnergy
     rw [lintegral_finsetSum _ (fun i _ => (measurable_hardyLocalEnergy hχ hU hp
       (Lp.stronglyMeasurable g).measurable (fun j k => (Lp.stronglyMeasurable (G j k)).measurable) i))]
     apply Finset.sum_congr rfl
@@ -1031,8 +970,7 @@ private theorem hardy_budget_tendsto {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
   · exact ENNReal.sum_lt_top.mpr fun i _ =>
       ENNReal.add_lt_top.mpr ⟨ENNReal.sum_lt_top.mpr fun j _ => (hAcont i).2 _, (hBcont i).2 _⟩
 
-
-private theorem measurable_hardyPairObservable {α ι : Type*} [MeasurableSpace α] [Fintype ι]
+theorem measurable_hardyPairObservable {α ι : Type*} [MeasurableSpace α] [Fintype ι]
     {ε : ℝ} {K U : Set Phys} (hK : MeasurableSet K) (hU : MeasurableSet U)
     {pos center : α → ι → Phys} (hp : ∀ i, Measurable fun q => pos q i)
     (hc : ∀ i, Measurable fun q => center q i) :
@@ -1102,21 +1040,52 @@ private theorem hardy_limit_of_observable_bounds {α : Type*} [MeasurableSpace �
     _ = C * Q :=
       (ENNReal.Tendsto.const_mul (hE.comp hφ.tendsto_atTop) (Or.inr hC)).liminf_eq
 
-
-private theorem hardySectorBudget_congr {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
+private theorem hardySector_lintegral_congr {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
     (χ : Phys → ℝ) (U : Set Phys) {u v : SectorConfig N → ℂ}
     {d e : Fin N → Fin 3 → SectorConfig N → ℂ}
     (hu : u =ᵐ[fermionConfigMeasure S N] v)
     (hd : ∀ i j, d i j =ᵐ[fermionConfigMeasure S N] e i j) :
-    hardySectorBudget S b χ U u d = hardySectorBudget S b χ U v e := by
+    hardySectorEnergy S b χ U u d = hardySectorEnergy S b χ U v e := by
   have h : ∀ᵐ q ∂fermionConfigMeasure S N, ∀ i j, d i j q = e i j q :=
     ae_all_iff.mpr fun i => ae_all_iff.mpr fun j => hd i j
   apply lintegral_congr_ae
   filter_upwards [hu, h] with q hq hg
   simp [hardyLocalEnergy, hq, hg]
 
-/-- The fixed-center and relative-pole bounds for a single vector in the
-physical many-electron H¹ sector. -/
+/-- A bound for the truncated Fourier series of `f` with a constant that does not depend on the
+truncation holds for `f`. -/
+theorem hardy_bound_of_truncations {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ) {U : Set Phys}
+    (hU : MeasurableSet U) {χ : Phys → ℝ} (hχ : ContDiff ℝ ∞ χ) (hχc : HasCompactSupport χ)
+    (f : SpaceSpinL2 S N) (hf : sectorMemH1 S f) {O : SectorConfig N → ℝ≥0∞} (hO : Measurable O)
+    (hOfin : ∀ q, O q ≠ ⊤) {C : ℝ≥0∞} (hC : C ≠ ⊤)
+    (h : ∀ M, (∫⁻ q, O q * ENNReal.ofReal (‖hardyTruncateC S M f q‖ ^ 2)
+        ∂fermionConfigMeasure S N) ≤ C * hardySectorEnergy S b χ U (hardyTruncateC S M f)
+          (fun i j => hardyTruncateGradC S M f i j)) :
+    (∫⁻ q, O q * ENNReal.ofReal (‖f q‖ ^ 2) ∂fermionConfigMeasure S N) ≤
+      C * hardySectorEnergy S b χ U f (fun i j => hardySectorGradient S f i j) := by
+  let μ := fermionConfigMeasure S N
+  let u M := hardyTruncateC S M f
+  let d M := hardyTruncateGradC S M f
+  let fM M := continuousSectorLp S (u M)
+  let DM M (i : Fin N) (j : Fin 3) := continuousSectorLp S (d M i j)
+  have hL2 : Tendsto fM atTop (𝓝 f) :=
+    (show fM = _ from funext fun M => hardyTruncate_toLp S M f) ▸ sectorTruncate_tendsto_L2 S f
+  apply hardy_limit_of_observable_bounds hL2 hO hOfin
+    (hardy_lintegral_tendsto S b hχ hχc hU hL2 (hardyTruncateGrad_tendsto S f hf)).1 hC
+  intro M
+  have hu := ContinuousMap.coeFn_toLp (p := 2) (𝕜 := ℂ) μ (u M)
+  have hO' : (∫⁻ q, O q * ENNReal.ofReal (‖fM M q‖ ^ 2) ∂μ) =
+      ∫⁻ q, O q * ENNReal.ofReal (‖u M q‖ ^ 2) ∂μ := by
+    apply lintegral_congr_ae
+    filter_upwards [hu] with q hq
+    exact congrArg (fun z : ℂ => O q * ENNReal.ofReal (‖z‖ ^ 2)) hq
+  have hE : hardySectorEnergy S b χ U (fM M) (fun i j => DM M i j) =
+      hardySectorEnergy S b χ U (u M) (fun i j => d M i j) :=
+    hardySector_lintegral_congr S b χ U hu
+      (fun i j => ContinuousMap.coeFn_toLp (p := 2) (𝕜 := ℂ) μ (d M i j))
+  exact hO'.le.trans ((h M).trans_eq (congrArg (C * ·) hE.symm))
+
+/-- The two bounds for a function in `H¹`. -/
 theorem spectator_two_hardy_bounds_state {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
     {K U : Set Phys} (hK : MeasurableSet K) (hU : MeasurableSet U) (hKU : K ⊆ U)
     (hUD : U ⊆ hardyChartRegion S b) {χ : Phys → ℝ}
@@ -1125,8 +1094,8 @@ theorem spectator_two_hardy_bounds_state {N : ℕ} (S : Lattice) (b : Fin 3 → 
     (f : SpaceSpinL2 S N) (hf : sectorMemH1 S f)
     {ε : ℝ} (hε : 0 < ε) (x : Phys) :
     let C := 8 * ENNReal.ofReal (1 + 48 / (2 * ε) ^ 3)
-    let pos (q : SectorConfig N) (i : Fin N) := hardyChartPosition S b (q i).1
-    let Q := hardySectorBudget S b χ U f (fun i j => hardySectorGradient S f i j)
+    let pos (q : SectorConfig N) (i : Fin N) := chartLift S b (q i).1
+    let Q := hardySectorEnergy S b χ U f (fun i j => hardySectorGradient S f i j)
     ((∫⁻ q, hardyPairObservable ε K U (pos q) (fun _ => x) * ENNReal.ofReal (‖f q‖ ^ 2)
       ∂fermionConfigMeasure S N) ≤ C * Q) ∧
     ((∫⁻ q, hardyPairObservable ε K U (pos q) (pos q) * ENNReal.ofReal (‖f q‖ ^ 2)
@@ -1134,65 +1103,33 @@ theorem spectator_two_hardy_bounds_state {N : ℕ} (S : Lattice) (b : Fin 3 → 
   cases N with
   | zero => simp [hardyPairObservable, hardyWindowTags, Finset.univ_eq_empty]
   | succ n =>
-    let N := n + 1
-    let μ := fermionConfigMeasure S N
-    let pos (q : SectorConfig N) (i : Fin N) := hardyChartPosition S b (q i).1
-    let C := 8 * ENNReal.ofReal (1 + 48 / (2 * ε) ^ 3)
-    let u M := hardyTruncateC S M f
-    let d M := hardyTruncateGradC S M f
-    let fM M := continuousSectorLp S (u M)
-    let DM M (i : Fin N) (j : Fin 3) := continuousSectorLp S (d M i j)
-    let Q := hardySectorBudget S b χ U f (fun i j => hardySectorGradient S f i j)
-    let EM M := hardySectorBudget S b χ U (fM M) (fun i j => DM M i j)
-    have hC : C ≠ ⊤ := (ENNReal.mul_lt_top (by norm_num) ENNReal.ofReal_lt_top).ne
-    have hM (M : ℕ) : fM M = sectorTruncate S M f := hardyTruncate_toLp S M f
-    have hL2 : Tendsto fM atTop (𝓝 f) :=
-      (show fM = _ from funext hM) ▸ sectorTruncate_tendsto_L2 S f
-    have hE : Tendsto EM atTop (𝓝 Q) :=
-      (hardy_budget_tendsto S b hχ hχc hU hL2 (hardyTruncateGrad_tendsto S f hf)).1
-    have hEeq (M : ℕ) : EM M = hardySectorBudget S b χ U (u M) (fun i j => d M i j) :=
-      hardySectorBudget_congr S b χ U
-        (ContinuousMap.coeFn_toLp (p := 2) (𝕜 := ℂ) μ (u M))
-        (fun i j => ContinuousMap.coeFn_toLp (p := 2) (𝕜 := ℂ) μ (d M i j))
-    have haeq (M : ℕ) (O : SectorConfig N → ℝ≥0∞) :
-        (∫⁻ q, O q * ENNReal.ofReal (‖fM M q‖ ^ 2) ∂μ) =
-          ∫⁻ q, O q * ENNReal.ofReal (‖u M q‖ ^ 2) ∂μ := by
-      apply lintegral_congr_ae
-      filter_upwards [ContinuousMap.coeFn_toLp (p := 2) (𝕜 := ℂ) μ (u M)] with q hq
-      exact congrArg (fun z : ℂ => O q * ENNReal.ofReal (‖z‖ ^ 2)) hq
+    let pos (q : SectorConfig (n + 1)) (i : Fin (n + 1)) := chartLift S b (q i).1
+    have hC : 8 * ENNReal.ofReal (1 + 48 / (2 * ε) ^ 3) ≠ ⊤ :=
+      (ENNReal.mul_lt_top (by norm_num) ENNReal.ofReal_lt_top).ne
     have hp i : Measurable fun q => pos q i :=
       ((measurePreserving_hardyChartPosition S b).measurable.comp measurable_fst).comp
-        (measurable_pi_apply (X := fun _ : Fin N => Cell × Fin 2) i)
+        (measurable_pi_apply (X := fun _ : Fin (n + 1) => Cell × Fin 2) i)
     have hSmooth (M : ℕ) := spectator_two_hardy_bounds_core S b hK hU hKU hUD
       hχ hχc hχD hone (hardyTruncate_hasGradient S M f) (hardyTruncate_smoothSlice S M f) hε x
-    constructor
-    · apply hardy_limit_of_observable_bounds hL2
+    exact ⟨hardy_bound_of_truncations S b hU hχ hχc f hf
         (measurable_hardyPairObservable hK hU hp (fun _ => measurable_const))
-        (fun q => hardyPairObservable_ne_top ε K U (pos q) _) hE hC
-      intro M
-      rw [haeq, hEeq]
-      exact (hSmooth M).1
-    · apply hardy_limit_of_observable_bounds hL2 (measurable_hardyPairObservable hK hU hp hp)
-        (fun q => hardyPairObservable_ne_top ε K U (pos q) _) hE hC
-      intro M
-      rw [haeq, hEeq]
-      exact (hSmooth M).2
+        (fun q => hardyPairObservable_ne_top ε K U (pos q) _) hC fun M => (hSmooth M).1,
+      hardy_bound_of_truncations S b hU hχ hχc f hf (measurable_hardyPairObservable hK hU hp hp)
+        (fun q => hardyPairObservable_ne_top ε K U (pos q) _) hC fun M => (hSmooth M).2⟩
 
-/-- The two inverse-square estimates for a mixture of H¹ states in the same
-sector. The mixture weights occur once, after the position-law integral and
-after the configuration integral defining the local kinetic and mass budget. -/
+/-- The two bounds for a countable mixture of functions in `H¹`. -/
 theorem spectator_two_hardy_bounds {N : ℕ} {ι : Type*} [Countable ι] (S : Lattice)
     (b : Fin 3 → ℝ) {K U : Set Phys} (hK : MeasurableSet K) (hU : MeasurableSet U)
     (hKU : K ⊆ U) (hUD : U ⊆ hardyChartRegion S b) {χ : Phys → ℝ}
     (hχ : ContDiff ℝ ∞ χ) (hχc : HasCompactSupport χ)
     (hχD : tsupport χ ⊆ hardyChartRegion S b) (hone : ∀ y ∈ U, χ y = 1)
     (w : ι → ℝ≥0∞) (f : ι → SpaceSpinL2 S N) (hf : ∀ r, sectorMemH1 S (f r))
-    (hQ : (∑' r, w r * hardySectorBudget S b χ U (f r)
+    (hQ : (∑' r, w r * hardySectorEnergy S b χ U (f r)
       (fun i j => hardySectorGradient S (f r) i j)) < ⊤)
     {ε : ℝ} (hε : 0 < ε) :
     let C := 8 * ENNReal.ofReal (1 + 48 / (2 * ε) ^ 3)
-    let pos (q : SectorConfig N) (i : Fin N) := hardyChartPosition S b (q i).1
-    let Q := ∑' r, w r * hardySectorBudget S b χ U (f r)
+    let pos (q : SectorConfig N) (i : Fin N) := chartLift S b (q i).1
+    let Q := ∑' r, w r * hardySectorEnergy S b χ U (f r)
       (fun i j => hardySectorGradient S (f r) i j)
     ∀ x ∈ K,
       (∑' r, w r * (∫⁻ q, hardyPairObservable ε K U (pos q) (fun _ => x) *
@@ -1206,21 +1143,19 @@ theorem spectator_two_hardy_bounds {N : ℕ} {ι : Type*} [Countable ι] (S : La
   obtain ⟨hfix, hrel⟩ := hardy_spectator_countable_mixture w _ _ _ (fun r => (h r).1) (fun r => (h r).2)
   exact ⟨hfix, hrel, ENNReal.mul_lt_top (ENNReal.mul_lt_top (by norm_num) ENNReal.ofReal_lt_top) hQ⟩
 
-
-
-/-- Expansion of the local budget with each integral, sum, and product explicit. -/
-theorem hardySectorBudget_expansion {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
+/-- The localized energy written out. -/
+theorem hardySectorEnergy_expansion {N : ℕ} (S : Lattice) (b : Fin 3 → ℝ)
     (χ : Phys → ℝ) (U : Set Phys) (u : SectorConfig N → ℂ)
     (d : Fin N → Fin 3 → SectorConfig N → ℂ) :
-    hardySectorBudget S b χ U u d =
+    hardySectorEnergy S b χ U u d =
       (∫⁻ q, (∑ i, ENNReal.ofReal
-        (χ (hardyChartPosition S b (q i).1) ^ 2 * (∑ j, ‖d i j q‖ ^ 2) +
-        (‖gradient χ (hardyChartPosition S b (q i).1)‖ ^ 2 +
-          U.indicator (fun _ => (1 : ℝ)) (hardyChartPosition S b (q i).1)) * ‖u q‖ ^ 2))
+        (χ (chartLift S b (q i).1) ^ 2 * (∑ j, ‖d i j q‖ ^ 2) +
+        (‖gradient χ (chartLift S b (q i).1)‖ ^ 2 +
+          U.indicator (fun _ => (1 : ℝ)) (chartLift S b (q i).1)) * ‖u q‖ ^ 2))
         ∂fermionConfigMeasure S N) := rfl
 
-/-- In a finite normalized mixture the local budget is finite for every H¹
-sector vector. This yields the two bounds without a separate budget premise. -/
+/-- For a finite mixture the localized energy is finite, so both bounds hold without further
+assumptions. -/
 theorem spectator_two_hardy_bounds_finite {N : ℕ} {ι : Type*} [Fintype ι] (S : Lattice)
     (b : Fin 3 → ℝ) {K U : Set Phys} (hK : MeasurableSet K) (hU : MeasurableSet U)
     (hKU : K ⊆ U) (hUD : U ⊆ hardyChartRegion S b) {χ : Phys → ℝ}
@@ -1229,8 +1164,8 @@ theorem spectator_two_hardy_bounds_finite {N : ℕ} {ι : Type*} [Fintype ι] (S
     (w : ι → ℝ≥0∞) (hw : (∑ r, w r) = 1) (f : ι → SpaceSpinL2 S N)
     (hf : ∀ r, sectorMemH1 S (f r)) {ε : ℝ} (hε : 0 < ε) :
     let C := 8 * ENNReal.ofReal (1 + 48 / (2 * ε) ^ 3)
-    let pos (q : SectorConfig N) (i : Fin N) := hardyChartPosition S b (q i).1
-    let Q := ∑ r, w r * hardySectorBudget S b χ U (f r)
+    let pos (q : SectorConfig N) (i : Fin N) := chartLift S b (q i).1
+    let Q := ∑ r, w r * hardySectorEnergy S b χ U (f r)
       (fun i j => hardySectorGradient S (f r) i j)
     ∀ x ∈ K,
       (∑ r, w r * (∫⁻ q, hardyPairObservable ε K U (pos q) (fun _ => x) *
@@ -1239,18 +1174,17 @@ theorem spectator_two_hardy_bounds_finite {N : ℕ} {ι : Type*} [Fintype ι] (S
           ENNReal.ofReal (‖f r q‖ ^ 2) ∂fermionConfigMeasure S N)) ≤ C * Q ∧
       C * Q < ⊤ := by
   classical
-  have hQ (r : ι) : hardySectorBudget S b χ U (f r) (fun i j => hardySectorGradient S (f r) i j) < ⊤ :=
-    (hardy_budget_tendsto S b hχ hχc hU (tendsto_const_nhds (x := f r))
+  have hQ (r : ι) : hardySectorEnergy S b χ U (f r) (fun i j => hardySectorGradient S (f r) i j) < ⊤ :=
+    (hardy_lintegral_tendsto S b hχ hχc hU (tendsto_const_nhds (x := f r))
       (fun i j => tendsto_const_nhds (x := hardySectorGradient S (f r) i j))).2
   have hwfin : ∀ r, w r < ⊤ := by
     have hh : (∑ r, w r) < ⊤ := by rw [hw]; exact ENNReal.one_lt_top
     exact fun r => ENNReal.sum_lt_top.mp hh r (Finset.mem_univ r)
-  have hfin : (∑' r, w r * hardySectorBudget S b χ U (f r)
+  have hfin : (∑' r, w r * hardySectorEnergy S b χ U (f r)
       (fun i j => hardySectorGradient S (f r) i j)) < ⊤ := by
     rw [tsum_fintype]
     exact ENNReal.sum_lt_top.mpr fun r _ => ENNReal.mul_lt_top (hwfin r) (hQ r)
   simpa only [tsum_fintype] using
     spectator_two_hardy_bounds S b hK hU hKU hUD hχ hχc hχD hone w f hf hfin hε
-
 
 end ThermalCrystals

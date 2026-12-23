@@ -1,35 +1,24 @@
-import ThermalCrystals.ProbeFree
-import ThermalCrystals.KatoLp
-import ThermalCrystals.Rellich
-import ThermalCrystals.H1Basics
+module
 
-/-!
-# Measurable Bloch densities and representative fidelity
+public import ThermalCrystals.FreeElectrons
+public import ThermalCrystals.KatoLp
+public import ThermalCrystals.Rellich
+public import ThermalCrystals.H1Basics
 
-The fixed Eigenbasis fields are invariant under
-changes on cell-null sets; its pointwise fibreDensity is not. The a.e. facts
-below distinguish this issue from spectral basis independence.
--/
+/-! Measurability of the density of the Bloch fibres in the quasimomentum. The integrals of the
+fibre densities over measurable sets determine a jointly measurable density, and the
+eigenfunctions can be changed on null sets so that their series converges to it at every point. -/
 
 open MeasureTheory Filter Set Topology Complex
 open scoped ENNReal InnerProductSpace ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.MeasurableEigen
 
 /-- The cell Haar measure has no point masses. -/
 theorem cell_singleton (θ : Cell) : μcell {θ} = 0 := by
-  letI : NullSingletonClass (AddCircle.haarAddCircle : Measure UnitAddCircle) := by infer_instance
+  let : NullSingletonClass (AddCircle.haarAddCircle : Measure UnitAddCircle) := by infer_instance
   change (Measure.pi (fun _ : Fin 3 => (AddCircle.haarAddCircle : Measure UnitAddCircle))) {θ} = 0
   exact measure_singleton θ
-
-/-- Replacing one value does not change the a.e. class. -/
-theorem replace_ae (f : Cell → ℂ) (θ₀ : Cell) (c : ℂ) :
-    (fun θ => if θ = θ₀ then c else f θ) =ᵐ[μcell] f := by
-  have h : ∀ᵐ θ ∂μcell, θ ≠ θ₀ := by
-    rw [ae_iff]
-    simpa only [not_not, Set.setOf_eq_eq_singleton] using cell_singleton θ₀
-  filter_upwards [h] with θ hθ
-  exact if_neg hθ
 
 /-- H¹ membership is invariant under a.e. equality. -/
 theorem memH1_congr_ae {f g : Cell → ℂ} (h : f =ᵐ[μcell] g) (hf : MemH1 f) : MemH1 g := by
@@ -80,23 +69,6 @@ theorem isWeakEigen_congr_ae {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → �
   rw [← form_congr_ae L v κ h (Filter.EventuallyEq.rfl : ψ =ᵐ[μcell] ψ),
     ← inner2_congr_ae h (Filter.EventuallyEq.rfl : ψ =ᵐ[μcell] ψ)]
   exact hf.2 ψ hψ
-
-/-- Replace every orbital's value at one cell point, retaining its eigenvalue. -/
-def changeAt {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E : Eigenbasis L v κ) (θ₀ : Cell) (b : ℕ → ℂ) : Eigenbasis L v κ where
-  φ i θ := if θ = θ₀ then b i else E.φ i θ
-  ε := E.ε
-  memL2 i := MemLp.ae_eq (replace_ae (E.φ i) θ₀ (b i)).symm (E.memL2 i)
-  orthonormal i j := by
-    rw [inner2_congr_ae (replace_ae (E.φ i) θ₀ (b i)) (replace_ae (E.φ j) θ₀ (b j))]
-    exact E.orthonormal i j
-  complete f hf hperp := by
-    apply E.complete f hf
-    intro i
-    rw [← inner2_congr_ae (replace_ae (E.φ i) θ₀ (b i))
-      (Filter.EventuallyEq.rfl : f =ᵐ[μcell] f)]
-    exact hperp i
-  eigen i := isWeakEigen_congr_ae (replace_ae (E.φ i) θ₀ (b i)).symm (E.eigen i)
 
 /-- A nonnegative integrable series with summable integral masses is summable
 almost everywhere, integrable, and may be integrated termwise. -/
@@ -152,8 +124,8 @@ theorem integral_orbital_norm_sq {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 �
     simpa using E.orthonormal i i)
   exact_mod_cast hh
 
-/-- Summable occupations give an honest L¹ fibre density and a.e. convergence
-of its defining nonnegative series. -/
+/-- If the occupations are summable, the series for the fibre density converges almost everywhere
+to an integrable function, whose integral is the sum of the occupations. -/
 theorem fibreDensity_integrable_of_summable {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (β μ : ℝ) (hs : Summable (fun i => fd β μ (E.ε i))) :
     (∀ᵐ θ ∂μcell, Summable (fun i => fd β μ (E.ε i) * ‖E.φ i θ‖ ^ 2)) ∧
@@ -172,8 +144,8 @@ theorem fibreDensity_integrable_of_summable {L : Lattice} {v : Cell → ℝ} {κ
   refine ⟨h.1, h.2.1, ?_⟩
   exact h.2.2.tsum_eq.symm.trans (congrArg tsum he)
 
-/-- Replace every orbital by a chosen a.e. equal function. All canonical
-Eigenbasis fields are transported, without changing eigenvalues. -/
+/-- The eigenbasis with each eigenfunction replaced by a function that agrees with it almost
+everywhere. -/
 def withOrbitals {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (ψ : ℕ → Cell → ℂ) (hψ : ∀ i, ψ i =ᵐ[μcell] E.φ i) :
     Eigenbasis L v κ where
@@ -186,50 +158,24 @@ def withOrbitals {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     exact hperp i)
   eigen i := isWeakEigen_congr_ae (hψ i).symm (E.eigen i)
 
-/-- Reset all orbitals to zero on the common null exceptional set where their
-weighted density series does not converge. -/
-def summableRepresentative {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E : Eigenbasis L v κ) (β μ : ℝ) (hs : Summable (fun i => fd β μ (E.ε i))) :
-    Eigenbasis L v κ := by
-  classical
-  exact withOrbitals E
-    (fun i θ => if Summable (fun j => fd β μ (E.ε j) * ‖E.φ j θ‖ ^ 2) then E.φ i θ else 0)
-    (fun i => by
-      filter_upwards [(fibreDensity_integrable_of_summable E β μ hs).1] with θ hθ
-      exact if_pos hθ)
-
-/-- The fixed all-point summability field can be satisfied by representative
-repair; no change to Eigenbasis or BlochFDRep is required. -/
-theorem summableRepresentative_summable {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E : Eigenbasis L v κ) (β μ : ℝ) (hs : Summable (fun i => fd β μ (E.ε i))) (θ : Cell) :
-    Summable (fun i => fd β μ ((summableRepresentative E β μ hs).ε i) *
-      ‖(summableRepresentative E β μ hs).φ i θ‖ ^ 2) := by
-  by_cases hθ : Summable (fun i => fd β μ (E.ε i) * ‖E.φ i θ‖ ^ 2)
-  · simpa only [summableRepresentative, withOrbitals, if_pos hθ] using hθ
-  · simp only [summableRepresentative, withOrbitals, if_neg hθ, norm_zero, zero_pow (by decide : 2 ≠ 0),
-      mul_zero]
-    exact summable_zero
-
-/-- A jointly measurable real density representative obtained from the
-Radon–Nikodym derivative of a finite kernel against cell Haar measure. -/
+/-- A jointly measurable density of a finite kernel with respect to the measure on the cell. -/
 def kernelDensity {α : Type*} [MeasurableSpace α]
     (K : ProbabilityTheory.Kernel α Cell) (a : α) (θ : Cell) : ℝ :=
   (K.rnDeriv (ProbabilityTheory.Kernel.const α μcell) a θ).toReal
 
-/-- Joint measurability is supplied by the kernel Radon–Nikodym theorem,
-not by selecting representatives independently in each fibre. -/
+/-- This density is jointly measurable. -/
 theorem kernelDensity_measurable {α : Type*} [MeasurableSpace α]
     (K : ProbabilityTheory.Kernel α Cell) :
     Measurable (fun p : α × Cell => kernelDensity K p.1 p.2) :=
   (K.measurable_rnDeriv (ProbabilityTheory.Kernel.const α μcell)).ennreal_toReal
 
-/-- The chosen representative is nonnegative at every point. -/
+/-- This density is nonnegative at every point. -/
 theorem kernelDensity_nonneg {α : Type*} [MeasurableSpace α]
     (K : ProbabilityTheory.Kernel α Cell) (a : α) (θ : Cell) : 0 ≤ kernelDensity K a θ :=
   ENNReal.toReal_nonneg
 
-/-- On each fibre, the kernel derivative agrees a.e. with every nonnegative
-integrable density representing that same measure. -/
+/-- If the measure at `a` has the nonnegative integrable density `f`, then the density of the
+kernel at `a` agrees with `f` almost everywhere. -/
 theorem kernelDensity_ae {α : Type*} [MeasurableSpace α]
     (K : ProbabilityTheory.Kernel α Cell) [ProbabilityTheory.IsFiniteKernel K]
     (a : α) {f : Cell → ℝ} (hf : Integrable f μcell) (hn : ∀ θ, 0 ≤ f θ)
@@ -245,8 +191,8 @@ theorem kernelDensity_ae {α : Type*} [MeasurableSpace α]
   change (K.rnDeriv (ProbabilityTheory.Kernel.const α μcell) a θ).toReal = f θ
   rw [hθ, ENNReal.toReal_ofReal (hn θ)]
 
-/-- Finite kernels over a finite parameter measure give an integrable joint
-real density, including any harmless singular component of the original kernel. -/
+/-- For a finite measure on the parameters the density of a finite kernel is integrable in both
+variables. -/
 theorem kernelDensity_integrable {α : Type*} [MeasurableSpace α]
     (ν : Measure α) [IsFiniteMeasure ν] (K : ProbabilityTheory.Kernel α Cell)
     [ProbabilityTheory.IsFiniteKernel K] :
@@ -275,8 +221,8 @@ theorem kernelDensity_integrable {α : Type*} [MeasurableSpace α]
       rw [lintegral_const]
       exact ENNReal.mul_lt_top K.bound_lt_top (measure_lt_top ν Set.univ)
 
-/-- An integrable nonnegative family with measurable set-mass observables
-induces a measure kernel; pointwise representatives need not be jointly measurable. -/
+/-- The kernel of a family of nonnegative integrable functions whose integrals over every
+measurable set are measurable in the parameter. -/
 def kernelOfSetIntegrals {α : Type*} [MeasurableSpace α] (F : α → Cell → ℝ)
     (hi : ∀ a, Integrable (F a) μcell) (hn : ∀ a θ, 0 ≤ F a θ)
     (hm : ∀ s : Set Cell, MeasurableSet s →
@@ -294,7 +240,7 @@ def kernelOfSetIntegrals {α : Type*} [MeasurableSpace α] (F : α → Cell → 
     rw [he]
     exact (hm s hs).ennreal_ofReal
 
-/-- A uniform bound on total masses makes the set-integral construction finite. -/
+/-- If the integrals over the cell are uniformly bounded, this kernel is finite. -/
 theorem kernelOfSetIntegrals_finite {α : Type*} [MeasurableSpace α] (F : α → Cell → ℝ)
     (hi : ∀ a, Integrable (F a) μcell) (hn : ∀ a θ, 0 ≤ F a θ)
     (hm : ∀ s : Set Cell, MeasurableSet s → Measurable (fun a => ∫ θ in s, F a θ ∂μcell))
@@ -307,15 +253,13 @@ theorem kernelOfSetIntegrals_finite {α : Type*} [MeasurableSpace α] (F : α �
     ← ofReal_integral_eq_lintegral_ofReal (hi a) (Eventually.of_forall (hn a))]
   exact ENNReal.ofReal_le_ofReal (hb a)
 
-/-- The raw nonnegative density series is always nonnegative, whether or not
-its all-point summability has already been established. -/
+/-- The density of a fibre is nonnegative, also at points where its series diverges. -/
 theorem fibreDensity_nonneg {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (β μ : ℝ) (θ : Cell) : 0 ≤ fibreDensity β μ E θ :=
-  tsum_nonneg (fun i => mul_nonneg (fd_pos β μ _).le (sq_nonneg _))
+  tsum_nonneg (fun _ => mul_nonneg (fd_pos β μ _).le (sq_nonneg _))
 
-/-- Match an arbitrary nonnegative representative of the a.e. density class.
-On the common exceptional set only the first orbital is used, with its value
-chosen to give the prescribed finite density. All eigenbasis fields survive. -/
+/-- Eigenfunctions, changed on a null set, whose density series has the value `f(θ)` at every
+point `θ`, for a given nonnegative `f` that agrees with the density almost everywhere. -/
 def representativeForDensity {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (β μ : ℝ) (hs : Summable (fun i => fd β μ (E.ε i)))
     (f : Cell → ℝ) (_hn : ∀ θ, 0 ≤ f θ) (hf : fibreDensity β μ E =ᵐ[μcell] f) :
@@ -327,18 +271,17 @@ def representativeForDensity {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → �
       else if i = 0 then (Real.sqrt (f θ / fd β μ (E.ε 0)) : ℂ) else 0)
     (fun i => by
       filter_upwards [(fibreDensity_integrable_of_summable E β μ hs).1, hf] with θ hθ hθ'
-      exact if_pos ⟨hθ, hθ'⟩)
+      exact ite_eq_left ⟨hθ, hθ'⟩)
 
-/-- Matching the density changes no a.e. orbital class. -/
+/-- The new eigenfunctions agree with the old ones almost everywhere. -/
 theorem representativeForDensity_ae {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (β μ : ℝ) (hs : Summable (fun i => fd β μ (E.ε i)))
     (f : Cell → ℝ) (hn : ∀ θ, 0 ≤ f θ) (hf : fibreDensity β μ E =ᵐ[μcell] f) (i : ℕ) :
     (representativeForDensity E β μ hs f hn hf).φ i =ᵐ[μcell] E.φ i := by
   filter_upwards [(fibreDensity_integrable_of_summable E β μ hs).1, hf] with θ hθ hθ'
-  simp only [representativeForDensity, withOrbitals, if_pos (And.intro hθ hθ')]
+  simp only [representativeForDensity, withOrbitals, ite_eq_left (And.intro hθ hθ')]
 
-/-- The repaired series has HasSum equal to the desired density at every point,
-including on the original exceptional null set. -/
+/-- The density series of the new eigenfunctions converges to `f(θ)` at every point. -/
 theorem representativeForDensity_hasSum {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (β μ : ℝ) (hs : Summable (fun i => fd β μ (E.ε i)))
     (f : Cell → ℝ) (hn : ∀ θ, 0 ≤ f θ) (hf : fibreDensity β μ E =ᵐ[μcell] f) (θ : Cell) :
@@ -350,11 +293,11 @@ theorem representativeForDensity_hasSum {L : Lattice} {v : Cell → ℝ} {κ : F
       then E.φ i θ else if i = 0 then (Real.sqrt (f θ / fd β μ (E.ε 0)) : ℂ) else 0‖ ^ 2) (f θ)
   by_cases hgood : Summable (fun j => fd β μ (E.ε j) * ‖E.φ j θ‖ ^ 2) ∧
       fibreDensity β μ E θ = f θ
-  · simp only [if_pos hgood]
+  · simp only [ite_eq_left hgood]
     have hh := hgood.1.hasSum
     change HasSum (fun i => fd β μ (E.ε i) * ‖E.φ i θ‖ ^ 2) (fibreDensity β μ E θ) at hh
     rwa [hgood.2] at hh
-  · simp only [if_neg hgood]
+  · simp only [ite_eq_right hgood]
     have he : (fun i : ℕ => fd β μ (E.ε i) *
         ‖if i = 0 then (Real.sqrt (f θ / fd β μ (E.ε 0)) : ℂ) else 0‖ ^ 2) =
         (fun i => if i = 0 then f θ else 0) := by
@@ -364,13 +307,13 @@ theorem representativeForDensity_hasSum {L : Lattice} {v : Cell → ℝ} {κ : F
         simp only [ite_true, Complex.norm_real, Real.norm_eq_abs, sq_abs]
         rw [Real.sq_sqrt (div_nonneg (hn θ) (fd_pos β μ _).le)]
         field_simp [(fd_pos β μ (E.ε 0)).ne']
-      · simp only [if_neg hi, norm_zero, zero_pow (by decide : 2 ≠ 0), mul_zero]
+      · simp only [ite_eq_right hi, norm_zero, zero_pow (by decide : 2 ≠ 0), mul_zero]
     rw [he]
     exact hasSum_ite_eq 0 (f θ)
 
-/-- A finite density kernel provides a jointly measurable, integrable density
-choice with all-point orbital summability. No measurable eigenvector selection
-is assumed: only the fibre representatives are changed on cell-null sets. -/
+/-- If the fibre densities are the densities of a finite kernel, the eigenfunctions can be changed
+on null sets so that the density series converges at every point to a jointly measurable and
+integrable function. -/
 theorem exists_joint_family_of_kernel {α : Type*} [MeasurableSpace α]
     (ν : Measure α) [IsFiniteMeasure ν] {L : Lattice} {v : Cell → ℝ}
     (k : α → Fin 3 → ℝ) (E : ∀ a, Eigenbasis L v (k a)) (β μ : ℝ)
@@ -405,9 +348,8 @@ theorem exists_joint_family_of_kernel {α : Type*} [MeasurableSpace α]
   · rw [he]
     exact kernelDensity_integrable ν K
 
-/-- Measurable set-mass observables and a uniform occupation-trace bound suffice
-for the joint density and all-point summability fields. The hypotheses concern
-single-fibre observables, not joint pointwise density measurability. -/
+/-- The same conclusion if the integrals of the fibre densities over measurable sets are
+measurable in the parameter and the sums of the occupations are bounded. -/
 theorem exists_joint_family_of_setObservables {α : Type*} [MeasurableSpace α]
     (ν : Measure α) [IsFiniteMeasure ν] {L : Lattice} {v : Cell → ℝ}
     (k : α → Fin 3 → ℝ) (E : ∀ a, Eigenbasis L v (k a)) (β μ : ℝ)
@@ -428,7 +370,7 @@ theorem exists_joint_family_of_setObservables {α : Type*} [MeasurableSpace α]
     rw [(fibreDensity_integrable_of_summable (E a) β μ (hs a)).2.2]
     exact hb a
   let K := kernelOfSetIntegrals (fun a => fibreDensity β μ (E a)) hi hn hm
-  letI := kernelOfSetIntegrals_finite (fun a => fibreDensity β μ (E a)) hi hn hm hmass
+  let := kernelOfSetIntegrals_finite (fun a => fibreDensity β μ (E a)) hi hn hm hmass
   obtain ⟨F, hF, hsum, hmeas, hint⟩ := exists_joint_family_of_kernel ν k E β μ hs K (fun _ => rfl)
   exact ⟨F, hF, fun a θ => (hsum a θ).summable, hmeas, hint⟩
 
@@ -440,315 +382,15 @@ theorem inner_toLp_eq_inner2 {f g : Cell → ℂ} (hf : MemLp f 2 μcell) (hg : 
   filter_upwards [hf.coeFn_toLp, hg.coeFn_toLp] with θ hθ hθ'
   simp [hθ, hθ', RCLike.inner_apply, mul_comm]
 
-/-- Canonical weak eigenbases give actual Hilbert bases of the L² space. -/
-theorem exists_hilbertBasis {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E : Eigenbasis L v κ) :
-    ∃ b : HilbertBasis ℕ ℂ (Lp ℂ 2 μcell), ∀ i, b i = (E.memL2 i).toLp (E.φ i) := by
-  let V : ℕ → Lp ℂ 2 μcell := fun i => (E.memL2 i).toLp (E.φ i)
-  have hO : Orthonormal ℂ V := by
-    apply orthonormal_iff_ite.mpr
-    intro i j
-    exact (inner_toLp_eq_inner2 (E.memL2 i) (E.memL2 j)).trans (E.orthonormal i j)
-  have hbot : (Submodule.span ℂ (Set.range V))ᗮ = ⊥ := by
-    apply le_antisymm ?_ bot_le
-    intro u hu
-    rw [Submodule.mem_bot]
-    apply Lp.ext
-    have hzero : (u : Cell → ℂ) =ᵐ[μcell] 0 := by
-      apply E.complete (u : Cell → ℂ) (Lp.memLp u)
-      intro i
-      have hh : ⟪V i, u⟫_ℂ = 0 :=
-        ((Submodule.span ℂ (Set.range V)).mem_orthogonal u).mp hu (V i)
-          (Submodule.subset_span (Set.mem_range_self i))
-      have hi := inner_toLp_eq_inner2 (E.memL2 i) (Lp.memLp u)
-      rw [Lp.toLp_coeFn u (Lp.memLp u)] at hi
-      exact hi.symm.trans hh
-    exact hzero.trans (Lp.coeFn_zero ℂ 2 μcell).symm
-  refine ⟨HilbertBasis.mkOfOrthogonalEqBot hO hbot, ?_⟩
-  intro i
-  exact congrFun (HilbertBasis.coe_mkOfOrthogonalEqBot hO hbot) i
-
-/-- The cell inner product is conjugate symmetric for all representatives. -/
+/-- The inner product is conjugate symmetric. -/
 theorem inner2_conj (f g : Cell → ℂ) : inner2 g f = conj (inner2 f g) := by
   unfold inner2
   rw [← integral_conj]
   apply integral_congr_ae
-  exact Eventually.of_forall (fun θ => by simp [mul_comm, mul_left_comm, mul_assoc])
+  exact Eventually.of_forall (fun θ => by simp [mul_comm])
 
-/-- The full scalar fibre form is conjugate symmetric on its fixed domain. -/
-theorem form_conj (L : Lattice) (v : Cell → ℝ) (κ : Fin 3 → ℝ)
-    {f g : Cell → ℂ} (hf : FormDom v f) (hg : FormDom v g) :
-    form L v κ g f = conj (form L v κ f g) := by
-  have hk := ThermalCrystals.kinForm_conj L κ hf.1 hg.1
-  have hp : (∫ θ, (v θ : ℂ) * (starRingEnd ℂ (g θ) * f θ) ∂μcell) =
-      conj (∫ θ, (v θ : ℂ) * (starRingEnd ℂ (f θ) * g θ) ∂μcell) := by
-    rw [← integral_conj]
-    apply integral_congr_ae
-    exact Eventually.of_forall (fun θ => by simp [mul_comm, mul_left_comm, mul_assoc])
-  change kinForm L κ g f + _ = _
-  rw [form, map_add]
-  exact congrArg₂ (· + ·) hk hp
-
-/-- Weak eigenfunctions with different eigenvalues are L² orthogonal, including
-when they come from different complete eigenbases of the same form. -/
-theorem cross_inner_eq_zero {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E F : Eigenbasis L v κ) (i j : ℕ) (hne : E.ε i ≠ F.ε j) :
-    inner2 (E.φ i) (F.φ j) = 0 := by
-  have h1 := (E.eigen i).2 (F.φ j) (F.eigen j).1
-  have h2 := (F.eigen j).2 (E.φ i) (E.eigen i).1
-  have h2' := congrArg (starRingEnd ℂ) h2
-  rw [← form_conj L v κ (F.eigen j).1 (E.eigen i).1] at h2'
-  simp only [map_mul, Complex.conj_ofReal, ← inner2_conj (F.φ j) (E.φ i)] at h2'
-  have hp : (((E.ε i : ℝ) : ℂ) - ((F.ε j : ℝ) : ℂ)) * inner2 (E.φ i) (F.φ j) = 0 := by
-    linear_combination h2' - h1
-  have hn : (((E.ε i : ℝ) : ℂ) - ((F.ε j : ℝ) : ℂ)) ≠ 0 :=
-    sub_ne_zero.mpr (by exact_mod_cast hne)
-  exact (mul_eq_zero.mp hp).resolve_left hn
-
-/-- A summable positive occupation sequence allows only finitely many indices
-at any given energy. No separate spectral finite-multiplicity premise is used. -/
-theorem finite_energy_block {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E : Eigenbasis L v κ) (β μ : ℝ) (hs : Summable (fun i => fd β μ (E.ε i))) (e : ℝ) :
-    {i : ℕ | E.ε i = e}.Finite := by
-  have hp : (ENNReal.ofReal (fd β μ e)) ≠ 0 :=
-    (ENNReal.ofReal_pos.mpr (fd_pos β μ e)).ne'
-  have hfin := ENNReal.finite_const_le_of_tsum_ne_top hs.tsum_ofReal_ne_top hp
-  apply hfin.subset
-  intro i hi
-  change ENNReal.ofReal (fd β μ e) ≤ ENNReal.ofReal (fd β μ (E.ε i))
-  rw [hi]
-
-/-- Every eigenvector expands in the finite block of another complete basis at
-its own energy. This equality is in L² and uses no pointwise evaluation functional. -/
-theorem eigen_expansion_Lp {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E F : Eigenbasis L v κ) (e : ℝ) (I : Finset ℕ)
-    (hI : ∀ i, i ∈ I ↔ E.ε i = e) (j : ℕ) (hj : F.ε j = e) :
-    (F.memL2 j).toLp (F.φ j) =
-      ∑ i ∈ I, inner2 (E.φ i) (F.φ j) • (E.memL2 i).toLp (E.φ i) := by
-  classical
-  obtain ⟨b, hb⟩ := exists_hilbertBasis E
-  let u := (F.memL2 j).toLp (F.φ j)
-  have hc : ∀ i, b.repr u i = inner2 (E.φ i) (F.φ j) := by
-    intro i
-    rw [b.repr_apply_apply, hb i]
-    exact inner_toLp_eq_inner2 (E.memL2 i) (F.memL2 j)
-  have hz : ∀ i, i ∉ I → inner2 (E.φ i) (F.φ j) = 0 := by
-    intro i hi
-    apply cross_inner_eq_zero E F i j
-    intro he
-    exact hi ((hI i).mpr (he.trans hj))
-  have hs : HasSum (fun i => inner2 (E.φ i) (F.φ j) • b i) u := by
-    simpa only [hc] using b.hasSum_repr u
-  have hfin : HasSum (fun i => inner2 (E.φ i) (F.φ j) • b i)
-      (∑ i ∈ I, inner2 (E.φ i) (F.φ j) • b i) :=
-    hasSum_sum_of_ne_finset_zero (fun i hi => by rw [hz i hi, zero_smul])
-  have he := hs.unique hfin
-  simpa only [hb] using he
-
-/-- The finite L² block expansion is a genuine a.e. identity of functions. -/
-theorem eigen_expansion_ae {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E F : Eigenbasis L v κ) (e : ℝ) (I : Finset ℕ)
-    (hI : ∀ i, i ∈ I ↔ E.ε i = e) (j : ℕ) (hj : F.ε j = e) :
-    F.φ j =ᵐ[μcell] (fun θ => ∑ i ∈ I, inner2 (E.φ i) (F.φ j) * E.φ i θ) := by
-  have he := eigen_expansion_Lp E F e I hI j hj
-  have hterm : ∀ i, (fun θ => (inner2 (E.φ i) (F.φ j) • (E.memL2 i).toLp (E.φ i) :
-      Lp ℂ 2 μcell) θ) =ᵐ[μcell] (fun θ => inner2 (E.φ i) (F.φ j) * E.φ i θ) := by
-    intro i
-    filter_upwards [Lp.coeFn_smul (inner2 (E.φ i) (F.φ j)) ((E.memL2 i).toLp (E.φ i)),
-      (E.memL2 i).coeFn_toLp] with θ hsm hθ
-    simpa only [Pi.smul_apply, smul_eq_mul, hθ] using hsm
-  filter_upwards [(F.memL2 j).coeFn_toLp,
-    Lp.coeFn_fun_finsetSum I (fun i => inner2 (E.φ i) (F.φ j) • (E.memL2 i).toLp (E.φ i)),
-    ae_all_iff.mpr hterm] with θ hF hsum hterms
-  rw [← hF, he, hsum]
-  exact Finset.sum_congr rfl (fun i _ => hterms i)
-
-/-- The overlap columns in one finite energy block are orthonormal. -/
-theorem block_overlap_inner {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E F : Eigenbasis L v κ) (e : ℝ) (I : Finset ℕ)
-    (hI : ∀ i, i ∈ I ↔ E.ε i = e) (j k : ℕ) (hj : F.ε j = e) (hk : F.ε k = e) :
-    (∑ i ∈ I, conj (inner2 (E.φ i) (F.φ j)) * inner2 (E.φ i) (F.φ k)) =
-      if j = k then 1 else 0 := by
-  classical
-  have hO : Orthonormal ℂ (fun i => (E.memL2 i).toLp (E.φ i)) := by
-    apply orthonormal_iff_ite.mpr
-    intro i k
-    exact (inner_toLp_eq_inner2 (E.memL2 i) (E.memL2 k)).trans (E.orthonormal i k)
-  have hh := hO.inner_sum (fun i => inner2 (E.φ i) (F.φ j))
-    (fun i => inner2 (E.φ i) (F.φ k)) I
-  rw [← eigen_expansion_Lp E F e I hI j hj, ← eigen_expansion_Lp E F e I hI k hk,
-    inner_toLp_eq_inner2, F.orthonormal] at hh
-  exact hh.symm
-
-/-- A finite matrix with orthonormal columns contracts the corresponding
-pointwise coefficient norm. This is Bessel's inequality in a finite Euclidean space. -/
-theorem finite_coefficient_bessel (I J : Finset ℕ) (c : ℕ → ℕ → ℂ)
-    (hc : ∀ j ∈ J, ∀ k ∈ J, (∑ i ∈ I, conj (c i j) * c i k) =
-      if j = k then 1 else 0) (u : ℕ → ℂ) :
-    (∑ j ∈ J, ‖∑ i ∈ I, c i j * u i‖ ^ 2) ≤ ∑ i ∈ I, ‖u i‖ ^ 2 := by
-  classical
-  let W : J → EuclideanSpace ℂ I := fun j => WithLp.toLp 2 (fun i : I => c i j)
-  let X : EuclideanSpace ℂ I := WithLp.toLp 2 (fun i : I => conj (u i))
-  have hw : ∀ j k : J, ⟪W j, W k⟫_ℂ = ∑ i ∈ I, conj (c i j) * c i k := by
-    intro j k
-    simp [W, PiLp.inner_apply, RCLike.inner_apply, Finset.sum_coe_sort, Finset.sum_attach, mul_comm]
-    exact Finset.sum_attach I (fun i : ℕ => c i (k : ℕ) * conj (c i (j : ℕ)))
-  have hO : Orthonormal ℂ W := by
-    apply orthonormal_iff_ite.mpr
-    intro j k
-    rw [hw]
-    simpa only [Subtype.ext_iff] using hc j j.2 k k.2
-  have hx : ∀ j : J, ⟪W j, X⟫_ℂ = conj (∑ i ∈ I, c i j * u i) := by
-    intro j
-    simp [W, X, PiLp.inner_apply, RCLike.inner_apply, Finset.sum_coe_sort, Finset.sum_attach, map_sum, map_mul,
-      mul_comm]
-    exact Finset.sum_attach I (fun i : ℕ => conj (c i (j : ℕ)) * conj (u i))
-  have hb := hO.sum_inner_products_le X (s := Finset.univ)
-  have hb' : (∑ j : J, ‖∑ i ∈ I, c i j * u i‖ ^ 2) ≤ ∑ i : I, ‖u i‖ ^ 2 := by
-    simpa only [hx, norm_conj, EuclideanSpace.norm_sq_eq, X, PiLp.toLp_apply] using hb
-  rw [Finset.sum_coe_sort J (fun j => ‖∑ i ∈ I, c i j * u i‖ ^ 2),
-    Finset.sum_coe_sort I (fun i => ‖u i‖ ^ 2)] at hb'
-  exact hb'
-
-/-- The density in one finite block cannot increase under the overlap expansion. -/
-theorem block_density_le {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E F : Eigenbasis L v κ) (e : ℝ) (I J : Finset ℕ)
-    (hI : ∀ i, i ∈ I ↔ E.ε i = e) (hJ : ∀ j, j ∈ J ↔ F.ε j = e)
-    (θ : Cell) (hpoint : ∀ j ∈ J,
-      F.φ j θ = ∑ i ∈ I, inner2 (E.φ i) (F.φ j) * E.φ i θ) :
-    (∑ j ∈ J, ‖F.φ j θ‖ ^ 2) ≤ ∑ i ∈ I, ‖E.φ i θ‖ ^ 2 := by
-  have hc : ∀ j ∈ J, ∀ k ∈ J,
-      (∑ i ∈ I, conj (inner2 (E.φ i) (F.φ j)) * inner2 (E.φ i) (F.φ k)) =
-        if j = k then 1 else 0 := by
-    intro j hj k hk
-    exact block_overlap_inner E F e I hI j k ((hJ j).mp hj) ((hJ k).mp hk)
-  calc
-    (∑ j ∈ J, ‖F.φ j θ‖ ^ 2) =
-        ∑ j ∈ J, ‖∑ i ∈ I, inner2 (E.φ i) (F.φ j) * E.φ i θ‖ ^ 2 :=
-      Finset.sum_congr rfl (fun j hj => by rw [hpoint j hj])
-    _ ≤ _ := finite_coefficient_bessel I J (fun i j => inner2 (E.φ i) (F.φ j)) hc
-      (fun i => E.φ i θ)
-
-/-- For summable occupations, every orbital has an a.e. pointwise expansion in
-the other basis, with only its finite energy block contributing. -/
-theorem orbital_expansion_ae {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E F : Eigenbasis L v κ) (β μ : ℝ) (hs : Summable (fun i => fd β μ (E.ε i))) (j : ℕ) :
-    F.φ j =ᵐ[μcell] (fun θ => ∑' i, inner2 (E.φ i) (F.φ j) * E.φ i θ) := by
-  classical
-  let I := (finite_energy_block E β μ hs (F.ε j)).toFinset
-  have hI : ∀ i, i ∈ I ↔ E.ε i = F.ε j := by simp [I]
-  have ha := eigen_expansion_ae E F (F.ε j) I hI j rfl
-  have he : (fun θ => ∑ i ∈ I, inner2 (E.φ i) (F.φ j) * E.φ i θ) =
-      (fun θ => ∑' i, inner2 (E.φ i) (F.φ j) * E.φ i θ) := by
-    funext θ
-    symm
-    apply tsum_eq_sum
-    intro i hi
-    have hz : inner2 (E.φ i) (F.φ j) = 0 := cross_inner_eq_zero E F i j (by
-      intro h
-      exact hi ((hI i).mpr h))
-    rw [hz, zero_mul]
-  rwa [he] at ha
-
-/-- The norm-square sum over a finite energy fibre is the ordinary finite sum. -/
-theorem tsum_energy_block (ε : ℕ → ℝ) (e : ℝ) (I : Finset ℕ)
-    (hI : ∀ i, i ∈ I ↔ ε i = e) (a : ℕ → ℝ) :
-    (∑' i : {i : ℕ | ε i = e}, a i) = ∑ i ∈ I, a i := by
-  classical
-  have he : {i : ℕ | ε i = e} = {i : ℕ | i ∈ I} := by
-    ext i
-    exact (hI i).symm
-  rw [he]
-  exact Finset.tsum_subtype I a
-
-/-- On a shared set of pointwise expansion identities, every energy block has
-basis-independent density. The quantifier over energies is inside the pointwise
-statement, so no uncountable intersection of full-measure sets is used. -/
-theorem block_norm_tsum_eq {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E F : Eigenbasis L v κ) (β μ : ℝ)
-    (hsE : Summable (fun i => fd β μ (E.ε i)))
-    (hsF : Summable (fun j => fd β μ (F.ε j))) (θ : Cell)
-    (hEF : ∀ j, F.φ j θ = ∑' i, inner2 (E.φ i) (F.φ j) * E.φ i θ)
-    (hFE : ∀ i, E.φ i θ = ∑' j, inner2 (F.φ j) (E.φ i) * F.φ j θ) (e : ℝ) :
-    (∑' i : {i : ℕ | E.ε i = e}, ‖E.φ i θ‖ ^ 2) =
-      ∑' j : {j : ℕ | F.ε j = e}, ‖F.φ j θ‖ ^ 2 := by
-  classical
-  let I := (finite_energy_block E β μ hsE e).toFinset
-  let J := (finite_energy_block F β μ hsF e).toFinset
-  have hI : ∀ i, i ∈ I ↔ E.ε i = e := by simp [I]
-  have hJ : ∀ j, j ∈ J ↔ F.ε j = e := by simp [J]
-  have hpointF : ∀ j ∈ J, F.φ j θ = ∑ i ∈ I, inner2 (E.φ i) (F.φ j) * E.φ i θ := by
-    intro j hj
-    rw [hEF j]
-    apply tsum_eq_sum
-    intro i hi
-    have hz : inner2 (E.φ i) (F.φ j) = 0 := cross_inner_eq_zero E F i j (by
-      intro he
-      exact hi ((hI i).mpr (he.trans ((hJ j).mp hj))))
-    rw [hz, zero_mul]
-  have hpointE : ∀ i ∈ I, E.φ i θ = ∑ j ∈ J, inner2 (F.φ j) (E.φ i) * F.φ j θ := by
-    intro i hi
-    rw [hFE i]
-    apply tsum_eq_sum
-    intro j hj
-    have hz : inner2 (F.φ j) (E.φ i) = 0 := cross_inner_eq_zero F E j i (by
-      intro he
-      exact hj ((hJ j).mpr (he.trans ((hI i).mp hi))))
-    rw [hz, zero_mul]
-  rw [tsum_energy_block E.ε e I hI (fun i => ‖E.φ i θ‖ ^ 2),
-    tsum_energy_block F.ε e J hJ (fun j => ‖F.φ j θ‖ ^ 2)]
-  exact le_antisymm (block_density_le F E e J I hJ hI θ hpointE)
-    (block_density_le E F e I J hI hJ θ hpointF)
-
-/-- Grouping an honestly summable pointwise density series by its energy. -/
-theorem fibreDensity_grouped {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E : Eigenbasis L v κ) (β μ : ℝ) (θ : Cell)
-    (hs : Summable (fun i => fd β μ (E.ε i) * ‖E.φ i θ‖ ^ 2)) :
-    fibreDensity β μ E θ = ∑' e : ℝ, fd β μ e *
-      (∑' i : {i : ℕ | E.ε i = e}, ‖E.φ i θ‖ ^ 2) := by
-  have hh := hs.hasSum.tsum_fiberwise E.ε
-  have he : fibreDensity β μ E θ =
-      ∑' e : ℝ, ∑' i : {i : ℕ | E.ε i = e}, fd β μ (E.ε i) * ‖E.φ i θ‖ ^ 2 := by
-    exact hh.tsum_eq.symm
-  rw [he]
-  apply tsum_congr
-  intro e
-  rw [← tsum_mul_left]
-  apply tsum_congr
-  intro i
-  rw [i.2]
-
-/-- Full spectral basis independence of the Fermi–Dirac density as an a.e.
-class. This permits different eigenvectors and arbitrary unitary changes inside
-degenerate energy blocks, not only matching orbital representatives. -/
-theorem fibreDensity_basis_independent {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E F : Eigenbasis L v κ) (β μ : ℝ)
-    (hsE : Summable (fun i => fd β μ (E.ε i)))
-    (hsF : Summable (fun j => fd β μ (F.ε j))) :
-    fibreDensity β μ E =ᵐ[μcell] fibreDensity β μ F := by
-  have haEF := ae_all_iff.mpr (orbital_expansion_ae E F β μ hsE)
-  have haFE := ae_all_iff.mpr (orbital_expansion_ae F E β μ hsF)
-  filter_upwards [haEF, haFE, (fibreDensity_integrable_of_summable E β μ hsE).1,
-    (fibreDensity_integrable_of_summable F β μ hsF).1] with θ hEF hFE hSE hSF
-  rw [fibreDensity_grouped E β μ θ hSE, fibreDensity_grouped F β μ θ hSF]
-  exact tsum_congr (fun e => congrArg (fun t : ℝ => fd β μ e * t)
-    (block_norm_tsum_eq E F β μ hsE hsF θ hEF hFE e))
-
-
-
-/-- Every set-mass observable is independent of the spectral eigenbasis. -/
-theorem setIntegral_basis_independent {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E F : Eigenbasis L v κ) (β μ : ℝ)
-    (hsE : Summable (fun i => fd β μ (E.ε i)))
-    (hsF : Summable (fun j => fd β μ (F.ε j))) (s : Set Cell) :
-    (∫ θ in s, fibreDensity β μ E θ ∂μcell) =
-      ∫ θ in s, fibreDensity β μ F θ ∂μcell :=
-  integral_congr_ae (ae_restrict_of_ae (fibreDensity_basis_independent E F β μ hsE hsF))
-
-/-- Zone-only analytic premises produce a family on all quasi-momenta with
-exactly the summability and product-integrability fields used by BlochFDRep.
-Outside BZ the initial bases are retained. This is a conditional assembly
-lemma, not an assertion that general Kato potentials satisfy its premises. -/
+/-- The same conclusion for the Bloch fibres of a crystal, with the quasimomentum in the Brillouin
+zone as parameter. -/
 theorem exists_bloch_family_of_setObservables {L : Lattice} {v : Cell → ℝ}
     (E : ∀ κ : Fin 3 → ℝ, Eigenbasis L v κ) (β μ : ℝ)
     (hs : ∀ κ ∈ BZ, Summable (fun i => fd β μ ((E κ).ε i)))
@@ -763,7 +405,7 @@ theorem exists_bloch_family_of_setObservables {L : Lattice} {v : Cell → ℝ}
         ((volume.restrict BZ).prod μcell) := by
   classical
   let ν : Measure BZ := volume.comap ((↑) : BZ → (Fin 3 → ℝ))
-  letI : IsFiniteMeasure ν := ⟨by
+  let : IsFiniteMeasure ν := ⟨by
     change volume.comap ((↑) : BZ → (Fin 3 → ℝ)) Set.univ < ⊤
     rw [comap_subtype_coe_apply measurableSet_BZ]
     simp only [Set.image_univ, Subtype.range_coe, volume_BZ]

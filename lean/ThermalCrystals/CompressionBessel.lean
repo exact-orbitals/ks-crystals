@@ -1,6 +1,10 @@
-import Mathlib.Analysis.InnerProductSpace.l2Space
+module
 
-noncomputable section
+public import Mathlib.Analysis.InnerProductSpace.l2Space
+
+/-! Bessel's inequality for the eigenvectors of a compressed quadratic form. -/
+
+@[expose] public noncomputable section
 open scoped InnerProductSpace ComplexConjugate ENNReal
 
 namespace ThermalCrystals.Compression
@@ -8,6 +12,7 @@ namespace ThermalCrystals.Compression
 variable {K H ι κ : Type*} [NormedAddCommGroup K] [InnerProductSpace ℂ K] [CompleteSpace K]
   [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
 
+omit [CompleteSpace K] [CompleteSpace H] in
 private lemma compressed_self_summable (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H)
     (a : ι → ℝ) (φ : HilbertBasis κ ℂ K) (μ : κ → ℝ) (hμ : ∀ k, 0 < μ k)
     (hBd : ∀ k, (∑' n, ((a n)⁻¹ : ℂ) *
@@ -24,6 +29,7 @@ private lemma compressed_self_summable (V : K →ₗᵢ[ℂ] H) (E : HilbertBasi
   simpa only [Complex.ofReal_mul, Complex.ofReal_inv, Complex.ofReal_pow,
     Complex.conj_mul'] using hc
 
+omit [CompleteSpace K] [CompleteSpace H] in
 private lemma compressed_cross_summable (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H)
     (a : ι → ℝ) (ha : ∀ n, 0 < a n) (φ : HilbertBasis κ ℂ K) (μ : κ → ℝ)
     (hμ : ∀ k, 0 < μ k)
@@ -51,6 +57,7 @@ private lemma compressed_cross_summable (V : K →ₗᵢ[ℂ] H) (E : HilbertBas
     _ = (a n)⁻¹ * ‖inner ℂ (E n) (V (φ k))‖ ^ 2 +
         (a n)⁻¹ * ‖inner ℂ (E n) (V (φ l))‖ ^ 2 := by ring
 
+omit [CompleteSpace K] [CompleteSpace H] in
 private lemma compressed_finite_sum (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H)
     (a : ι → ℝ) (ha : ∀ n, 0 < a n) (φ : HilbertBasis κ ℂ K) (μ : κ → ℝ)
     (hμ : ∀ k, 0 < μ k)
@@ -135,6 +142,7 @@ private lemma tsum_norm_sq_inner {E : Type*} [NormedAddCommGroup E]
     _ = (inner ℂ x x).re := h
     _ = ‖x‖ ^ 2 := (InnerProductSpace.norm_sq_eq_re_inner (𝕜 := ℂ) x).symm
 
+omit [CompleteSpace K] [CompleteSpace H] in
 /-- **Compression inequality.** `V` embeds `K` isometrically into `H`; `E` is a
 Hilbert basis of `H` with weights `a n > 0`; `(φ, μ)` diagonalizes the compressed
 form `B(x,y) = Σ_n a_n⁻¹ conj⟨E_n,Vx⟩⟨E_n,Vy⟩`. Then the inverse eigenvalues
@@ -268,7 +276,7 @@ theorem compression_bessel (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H) 
         rw [hid] at hsq
         linarith
 
-/-- Corollary used for kinetic levels: subtracting Parseval. -/
+/-- The same inequality for `a - 1` and `μ⁻¹ - 1`, by Parseval's identity. -/
 theorem compression_bessel_sub (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ H) (a : ι → ℝ)
     (ha : ∀ n, 1 ≤ a n) (φ : HilbertBasis κ ℂ K) (μ : κ → ℝ) (hμ : ∀ k, 0 < μ k ∧ μ k ≤ 1)
     (hBd : ∀ k, (∑' n, ((a n)⁻¹ : ℂ) *

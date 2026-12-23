@@ -1,22 +1,20 @@
-import ThermalCrystals.GridSpectralState
-import ThermalCrystals.GridWeightedVariation
-import ThermalCrystals.OperatorLayerBasic
+module
 
-/-!
-# Density of the spectral Fourier witness
+public import ThermalCrystals.GridSpectralState
+public import ThermalCrystals.GridWeightedVariation
+public import ThermalCrystals.DensityMatrixBasic
 
-Bounded multiplication tests identify the spectral density with the prescribed
-profile. The trace rearrangements below carry their summability proofs explicitly.
--/
+/-! The density of the operator `√σ p(-i∇) √σ` is `σ`. The density is identified by its integrals
+against bounded functions, which are traces. -/
 
 open MeasureTheory Filter Topology Complex InnerProductSpace
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.GridMinimizer
 
-/-- Parseval in the arbitrary complete basis used for a trace test. -/
+/-- Parseval's identity in an orthonormal basis. -/
 theorem hilbertBasis_tsum_inner_sq {ι : Type*} (b : HilbertBasis ι ℂ CellHilbert)
     (f : CellHilbert) : (∑' i, ‖inner ℂ (b i) f‖ ^ 2) = ‖f‖ ^ 2 := by
   have h := lp.norm_rpow_eq_tsum (p := 2) (by norm_num) (b.repr f)
@@ -25,7 +23,7 @@ theorem hilbertBasis_tsum_inner_sq {ι : Type*} (b : HilbertBasis ι ℂ CellHil
   rw [b.repr.norm_map] at h'
   simpa only [b.repr_apply_apply] using h'.symm
 
-/-- A bounded symmetric multiplication test can be moved across the inner product. -/
+/-- Multiplication by the square root of a bounded function is symmetric. -/
 theorem rootMultiplier_inner (τ : Cell → ℝ) (hτm : AEStronglyMeasurable τ μcell)
     (N : ℝ) (hN : ∀ θ, τ θ ≤ N) (f g : CellHilbert) :
     inner ℂ f (rootMultiplier τ hτm N hN g) =
@@ -48,8 +46,8 @@ theorem bounded_nuclear_summable (q : ℕ → ℝ) (v : ℕ → CellHilbert)
   have hm := mul_le_mul_of_nonneg_left hp (hq i)
   simpa only [mul_pow, mul_left_comm] using hm
 
-/-- Absolute nuclear trace rearrangement for a bounded symmetric test. The output
-includes summability of the trace diagonal, not just an equality of real junk sums. -/
+/-- For `T = Σᵢ qᵢ |vᵢ⟩⟨vᵢ|` with `Σᵢ qᵢ ‖vᵢ‖²` finite and a bounded symmetric `B`, the trace of
+`B T B` in any orthonormal basis converges and equals `Σᵢ qᵢ ‖B vᵢ‖²`. -/
 theorem nuclear_gram_trace {ι : Type*} (b : HilbertBasis ι ℂ CellHilbert)
     (q : ℕ → ℝ) (v : ℕ → CellHilbert) (hq : ∀ i, 0 ≤ q i)
     (hs : Summable (fun i => q i * ‖v i‖ ^ 2)) (B : CellHilbert → CellHilbert)
@@ -89,9 +87,9 @@ theorem sandwichOperator_quadratic (p : FourierWeights) {σ : Cell → ℝ}
   rw [sandwichOperator_inner p hσ0 (densityFeature_memLp hσm hM) f hroot, Complex.ofReal_re]
   apply tsum_congr
   intro i
-  rw [inner_featureVector _ f hroot i]
+  rw [inner_featureVector _ f i]
 
-/-- Every bounded nonnegative multiplication test has the prescribed trace. -/
+/-- The trace of `√σ p(-i∇) √σ` against a bounded function `τ ≥ 0` is `∫ τ σ`. -/
 theorem sandwich_weighted_norm_trace (p : FourierWeights) {σ : Cell → ℝ}
     (hσ0 : ∀ θ, 0 ≤ σ θ) (hσm : AEStronglyMeasurable σ μcell)
     {M : ℝ} (hM : ∀ θ, σ θ ≤ M) (γ : DensityMatrix)
@@ -136,7 +134,7 @@ theorem sandwich_weighted_norm_trace (p : FourierWeights) {σ : Cell → ℝ}
       rw [hθ, densityFeature_norm_sq hσ0]
     _ = _ := by rw [tsum_mul_right, p.hasSum_one.tsum_eq, one_mul]
 
-/-- Finite extended spectral density gives a genuinely summable real series a.e. -/
+/-- The series for the density of a density matrix converges almost everywhere. -/
 theorem density_tsum_ae (γ : DensityMatrix) :
     ∀ᵐ θ ∂μcell, Summable (fun i => γ.n i * ‖γ.φ i θ‖ ^ 2) ∧
       γ.density θ = ∑' i, γ.n i * ‖γ.φ i θ‖ ^ 2 := by
@@ -159,8 +157,8 @@ theorem density_tsum_ae (γ : DensityMatrix) :
     (fun i => mul_nonneg (γ.occ_nonneg i) (sq_nonneg _)) hs,
     ENNReal.toReal_ofReal (tsum_nonneg fun i => mul_nonneg (γ.occ_nonneg i) (sq_nonneg _))]
 
-/-- Bounded multiplication tests of the real density equal the spectral weighted
-trace. Integrability of the test and summability of the trace are explicit outputs. -/
+/-- The integral of the density against a bounded function `τ ≥ 0` is the trace of the density
+matrix against `τ`. -/
 theorem density_weighted_integral (γ : DensityMatrix) (τ : Cell → ℝ)
     (hτ0 : ∀ θ, 0 ≤ τ θ) (hτm : AEStronglyMeasurable τ μcell)
     (N : ℝ) (hN : ∀ θ, τ θ ≤ N) :
@@ -208,8 +206,7 @@ theorem density_weighted_integral (γ : DensityMatrix) (τ : Cell → ℝ)
       rw [hθ]
       ring
 
-/-- The actual spectral record has exactly the prescribed density a.e., not merely
-the correct total trace. -/
+/-- A density matrix equal to `√σ p(-i∇) √σ` has density `σ` almost everywhere. -/
 theorem sandwich_density_eq (p : FourierWeights) {σ : Cell → ℝ}
     (hσ0 : ∀ θ, 0 ≤ σ θ) (hσm : AEStronglyMeasurable σ μcell)
     {M : ℝ} (hM : ∀ θ, σ θ ≤ M) (γ : DensityMatrix)

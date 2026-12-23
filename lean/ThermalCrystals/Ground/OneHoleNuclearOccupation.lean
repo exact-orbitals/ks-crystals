@@ -1,25 +1,21 @@
-import ThermalCrystals.Ground.AuxiliaryHoleRemoval
-import ThermalCrystals.Ground.SpectatorForm
-import ThermalCrystals.SharedTaggedHessianFourier
-import ThermalCrystals.SharedTaggedHessianRemoval
-import ThermalCrystals.PhysicalSpectatorRelocationSplit
-import Mathlib.MeasureTheory.Function.LpSeminorm.Prod
+module
 
-/-! # Normalization of the selected nuclear occupation
+public import ThermalCrystals.Ground.NuclearCutoffLoss
+public import ThermalCrystals.Ground.SpectatorForm
+public import ThermalCrystals.TaggedHessianFourier
+public import ThermalCrystals.TaggedHessianRemoval
+public import ThermalCrystals.SpectatorTransferSplit
+public import Mathlib.MeasureTheory.Function.LpSeminorm.Prod
+public import ThermalCrystals.L2Norm
 
-The selected column carries the square root of the spectator number.
-Its Fourier transform uses Haar probability. The adjoint insertion uses
-physical space and spin, with one normalized plane wave. Work with a
-general continuous real cutoff to keep the identity independent of the
-count gate, graph estimates, symmetry, and the choice of chart.
--/
+/-! Haar-normalized Fourier coefficients of the selected spectator correspond to the insertion of a
+plane wave with spin and yield the localized occupation. -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Function
 open scoped ENNReal ComplexConjugate InnerProductSpace
 namespace ThermalCrystals.Ground
-open PhysicalBoundary PhysicalSpectator
-open private spinWave from ThermalCrystals.SectorKinetic
+open Interacting Spectator
 
 private theorem test_integral_mem {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y]
     {μ : Measure X} {ν : Measure Y} [IsFiniteMeasure μ] [SFinite ν]
@@ -83,42 +79,45 @@ private theorem test_integral_ae {X Y : Type*} [MeasurableSpace X] [MeasurableSp
 
 variable {S : Lattice} {m n : ℕ}
 
-private def waveTest (θ : C(Cell,ℝ)) (i : Fin 3 → ℤ) (x : Cell) : ℂ :=
+/-- The conjugate plane wave multiplied by the cutoff. -/
+def waveTest (θ : C(Cell,ℝ)) (i : Fin 3 → ℤ) (x : Cell) : ℂ :=
   UnitAddTorus.mFourier (-i) x * (θ x : ℂ)
 
-private theorem physical_entry (hn : n = m + 1) (v : ColumnSpace S n)
+/-- The entries of a Fourier coefficient of the selected column are integrals of the entries of
+the column. -/
+theorem mFourierCoeff_holdOneMoreL2_ae (hn : n = m + 1) (v : ColumnSpace S n)
     (θ : C(Cell,ℝ)) (i : Fin 3 → ℤ) :
-    let g := UnitAddTorus.mFourierCoeff (fun x => (θ x : ℂ) • singleSelection S hn v x) i
-    ∀ᵐ p ∂columnMeasure' S m, (S.vol : ℂ) * g p =
-      (Real.sqrt n : ℂ) * ∫ x, waveTest θ i x * v (singleSelectionMap hn (x,p)) ∂cellMeasure S := by
+    let g := UnitAddTorus.mFourierCoeff (fun x => (θ x : ℂ) • holdOneMoreL2 S hn v x) i
+    ∀ᵐ p ∂twoTagColumnMeasure S m, (S.vol : ℂ) * g p =
+      (Real.sqrt n : ℂ) * ∫ x, waveTest θ i x * v (holdOneMore hn (x,p)) ∂cellMeasure S := by
   intro g
-  have hs : StronglyMeasurable (uncurry (singleSelectionFun S hn v)) :=
+  have hs : StronglyMeasurable (uncurry (holdOneMoreFun S hn v)) :=
     stronglyMeasurable_const.mul
-      ((Lp.stronglyMeasurable v).comp_measurable (measurable_singleSelectionMap hn))
-  have hf : MemLp (uncurry (singleSelectionFun S hn v)) 2
-      ((cellMeasure S).prod (columnMeasure' S m)) := by
+      ((Lp.stronglyMeasurable v).comp_measurable (measurable_holdOneMore hn))
+  have hf : MemLp (uncurry (holdOneMoreFun S hn v)) 2
+      ((cellMeasure S).prod (twoTagColumnMeasure S m)) := by
     apply (memLp_two_iff_lintegral hs.aestronglyMeasurable).mpr
-    rw [lintegral_eNorm_sq_singleSelectionFun S hn v]
+    rw [lintegral_eNorm_sq_holdOneMoreFun S hn v]
     exact ENNReal.mul_lt_top (ENNReal.natCast_lt_top n)
       (ENNReal.pow_lt_top (by rw [← ofReal_norm]; exact ENNReal.ofReal_lt_top))
   have hc : Continuous (waveTest θ i) :=
     (UnitAddTorus.mFourier (-i)).continuous.mul (Complex.continuous_ofReal.comp θ.continuous)
   obtain ⟨B, hb⟩ := isCompact_univ.exists_bound_of_continuousOn hc.continuousOn
   have h := test_integral_ae hs hf hc.measurable (fun x => hb x (mem_univ _))
-  have eq : (∫ x, waveTest θ i x • curryL2 (columnMeasure' S m) (singleSelectionFun S hn v) x
+  have eq : (∫ x, waveTest θ i x • curryL2 (twoTagColumnMeasure S m) (holdOneMoreFun S hn v) x
         ∂cellMeasure S) = (S.vol : ℂ) • g := by
     rw [cellMeasure, integral_smul_measure, ENNReal.toReal_ofReal (vol_pos S).le]
     refine Eq.trans ?_ (RCLike.real_smul_eq_coe_smul (K := ℂ) S.vol g)
     refine congrArg (fun v : ColumnSpace' S m => S.vol • v) ?_
-    change (∫ x, waveTest θ i x • singleSelection S hn v x ∂μcell) =
-      ∫ x, UnitAddTorus.mFourier (-i) x • ((θ x : ℂ) • singleSelection S hn v x) ∂μcell
+    change (∫ x, waveTest θ i x • holdOneMoreL2 S hn v x ∂μcell) =
+      ∫ x, UnitAddTorus.mFourier (-i) x • ((θ x : ℂ) • holdOneMoreL2 S hn v x) ∂μcell
     exact integral_congr_ae (.of_forall fun x =>
-      mul_smul (UnitAddTorus.mFourier (-i) x) (θ x : ℂ) (singleSelection S hn v x))
+      mul_smul (UnitAddTorus.mFourier (-i) x) (θ x : ℂ) (holdOneMoreL2 S hn v x))
   rw [eq] at h
   filter_upwards [h, Lp.coeFn_smul (S.vol : ℂ) g] with p hp ha
   change ((S.vol : ℂ) • g) p = (S.vol : ℂ) * g p at ha
   rw [← ha, hp, ← integral_const_mul]
-  exact integral_congr_ae (.of_forall fun x => by unfold singleSelectionFun; ring)
+  exact integral_congr_ae (.of_forall fun x => by unfold holdOneMoreFun; ring)
 
 private theorem wave_entry (θ : C(Cell,ℝ)) (s : Fin 2) (i : Fin 3 → ℤ)
     (v : ColumnSpace S (m+1)) (k : ℕ) (σ : Fin 2) :
@@ -126,16 +125,16 @@ private theorem wave_entry (θ : C(Cell,ℝ)) (s : Fin 2) (i : Fin 3 → ℤ)
     ∀ᵐ q ∂fermionConfigMeasure S m,
       ((insertMode S m f).adjoint (columnSlice v k σ)) q =
         constantOrbitalValue S * ∫ x, waveTest θ i x *
-          v (singleSelectionMap (show m+1 = m+1 from rfl) (x,k,σ,s,q)) ∂cellMeasure S := by
+          v (holdOneMore (show m+1 = m+1 from rfl) (x,k,σ,s,q)) ∂cellMeasure S := by
   intro f
   let u := columnSlice v k σ
   let μ := spaceSpinMeasure S
   let ν := fermionConfigMeasure S m
-  have hp := frozenTag_preserving S m
+  have hp := placeTag_preserving S m
   have entries := Measure.ae_ae_of_ae_prod
     ((Measure.measurePreserving_swap (μ := ν) (ν := μ)).quasiMeasurePreserving.ae
       (hp.quasiMeasurePreserving.ae (columnSlice_ae v k σ)))
-  let H (p : (Cell × Fin 2) × SectorConfig m) := inner ℂ (f p.1) (u (frozenTag 0 p.2 p.1))
+  let H (p : (Cell × Fin 2) × SectorConfig m) := inner ℂ (f p.1) (u (placeTag 0 p.2 p.1))
   have hi : Integrable H (μ.prod ν) := by
     have h := ((Lp.memLp u).comp_measurePreserving hp).integrable_mul
       ((Lp.memLp f).comp_fst ν).star
@@ -145,24 +144,24 @@ private theorem wave_entry (θ : C(Cell,ℝ)) (s : Fin 2) (i : Fin 3 → ℤ)
   change ((insertMode S m f).adjoint u) q = ∫ t, H (t,q) ∂μ at hq
   rw [hq]
   have he (t : Cell × Fin 2) :
-      frozenTag 0 q t = tagJoin (show m+1 = m+1 from rfl) (t,q) := by
-    rw [frozenTag_zero_eq_cons]
+      placeTag 0 q t = tagJoin (show m+1 = m+1 from rfl) (t,q) := by
+    rw [placeTag_zero_eq]
     funext a
     simp [tagJoin_apply]
   let G (t : Cell × Fin 2) := if t.2 = s then
-    constantOrbitalValue S * (waveTest θ i t.1 * v (singleSelectionMap
+    constantOrbitalValue S * (waveTest θ i t.1 * v (holdOneMore
       (show m+1 = m+1 from rfl) (t.1,k,σ,s,q))) else 0
   have eq : (fun t => H (t,q)) =ᵐ[μ] G := by
     filter_upwards [hv, cutoffPlaneWave_ae S θ s i, planeWaveMode_ae S s i] with t h1 h2 h3
-    change u (frozenTag 0 q t) = v (k,σ,frozenTag 0 q t) at h1
+    change u (placeTag 0 q t) = v (k,σ,placeTag 0 q t) at h1
     change f t = (θ t.1 : ℂ) * planeWaveMode S s i t at h2
-    change inner ℂ (f t) (u (frozenTag 0 q t)) = _
+    change inner ℂ (f t) (u (placeTag 0 q t)) = _
     rw [h1, h2, h3, he]
     obtain ⟨x,a⟩ := t
     by_cases ha : a = s
     · subst a
-      simp [G, RCLike.inner_apply, sectorModeValue, spinWave, waveTest, singleSelectionMap,
-        UnitAddTorus.mFourier_neg, constantOrbitalValue, mul_comm, mul_assoc, mul_left_comm]
+      simp [G, RCLike.inner_apply, sectorModeValue, spinWave, waveTest, holdOneMore,
+        UnitAddTorus.mFourier_neg, constantOrbitalValue, mul_comm, mul_assoc]
     · simp [G, RCLike.inner_apply, sectorModeValue, spinWave, ha]
   have hG : Integrable G ((cellMeasure S).prod (Measure.count : Measure (Fin 2))) := hI.congr eq
   rw [integral_congr_ae eq, integral_prod _ hG, ← integral_const_mul]
@@ -171,18 +170,18 @@ private theorem wave_entry (θ : C(Cell,ℝ)) (s : Fin 2) (i : Fin 3 → ℤ)
 private theorem occupation_slice (θ : C(Cell,ℝ)) (s : Fin 2) (i : Fin 3 → ℤ)
     (v : ColumnSpace S (m+1)) (k : ℕ) (σ : Fin 2) :
     let g := UnitAddTorus.mFourierCoeff
-      (fun x => (θ x : ℂ) • singleSelection S (show m+1 = m+1 from rfl) v x) i
+      (fun x => (θ x : ℂ) • holdOneMoreL2 S (show m+1 = m+1 from rfl) v x) i
     annihilatorSquare S (cutoffPlaneWave S θ s i) (columnSlice v k σ) =
       S.vol * ∫ q, ‖g (k,σ,s,q)‖^2 ∂fermionConfigMeasure S m := by
   intro g
   let f := cutoffPlaneWave S θ s i
   let w := (insertMode S m f).adjoint (columnSlice v k σ)
-  have hp := physical_entry (show m+1 = m+1 from rfl) v θ i
+  have hp := mFourierCoeff_holdOneMoreL2_ae (show m+1 = m+1 from rfl) v θ i
   have hk := Measure.ae_count_iff.mp (Measure.ae_ae_of_ae_prod hp) k
   have hσ := Measure.ae_count_iff.mp (Measure.ae_ae_of_ae_prod hk) σ
   have hs := Measure.ae_count_iff.mp (Measure.ae_ae_of_ae_prod hσ) s
   change ((m:ℝ)+1) * ‖w‖^2 = _
-  rw [← PhysicalSpectator.squared_norm_integral w, ← integral_const_mul, ← integral_const_mul]
+  rw [← integral_norm_sq_Lp w, ← integral_const_mul, ← integral_const_mul]
   refine integral_congr_ae ?_
   filter_upwards [wave_entry θ s i v k σ, hs] with q hq h
   have eq : (Real.sqrt ((m+1 : ℕ) : ℝ) : ℂ) * w q =
@@ -209,12 +208,12 @@ private theorem two_spin_norm (g : ColumnSpace' S m) :
       ∫ q, ‖g (k,σ,s,q)‖^2 ∂fermionConfigMeasure S m) (‖g‖^2) := by
   let ν := (Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S m)
   let τ := (Measure.count : Measure (Fin 2)).prod ν
-  let F (p : ColumnIndex' m) := ‖g p‖^2
+  let F (p : TwoColumnIndex m) := ‖g p‖^2
   have hi : Integrable F ((Measure.count : Measure ℕ).prod τ) := (Lp.memLp g).norm.integrable_sq
   have hm := hi.integral_prod_left
   have sm : Summable (fun k : ℕ => ∫ p, F (k,p) ∂τ) := (integrable_count_iff.mp hm).of_norm
   have total : ‖g‖^2 = ∑' k : ℕ, ∫ p, F (k,p) ∂τ := by
-    rw [← PhysicalSpectator.squared_norm_integral g]
+    rw [← integral_norm_sq_Lp g]
     change (∫ p, F p ∂(Measure.count : Measure ℕ).prod τ) = _
     rw [integral_prod _ hi, integral_countable hm]
     exact tsum_congr fun k => by simp [measureReal_def]
@@ -226,12 +225,11 @@ private theorem two_spin_norm (g : ColumnSpace' S m) :
   have hσ := Measure.ae_count_iff.mp hk.prod_right_ae σ
   rw [integral_prod _ hσ, integral_count]
 
-/-- Haar-normalized selected Fourier coefficients and actual labelled
-occupations, with both spins and the full ensemble sum. This holds for
-any column, in particular the very same gated column on each shell. -/
+/-- Haar-normalized selected Fourier coefficients give the labelled occupation of any column, summed
+over both spins and the full ensemble. -/
 theorem oneHoleNuclear_selected_occupation (hn : n = m + 1)
     (θ : C(Cell,ℝ)) (v : ColumnSpace S n) (i : Fin 3 → ℤ) :
-    let g := UnitAddTorus.mFourierCoeff (fun x => (θ x : ℂ) • singleSelection S hn v x) i
+    let g := UnitAddTorus.mFourierCoeff (fun x => (θ x : ℂ) • holdOneMoreL2 S hn v x) i
     HasSum (fun k => ∑ σ : Fin 2, ∑ s : Fin 2,
       annihilatorSquare S (cutoffPlaneWave S θ s i) (columnSlice v k σ)) (S.vol * ‖g‖^2) := by
   subst n

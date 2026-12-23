@@ -1,12 +1,15 @@
-import ThermalCrystals.Ground.AxisBootstrapSmoothing
+module
 
-/-! # Cartesian jet increments from the physical two-pole source -/
+public import ThermalCrystals.Ground.AxisBootstrapSmoothing
 
-noncomputable section
+/-! # Cartesian jet increments from the two-pole source -/
+
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
 
+/-- The derivatives of two consecutive averages differ by an average of the Poisson source. -/
 theorem WeakPoissonOn.jet_difference {d : ℕ} {E : Type*} [NormedAddCommGroup E]
     [NormedSpace ℝ E] [CompleteSpace E] {Ω : Set (Chart d)} {u f : Chart d → E}
     (hpde : WeakPoissonOn Ω u f) (hu : IntegrableOn u Ω) (hf : IntegrableOn f Ω)
@@ -28,6 +31,8 @@ theorem WeakPoissonOn.jet_difference {d : ℕ} {E : Type*} [NormedAddCommGroup E
     iteratedFDeriv_const_smul_apply' h₃.contDiffAt,fun_iteratedFDeriv_sub_apply
       h₁.contDiffAt h₂.contDiffAt] using key
 
+/-- The difference of two consecutive smoothed jets is bounded by the local integral of the source.
+-/
 theorem WeakPoissonOn.jet_difference_bound {d : ℕ} {E : Type*} [NormedAddCommGroup E]
     [NormedSpace ℝ E] [CompleteSpace E] {Ω : Set (Chart d)} {u f : Chart d → E}
     (hpde : WeakPoissonOn Ω u f) (hu : IntegrableOn u Ω) (hf : IntegrableOn f Ω)

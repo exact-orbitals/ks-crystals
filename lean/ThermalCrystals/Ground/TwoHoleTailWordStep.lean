@@ -1,31 +1,21 @@
-import ThermalCrystals.Ground.TwoHoleTailWordSource
+module
 
-/-!
-# The word step of the 2B induction
+public import ThermalCrystals.Ground.TwoHoleTailWordSource
 
-Paid Lemma E (`angular_energy_paid_source_centered`) for a word column whose row equals the sum of
-the shorter-column sources plus one extra continuous source `Lx` on the energy graph, bounded at the
-squared localized test by `Mx` times the target mass times `√Yx`. The word sources are made a
-continuous functional by `exists_word_graph_source` and bounded by `word_source_bound`;
-the square-root term is absorbed by `word_step_absorb`. The energy of the word column at the pad is
-bounded by the pad payment, the lower slots of the same column, the x-source budgets of the shorter
-columns and their lower slots at the same pad, and `Yx`.
+/-! The weighted energy of a conormal derivative word is bounded by the preceding angular degrees,
+shorter derivative words, and the additional source. -/
 
-The x-layer uses `Lx = 0`; the y-layer uses the y-sources of the root family plus the drift
-correction.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ContDiff InnerProductSpace
 
-namespace ThermalCrystals.Ground.ColumnEngine.ConormalChartColumns
+namespace ThermalCrystals.Ground.ColumnRegularity.ConormalChartColumns
 
 local notation "μ" => (volume : Measure Phys)
 
 /-- The absorption algebra of the word step, in one place. -/
-theorem word_step_final {E Cp A0 b Kp X Y c : ℝ} (hE : 0≤E) (hCp : 0≤Cp) (hA0 : 0≤A0) (hb : 0≤b)
+theorem word_energy_absorption {E Cp A0 b Kp X Y c : ℝ} (hE : 0≤E) (hCp : 0≤Cp) (hA0 : 0≤A0) (hb : 0≤b)
     (hKp : 0≤Kp) (hX : 0≤X) (hY : 0≤Y) (hc : 1≤c) (XA : X≤A0)
     (step : E ≤ Cp*A0+b*c*Real.sqrt (2*E+Kp*X)*Real.sqrt Y) :
     E ≤ (2*Cp+2*b^2+b*(Kp+1))*c^2*(A0+Y) := by
@@ -51,7 +41,7 @@ through `Mx` and `Yx`. -/
 theorem angular_energy_word_step (word : List ConormalGenerator) (k : ℕ)
     {a ε Zmax ζmax κmax σmax C₁ C₂ Rb : ℝ}
     (ha : 0≤a) (hab : a<(k:ℝ)+1/2) (he : ε<1/4) (stage : k=0 ∨ a=angularExponent k ε)
-    (hZmax : 0≤Zmax) (hζmax : 0≤ζmax) (hκmax : 0≤κmax) (hσmax : 0≤σmax) (hc₁ : 0≤C₁) (hc₂ : 0≤C₂)
+    (hZmax : 0≤Zmax) (hκmax : 0≤κmax) (hσmax : 0≤σmax) (hc₁ : 0≤C₁) (hc₂ : 0≤C₂)
     {B c : ℝ} (hB : 0≤B) (hRb : 0≤Rb) :
     ∃ K : ℝ, 0≤K ∧
     ∀ {F Q H : Type} [NormedAddCommGroup F] [InnerProductSpace ℂ F] [CompleteSpace F] [TopologicalSpace.SeparableSpace F]
@@ -84,7 +74,7 @@ theorem angular_energy_word_step (word : List ConormalGenerator) (k : ℕ)
         ‖Lx t‖ ≤ Mx*Real.sqrt (∫ x : Phys, ‖(angularWeight a δ ‖x‖*χ ‖x‖) •
           J.full (angularTail k (C.column word) x)‖^2)*Real.sqrt Yx) →
       ∀ (T : H →L[ℂ] H) (ψ : ℝ → ℝ) {X : ℝ}, 0≤X →
-      Pays (fun r => ψ r*angularWeight a δ r) T (angularTail k (G.kinetic.compLp (C.column word))) X →
+      WeightedIntegralBound (fun r => ψ r*angularWeight a δ r) T (angularTail k (G.kinetic.compLp (C.column word))) X →
       (∀ r, |χ r|≤ψ r) → (∀ r, χ r≠0 → r≤1) →
       (∀ f, (∑ i, ‖A.derivative i f‖^2)≤B*‖T (G.embed f)‖^2) →
       (∀ j h, ‖J.derivative j h‖^2≤B*‖T h‖^2) → (∀ h, ‖J.value h‖^2≤B*‖T h‖^2) →
@@ -107,10 +97,10 @@ theorem angular_energy_word_step (word : List ConormalGenerator) (k : ℕ)
         (D.formRep =ᵐ[μ] fun x => (angularWeight a δ ‖x‖*χ ‖x‖) •
           J.form (G.spectator (angularTail k (C.column word) x))) ∧
         D.energy ≤ K*(1+C₀+Mx)^2*(((n:ℝ)+1)*X+∑ d, (Dl d).formEnergy+
-          (((conormalWordSources word).map (fun s => (P s.column).xSourceBudget+
-            ∑ d, (Pl s.column d).xSourceBudget)).sum+Yx)) := by
+          (((conormalWordSources word).map (fun s => (P s.column).xSourceEnergy+
+            ∑ d, (Pl s.column d).xSourceEnergy)).sum+Yx)) := by
   obtain ⟨Kw,hKw,wsb⟩ := word_source_bound word k ha hab hZmax hRb
-  obtain ⟨Cp,hCp,paid⟩ := angular_energy_paid_source_centered.{0,0,0} k ha hab he stage hZmax hζmax hκmax hσmax hc₁ hc₂
+  obtain ⟨Cp,hCp,paid⟩ := angular_energy_paid_source_centered.{0,0,0} k ha hab he stage hκmax hσmax hc₁ hc₂
     (c:=c) hB
   let Kp := (2:ℝ)^a*B+3*(c^2*B)
   have hKp : 0≤Kp := by positivity
@@ -157,29 +147,29 @@ theorem angular_energy_word_step (word : List ConormalGenerator) (k : ℕ)
     (by rw [hDχ]; exact compact) (by rw [hDχ]; exact diff) (by rw [hDχ]; exact hχm) (by rw [hDχ]; exact vanish)
     (C.column word) hDu (by rw [hDχ]; exact hDform) P Pl hyp' t tcore (by rw [hDχ]; exact ttest)
   rw [← src] at bnd
-  set Y := ((conormalWordSources word).map (fun s => (P s.column).xSourceBudget+
-    ∑ d, (Pl s.column d).xSourceBudget)).sum
+  set Y := ((conormalWordSources word).map (fun s => (P s.column).xSourceEnergy+
+    ∑ d, (Pl s.column d).xSourceEnergy)).sum
   have hY : 0≤Y := List.sum_nonneg (by
     simp only [List.mem_map]
     rintro _ ⟨s,_,rfl⟩
-    exact add_nonneg (budget_nonneg G (P s.column)).1 (Finset.sum_nonneg fun d _ => (budget_nonneg G (Pl s.column d)).1))
+    exact add_nonneg (totalBound_nonneg G (P s.column)).1 (Finset.sum_nonneg fun d _ => (totalBound_nonneg G (Pl s.column d)).1))
   set A0 := ((n:ℝ)+1)*X+∑ d, (Dl d).formEnergy
   have hA0 : 0≤A0 := add_nonneg (by positivity) (Finset.sum_nonneg fun d _ => integral_nonneg fun _ => sq_nonneg _)
   have hEn : 0≤D.energy := by
-    have h1 := (budget_nonneg G D).2
+    have h1 := (totalBound_nonneg G D).2
     have hx : 0≤D.xEnergy := integral_nonneg fun _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
     have hp : 0≤D.invEnergy := integral_nonneg fun _ => div_nonneg (sq_nonneg _) (sq_nonneg _)
     have hy : 0≤D.yEnergy := integral_nonneg fun _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
     change 0≤D.xEnergy+D.invEnergy+D.yEnergy+D.formEnergy
     linarith
-  have hBD : D.xSourceBudget ≤ 2*D.energy+Kp*X := by
+  have hBD : D.xSourceEnergy ≤ 2*D.energy+Kp*X := by
     change D.energy+D.outerMass 1+radialTransitionCost (fun x => D.J (angularTail k D.u x)) a δ D.χ ≤ _
     linarith
   have Ht : (∫ x : Phys, ‖(angularWeight a δ ‖x‖*χ ‖x‖) • J.full (angularTail k (C.column word) x)‖^2) ≤
-      D.xSourceBudget := by
+      D.xSourceEnergy := by
     have e := fullMass_eq G J norming D (C.column word) hDu hDJ (by rw [hDχ]; exact hDform)
     rw [hDχ] at e
-    rw [e]; exact form_y_le_budget G D
+    rw [e]; exact form_y_le_xSourceEnergy G D
   have bxt := bx t tcore ttest
   have sB := Real.sqrt_le_sqrt hBD
   have sHt := Real.sqrt_le_sqrt Ht
@@ -192,7 +182,7 @@ theorem angular_energy_word_step (word : List ConormalGenerator) (k : ℕ)
       rw [add_apply]
       exact (Complex.abs_re_le_norm _).trans (norm_add_le _ _)
     set sX := Real.sqrt (2*D.energy+Kp*X)
-    set sx := Real.sqrt D.xSourceBudget
+    set sx := Real.sqrt D.xSourceEnergy
     have sx0 : 0 ≤ sx := Real.sqrt_nonneg _
     have sY0 : 0≤Real.sqrt Y := Real.sqrt_nonneg _
     have sYx0 : 0≤Real.sqrt Yx := Real.sqrt_nonneg _
@@ -212,6 +202,6 @@ theorem angular_energy_word_step (word : List ConormalGenerator) (k : ℕ)
   have XA : X ≤ A0 := by
     have h1 : X ≤ ((n:ℝ)+1)*X := le_mul_of_one_le_left hX (by linarith [(n.cast_nonneg : (0:ℝ)≤n)])
     exact le_add_of_le_of_nonneg h1 (Finset.sum_nonneg fun d _ => integral_nonneg fun _ => sq_nonneg _)
-  exact word_step_final hEn hCp hA0 hb0 hKp hX (by linarith) C1 XA step
+  exact word_energy_absorption hEn hCp hA0 hb0 hKp hX (by linarith) C1 XA step
 
-end ThermalCrystals.Ground.ColumnEngine.ConormalChartColumns
+end ThermalCrystals.Ground.ColumnRegularity.ConormalChartColumns

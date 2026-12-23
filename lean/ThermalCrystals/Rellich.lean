@@ -1,28 +1,23 @@
-import ThermalCrystals.ProbeFree
+module
+
+public import ThermalCrystals.FreeElectrons
 
 /-!
-# Thermal crystals: Rellich compactness on the cell (Fourier form)
+# Rellich's theorem on the cell
 
-* `parseval`: for `f ∈ L²(μcell)`, `Σ ‖coeff f n‖² = ∫ ‖f‖²` (through `mFourierBasis`;
-  `coeff f n` is the `n`-th coordinate of the `L²` class, `coeff_eq_repr`).
-* `rellich`: a sequence bounded in the Fourier `H¹` norm `Σ (1 + |n|²)|f̂(n)|² ≤ C` has a
-  subsequence converging in `L²(μcell)` to some `g ∈ H¹` with the same bound.
-* `rellich_coeff`: the same, together with coefficientwise convergence.
-
-Proof: the coefficients lie in the compact box `∏ₙ closedBall 0 √C` (metrizable, `ℤ³`
-countable), giving a coefficientwise convergent subsequence; Fatou on finite partial sums bounds
-the limit; `g` is `mFourierBasis.repr.symm` of the limit; the tail outside `[-K, K]³` is at most
-`4C/(K+1)` (`tendsto_tsum_sq_sub_of_weighted`).
--/
+A sequence bounded in H¹ has a subsequence that converges in `L²` to a function in H¹ with the
+same bound. The Fourier coefficients lie in a compact product of discs, so a subsequence converges
+for every coefficient. The limit satisfies the bound by Fatou's lemma, and the coefficients
+outside `[-K, K]³` contribute at most `4C/(K+1)`. -/
 
 open MeasureTheory Filter Topology Complex
 open scoped ENNReal ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
-/-- The `L²(μcell)` class of an `L²` cell function. -/
+/-- The class in `L²` of a square-integrable function on the cell. -/
 def cellToLp {f : Cell → ℂ} (hf : MemLp f 2 μcell) : Lp ℂ 2 μcell := hf.toLp f
 
 lemma mFourierCoeff_eq_coeff (F : Lp ℂ 2 μcell) (n : Fin 3 → ℤ) :
@@ -49,7 +44,7 @@ lemma coeff_eq_repr {f : Cell → ℂ} (hf : MemLp f 2 μcell) (n : Fin 3 → �
   rw [← coeff_coeFn_eq_repr]
   exact coeff_congr_ae hf.coeFn_toLp.symm n
 
-/-- **Parseval** on the cell. -/
+/-- **Parseval's identity** on the cell. -/
 theorem parseval {f : Cell → ℂ} (hf : MemLp f 2 μcell) :
     HasSum (fun n => ‖coeff f n‖ ^ 2) (∫ θ, ‖f θ‖ ^ 2 ∂μcell) := by
   have h := UnitAddTorus.hasSum_sq_mFourierCoeff (d := Fin 3) (cellToLp hf)
@@ -84,8 +79,8 @@ lemma weight_ge_of_not_mem (K : ℕ) (n : Fin 3 → ℤ)
       (Finset.mem_univ i)
   nlinarith
 
-/-- Tail estimate: a coefficientwise convergent sequence bounded in the weighted `ℓ²` norm
-converges in `ℓ²`. -/
+/-- A sequence of families of coefficients that converges for every coefficient and is bounded in
+the norm with weights `1 + |n|²` converges in `ℓ²`. -/
 lemma tendsto_tsum_sq_sub_of_weighted (a : ℕ → (Fin 3 → ℤ) → ℂ) (b : (Fin 3 → ℤ) → ℂ) (C : ℝ)
     (ha_summ : ∀ j, Summable fun n : Fin 3 → ℤ => (1 + ∑ i, ((n i : ℝ)) ^ 2) * ‖a j n‖ ^ 2)
     (ha : ∀ j, ∑' n, (1 + ∑ i, ((n i : ℝ)) ^ 2) * ‖a j n‖ ^ 2 ≤ C)
@@ -165,7 +160,6 @@ lemma tendsto_tsum_sq_sub_of_weighted (a : ℕ → (Fin 3 → ℤ) → ℂ) (b :
     nlinarith
   linarith
 
-
 lemma norm_sq_coeff_le {f : Cell → ℂ} {C : ℝ} (hf : MemH1 f)
     (hC : ∑' n, (1 + ∑ i, ((n i : ℝ)) ^ 2) * ‖coeff f n‖ ^ 2 ≤ C) (n : Fin 3 → ℤ) :
     ‖coeff f n‖ ^ 2 ≤ C := by
@@ -179,7 +173,7 @@ lemma norm_sq_coeff_le {f : Cell → ℂ} {C : ℝ} (hf : MemH1 f)
     le_mul_of_one_le_left (by positivity) h1
   linarith
 
-/-- **Rellich compactness on the cell**, Fourier form, with coefficientwise convergence. -/
+/-- **Rellich's theorem on the cell**, with convergence of every Fourier coefficient. -/
 theorem rellich_coeff (f : ℕ → Cell → ℂ) (C : ℝ) (hf : ∀ j, MemH1 (f j))
     (hC : ∀ j, ∑' n, (1 + ∑ i, ((n i : ℝ)) ^ 2) * ‖coeff (f j) n‖ ^ 2 ≤ C) :
     ∃ φ : ℕ → ℕ, StrictMono φ ∧ ∃ g : Cell → ℂ, MemH1 g ∧
@@ -268,7 +262,7 @@ theorem rellich_coeff (f : ℕ → Cell → ℂ) (C : ℝ) (hf : ∀ j, MemH1 (f
     simp only [Pi.sub_apply, F, cellToLp, hθ]
   · intro n; rw [hGb]; exact hconv n
 
-/-- **Rellich compactness on the cell** (Fourier form). -/
+/-- **Rellich's theorem on the cell.** -/
 theorem rellich (f : ℕ → Cell → ℂ) (C : ℝ) (hf : ∀ j, MemH1 (f j))
     (hC : ∀ j, ∑' n, (1 + ∑ i, ((n i : ℝ)) ^ 2) * ‖coeff (f j) n‖ ^ 2 ≤ C) :
     ∃ φ : ℕ → ℕ, StrictMono φ ∧ ∃ g : Cell → ℂ, MemH1 g ∧

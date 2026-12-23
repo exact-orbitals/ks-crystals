@@ -1,49 +1,23 @@
-import ThermalCrystals.Ground.TagSmear
-import ThermalCrystals.Ground.PairHardy
-import ThermalCrystals.PhysicalSpectatorOneBodyHardy
+module
 
-/-!
-# The tag force density
+public import ThermalCrystals.Ground.TagSmear
+public import ThermalCrystals.Ground.PairHardy
+public import ThermalCrystals.SpectatorOneBodyHardy
+public import ThermalCrystals.CellCoordinates
 
-* `GroundCell.forceForm E z w v = ∫ (w·∇ₓU)(z; q) ‖v p‖² dp`, `GroundCell.forceDensity E w z`
-  (the force form of the tagged column `F(z)`) and `GroundCell.forceBound E z`
-  `= ∫⁻ ‖∇ₓU(z; q)‖ ‖F(z) p‖² dp`, on the canonical Green representative.
-* `GroundCell.tagForce_law_invSq_lt_top`: Hardy with a
-  fixed pole at fixed volume. The periodized inverse-square pole about any cell point `y`
-  (a nucleus, for the force) has finite expectation under the ground law.
-* Corollaries for the momentum balance: `GroundCell.forceForm_smul`, `GroundCell.forceForm_add`
-  (linearity in the direction), `GroundCell.eNorm_forceForm_le`,
-  `GroundCell.integrable_tagForce_mul`, and the versions for the force density
-  (`GroundCell.eNorm_forceDensity_le`, `GroundCell.forceDensity_smul`,
-  `GroundCell.ae_forceDensity_add`, `GroundCell.ae_forceDensity_eq_sum`
-  (`forceDensity w z = ∑ₐ wₐ forceDensity eₐ z` for almost every `z`)).
+/-! The directional force density of the tagged column is linear almost everywhere and integrable by
+the fixed-pole and pair Hardy bounds. -/
 
-Route. Off coincidences, `‖∇ₓU(z; q)‖ ≤ C (1 + ∑ₖ P(z - yₖ) + ∑ⱼ ∑ₛ Zₛ P(z - Rⱼₛ))` with `P` the
-periodized inverse-square pole (`GroundCell.norm_tagForce_le`; `P` is even). Coincidences are
-null: a nucleus at the tag is a finite set of tag positions, a spectator at the tag a null set
-of the column index for every tag position (`tagForce_ae_nucleusCell_ne`,
-`tagForce_ae_spectator_ne`). The column law (`GroundCell.lintegral_column_spectators`) moves the
-majorant to the ground law. There the constant term has expectation `1`, the pair term is
-`pair_hardy`, and each nuclear term is the one-body Hardy bound `hardy_one_body_state` in each
-chart of the finite cover of `PairHardy.lean`, about the chart position of the nucleus, summed
-over the finitely many weighted levels. Measurability of the force density uses the explicit
-derivative sum (`GroundCell.tagForce_eq`), whose terms are continuous off the pole, and the entry
-function `columnFun`.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric Filter Topology Function
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
-open private greenRep_grad_continuousAt from ThermalCrystals.Ground.TagSmear
-open private greenPeriodize_ball pairChart_cover chartPole measurable_chartPole
-  abs_greenPeriodize_le invSq_dominated from ThermalCrystals.Ground.PairHardy
-open private hardy_budget_tendsto from ThermalCrystals.GibbsPairsHardy
+
 
 variable {Λ : Lattice}
 
@@ -58,8 +32,9 @@ def GroundCell.forceForm (E : GroundCell M l hl) (z : Cell) (w : Phys)
     (v : ColumnSpace (Λ.supercell l hl) (spectators M l)) : ℝ :=
   ∫ p, E.tagForce z p.2.2 w * ‖v p‖ ^ 2 ∂columnMeasure (Λ.supercell l hl) (spectators M l)
 
-/-- The force density `w·g(z) = ⟨F(z), (w·∇_x U) F(z)⟩` of the tagged column. It is a scalar density: `(∂_a U) F` is not square integrable in general, so there is no
-`ColumnSpace` vector, only this scalar density. -/
+/-- The force density `w·g(z) = ⟨F(z), (w·∇_x U) F(z)⟩` of the tagged column. It is a scalar
+density: `(∂_a U) F` is not square integrable in general, so there is no `ColumnSpace` vector, only
+this scalar density. -/
 def GroundCell.forceDensity (E : GroundCell M l hl) (w : Phys) (z : Cell) : ℝ :=
   E.forceForm z w (E.column z)
 
@@ -132,8 +107,8 @@ private theorem tagForce_level_pole_lt_top {N : ℕ} (S : Lattice) (b : Fin 3 �
   have hone : ∀ y ∈ ball a (2 * δ), χ y = 1 := fun y hy =>
     χ.one_of_mem_closedBall (ball_subset_closedBall hy)
   have h := hardy_one_body_state S b measurableSet_ball hUD χ.contDiff χ.hasCompactSupport hχD
-    hone u hu (hardyChartPosition S b y)
-  have hB := (hardy_budget_tendsto S b χ.contDiff χ.hasCompactSupport
+    hone u hu (chartLift S b y)
+  have hB := (hardy_lintegral_tendsto S b χ.contDiff χ.hasCompactSupport
     (measurableSet_ball (x := a) (ε := 2 * δ)) (tendsto_const_nhds (x := u))
     (fun i j => tendsto_const_nhds (x := hardySectorGradient S u i j))).2
   refine lt_of_le_of_lt (lintegral_mono fun c => ?_)
@@ -144,8 +119,8 @@ private theorem tagForce_level_pole_lt_top {N : ℕ} (S : Lattice) (b : Fin 3 �
   split_ifs with hW
   · refine le_trans (le_of_eq ?_) (Finset.single_le_sum
       (f := fun i' => (ball a (2 * δ)).indicator (fun _ => (1 : ℝ≥0∞))
-        (hardyChartPosition S b (c i').1) *
-        ENNReal.ofReal (‖hardyChartPosition S b (c i').1 - hardyChartPosition S b y‖⁻¹ ^ 2))
+        (chartLift S b (c i').1) *
+        ENNReal.ofReal (‖chartLift S b (c i').1 - chartLift S b y‖⁻¹ ^ 2))
       (fun _ _ => zero_le) (Finset.mem_univ i))
     simp only [indicator_of_mem hW.1, one_mul, norm_sub_rev, inv_pow]
   · exact zero_le
@@ -159,8 +134,8 @@ private theorem tagForce_law_pole_lt_top (E : GroundCell M l hl) {b : Fin 3 → 
     {δ : ℝ} (hδ : 0 < δ) (hreg : ball a (4 * δ) ⊆ hardyChartRegion (Λ.supercell l hl) b)
     (i : Fin (M.q * l ^ 3)) (y : Cell) :
     ∫⁻ c, chartPole (Λ.supercell l hl) b (ball a (2 * δ)) (c i).1 y ∂E.configurationLaw < ⊤ := by
-  rw [E.lintegral_configurationLaw
-    (G := fun c => chartPole (Λ.supercell l hl) b (ball a (2 * δ)) (c i).1 y)
+  rw [E.lintegral_observable
+    (fun c => chartPole (Λ.supercell l hl) b (ball a (2 * δ)) (c i).1 y)
     (measurable_chartPole _ b measurableSet_ball
       (measurable_fst.comp (measurable_pi_apply i)) measurable_const)]
   exact E.tsum_weight_lt_top fun m =>
@@ -264,29 +239,29 @@ variable {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 /-- The majorant has finite expectation under the ground law: the mass, `pair_hardy` and the
 fixed-pole bound at each nucleus. -/
 private theorem lintegral_tagForceMajorant_lt_top (E : GroundCell M l hl) (C : ℝ) :
-    ∫⁻ c, tagForceMajorant M l hl C (c (tagSlot (particles_succ M hl))).1
+    ∫⁻ c, tagForceMajorant M l hl C (c (tagIndex (particles_succ M hl))).1
       (fun k => c (Fin.cast (particles_succ M hl).symm k.succ)) ∂E.configurationLaw < ⊤ := by
   let _ := M.fintypeSite
   set S := Λ.supercell l hl
   set hN := particles_succ M hl
   have hP := measurable_torusInvSq S 1
-  have htag : Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 => (c (tagSlot hN)).1 :=
+  have htag : Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 => (c (tagIndex hN)).1 :=
     measurable_fst.comp (measurable_pi_apply _)
   have hspec (k : Fin (spectators M l)) : Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
       (c (Fin.cast hN.symm k.succ)).1 :=
     measurable_fst.comp (measurable_pi_apply _)
   have hpm : Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
       ENNReal.ofReal (∑ k : Fin (spectators M l),
-        torusInvSq S 1 ((c (tagSlot hN)).1 - (c (Fin.cast hN.symm k.succ)).1)) :=
+        torusInvSq S 1 ((c (tagIndex hN)).1 - (c (Fin.cast hN.symm k.succ)).1)) :=
     (Finset.measurable_fun_sum _ fun k _ => hP.comp (htag.sub (hspec k))).ennreal_ofReal
   have hnm : Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
       ENNReal.ofReal (∑ j : Fin 3 → Fin l, ∑ s : M.Site,
-        M.charge s * torusInvSq S 1 ((c (tagSlot hN)).1 - nucleusCell M l hl j s)) :=
+        M.charge s * torusInvSq S 1 ((c (tagIndex hN)).1 - nucleusCell M l hl j s)) :=
     (Finset.measurable_fun_sum _ fun j _ => Finset.measurable_fun_sum _ fun s _ =>
       (hP.comp (htag.sub_const _)).const_mul _).ennreal_ofReal
   have hpair : ∫⁻ c, ENNReal.ofReal (∑ k : Fin (spectators M l), torusInvSq S 1
-      ((c (tagSlot hN)).1 - (c (Fin.cast hN.symm k.succ)).1)) ∂E.configurationLaw < ⊤ := by
-    have h := pair_hardy E 1 one_pos
+      ((c (tagIndex hN)).1 - (c (Fin.cast hN.symm k.succ)).1)) ∂E.configurationLaw < ⊤ := by
+    have h := pair_hardy E 1
     have hg : Measurable (uncurry fun (z : Cell) (q : Fin (spectators M l) → Cell × Fin 2) =>
         ENNReal.ofReal (∑ k, torusInvSq S 1 (z - (q k).1))) :=
       (Finset.measurable_fun_sum _ fun k _ => hP.comp (measurable_fst.sub
@@ -296,13 +271,13 @@ private theorem lintegral_tagForceMajorant_lt_top (E : GroundCell M l hl) (C : �
     exact ENNReal.lt_top_of_mul_ne_top_right h.ne
       (Nat.cast_ne_zero.mpr (Nat.mul_pos M.q_pos (pow_pos (by omega) 3)).ne')
   have hnuc : ∫⁻ c, ENNReal.ofReal (∑ j : Fin 3 → Fin l, ∑ s : M.Site,
-      M.charge s * torusInvSq S 1 ((c (tagSlot hN)).1 - nucleusCell M l hl j s))
+      M.charge s * torusInvSq S 1 ((c (tagIndex hN)).1 - nucleusCell M l hl j s))
       ∂E.configurationLaw < ⊤ := by
     have heq (c : Fin (M.q * l ^ 3) → Cell × Fin 2) :
         ENNReal.ofReal (∑ j : Fin 3 → Fin l, ∑ s : M.Site,
-          M.charge s * torusInvSq S 1 ((c (tagSlot hN)).1 - nucleusCell M l hl j s)) =
+          M.charge s * torusInvSq S 1 ((c (tagIndex hN)).1 - nucleusCell M l hl j s)) =
         ∑ j : Fin 3 → Fin l, ∑ s : M.Site, ENNReal.ofReal (M.charge s) *
-          ENNReal.ofReal (torusInvSq S 1 ((c (tagSlot hN)).1 - nucleusCell M l hl j s)) := by
+          ENNReal.ofReal (torusInvSq S 1 ((c (tagIndex hN)).1 - nucleusCell M l hl j s)) := by
       rw [ENNReal.ofReal_sum_of_nonneg fun j _ => Finset.sum_nonneg fun s _ =>
         mul_nonneg (M.charge_pos s).le (torusInvSq_nonneg S 1 _)]
       refine Finset.sum_congr rfl fun j _ => ?_
@@ -313,7 +288,7 @@ private theorem lintegral_tagForceMajorant_lt_top (E : GroundCell M l hl) (C : �
     have hm (j : Fin 3 → Fin l) (s : M.Site) :
         Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
           ENNReal.ofReal (M.charge s) *
-            ENNReal.ofReal (torusInvSq S 1 ((c (tagSlot hN)).1 - nucleusCell M l hl j s)) :=
+            ENNReal.ofReal (torusInvSq S 1 ((c (tagIndex hN)).1 - nucleusCell M l hl j s)) :=
       (hP.comp (htag.sub_const _)).ennreal_ofReal.const_mul _
     rw [lintegral_finsetSum _ fun j _ => Finset.measurable_fun_sum _ fun s _ => hm j s]
     refine ENNReal.sum_lt_top.mpr fun j _ => ?_
@@ -340,9 +315,9 @@ private theorem forceBound_le_majorant (E : GroundCell M l hl) {C : ℝ}
   filter_upwards [tagForce_ae_spectator_ne (Λ.supercell l hl) (spectators M l) z] with p hp
   exact mul_le_mul_left (hC z p.2.2 hp hz) _
 
-/-! ## S0.7 (2) and (3) -/
+/-! ## Integrability and square-integrability of the force -/
 
-/-- **S0.7 (2).** The absolute force density `⟨F(z), |∇ₓU| F(z)⟩` is integrable over the
+/-- The absolute force density `⟨F(z), |∇ₓU| F(z)⟩` is integrable over the
 supercell. -/
 theorem GroundCell.lintegral_forceBound_lt_top (E : GroundCell M l hl) :
     ∫⁻ z, E.forceBound z ∂cellMeasure (Λ.supercell l hl) < ⊤ := by
@@ -355,7 +330,7 @@ theorem GroundCell.lintegral_forceBound_lt_top (E : GroundCell M l hl) :
     _ = _ := E.lintegral_column_spectators (measurable_tagForceMajorant M l hl C)
     _ < ⊤ := ENNReal.mul_lt_top (ENNReal.natCast_lt_top _) (lintegral_tagForceMajorant_lt_top E C)
 
-/-- **S0.7 (3).** The absolute force density is finite at almost every tag position. -/
+/-- The absolute force density is finite at almost every tag position. -/
 theorem GroundCell.ae_forceBound_lt_top (E : GroundCell M l hl) :
     ∀ᵐ z ∂cellMeasure (Λ.supercell l hl), E.forceBound z < ⊤ := by
   obtain ⟨C, hC⟩ := tagForce_le_majorant M l hl
@@ -384,7 +359,7 @@ section Direction
 variable {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
 /-- The explicit derivative sum of the tag force in direction `w` (`GroundCell.tagForce_eq`). -/
-private def tagForceApply (E : GroundCell M l hl) (w : Phys) (z : Cell)
+def tagForceApply (E : GroundCell M l hl) (w : Phys) (z : Cell)
     (q : Fin (spectators M l) → Cell × Fin 2) : ℝ :=
   letI := M.fintypeSite;
   -(∑ k, fderiv ℝ (fun v : Phys =>
@@ -392,7 +367,7 @@ private def tagForceApply (E : GroundCell M l hl) (w : Phys) (z : Cell)
     ∑ j : Fin 3 → Fin l, ∑ s : M.Site, M.charge s * fderiv ℝ (fun v : Phys =>
       E.greenRep (z - nucleusCell M l hl j s + greenProjection (Λ.supercell l hl) v)) 0 w
 
-private theorem tagForce_apply_eq (E : GroundCell M l hl) {z : Cell}
+theorem tagForce_apply_eq (E : GroundCell M l hl) {z : Cell}
     {q : Fin (spectators M l) → Cell × Fin 2} (hq : ∀ k, (q k).1 ≠ z)
     (hn : ∀ j s, nucleusCell M l hl j s ≠ z) (w : Phys) :
     E.tagForce z q w = tagForceApply E w z q := by
@@ -407,7 +382,7 @@ private theorem measurable_greenRep_grad_apply (E : GroundCell M l hl) (w : Phys
   measurable_of_continuousOn_compl_singleton 0 fun θ hθ =>
     ((greenRep_grad_continuousAt E (θ := θ) hθ).clm_apply continuousAt_const).continuousWithinAt
 
-private theorem measurable_tagForceApply (E : GroundCell M l hl) (w : Phys) :
+theorem measurable_tagForceApply (E : GroundCell M l hl) (w : Phys) :
     Measurable (uncurry (tagForceApply E w)) := by
   let _ := M.fintypeSite
   have hD := measurable_greenRep_grad_apply E w
@@ -420,7 +395,7 @@ private theorem measurable_tagForceApply (E : GroundCell M l hl) (w : Phys) :
   exact (measurable_fst.comp ((measurable_pi_apply k).comp measurable_snd)).sub measurable_fst
 
 /-- `‖T w ‖x‖²‖ₑ ≤ ‖w‖ₑ ‖T‖ₑ ‖x‖ₑ²`. -/
-private theorem tagForce_eNorm_mul_le (T : Phys →L[ℝ] ℝ) (w : Phys) (x : ℂ) :
+theorem tagForce_eNorm_mul_le (T : Phys →L[ℝ] ℝ) (w : Phys) (x : ℂ) :
     ‖T w * ‖x‖ ^ 2‖ₑ ≤ ‖w‖ₑ * (‖T‖ₑ * ‖x‖ₑ ^ 2) := by
   rw [eNorm_mul, eNorm_pow, eNorm_norm]
   calc ‖T w‖ₑ * ‖x‖ₑ ^ 2 ≤ ‖T‖ₑ * ‖w‖ₑ * ‖x‖ₑ ^ 2 :=
@@ -516,9 +491,9 @@ theorem GroundCell.ae_forceDensity_eq_sum (E : GroundCell M l hl) :
     _ = L (∑ a : Fin 3, w a • EuclideanSpace.single a (1 : ℝ)) := by rw [← hw]
     _ = _ := by simp [L, map_sum, map_smul]
 
-/-! ## S0.7 (4) -/
+/-! ## Integrability along a direction -/
 
-/-- **S0.7 (4).** Every force density `z ↦ ⟨F(z), (w·∇ₓU) F(z)⟩` is integrable over the
+/-- Every force density `z ↦ ⟨F(z), (w·∇ₓU) F(z)⟩` is integrable over the
 supercell. -/
 theorem GroundCell.integrable_forceDensity (E : GroundCell M l hl) (w : Phys) :
     Integrable (E.forceDensity w) (cellMeasure (Λ.supercell l hl)) := by

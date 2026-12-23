@@ -1,14 +1,21 @@
-import ThermalCrystals.QuotientCovGradient
-import ThermalCrystals.QuotientInverse
+module
+
+public import ThermalCrystals.QuotientCovGradient
+public import ThermalCrystals.QuotientInverse
+
+/-! The diamagnetic inequality for Bloch fibres: passing from `f` to `|f|` and from `κ` to `0`
+does not increase the kinetic energy in any Cartesian direction. The proof takes limits of
+difference quotients. -/
 
 open MeasureTheory Set Filter Topology Complex
 open scoped ENNReal ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.GammaGround
 open ThermalCrystals.Quotient
 
-private abbrev Modes := Fin 3 → ℤ
+/-- The phase `exp(i b t)`. -/
 private def wave (b t : ℝ) : ℂ := Complex.exp (I * ((b*t : ℝ) : ℂ))
+/-- The multiplier `(exp(i b t) - 1) / t` of a difference quotient. -/
 private def symbol (b t : ℝ) : ℂ := (t : ℂ)⁻¹ * (wave b t - 1)
 private lemma wave_norm (b t : ℝ) : ‖wave b t‖ = 1 := by
   rw [wave, mul_comm, Complex.norm_exp_ofReal_mul_I]
@@ -27,9 +34,10 @@ private lemma symbol_lim (b : ℝ) :
   simpa [slope_def_module, symbol, wave, z, Complex.real_smul, mul_comm, mul_left_comm, mul_assoc]
     using hd.tendsto_slope.norm
 
+/-- The translation by `-t` along the `i`-th Cartesian axis, in reduced coordinates. -/
 private def step (L : Lattice) (i : Fin 3) (t : ℝ) : Cell :=
   fun j => (-(L.A⁻¹ j i * t) : ℝ)
-private lemma character_step (L : Lattice) (i : Fin 3) (t : ℝ) (n : Modes) :
+private lemma character_step (L : Lattice) (i : Fin 3) (t : ℝ) (n : FourierMode) :
     UnitAddTorus.mFourier (-n) (step L i t) = wave (L.momentum 0 n i) t := by
   change (∏ j, fourier (-n j) ((-(L.A⁻¹ j i * t) : ℝ) : UnitAddCircle)) = _
   simp_rw [fourier_coe_apply]
@@ -40,27 +48,14 @@ private lemma character_step (L : Lattice) (i : Fin 3) (t : ℝ) (n : Modes) :
   push_cast
   ring
 
-private lemma coeff_tr (f : Cell → ℂ) (y : Cell) (n : Modes) :
-    coeff (fun x => f (x-y)) n = UnitAddTorus.mFourier (-n) y * coeff f n := by
-  let : μcell.IsAddRightInvariant := by unfold μcell; infer_instance
-  have h (x : Cell) : UnitAddTorus.mFourier (-n) (x+y) =
-      UnitAddTorus.mFourier (-n) x * UnitAddTorus.mFourier (-n) y := by
-    simp [UnitAddTorus.mFourier, fourier_apply, Pi.add_apply, AddCircle.toCircle_add, Finset.prod_mul_distrib]
-  unfold coeff
-  rw [← integral_add_right_eq_self (μ := μcell) (fun x => UnitAddTorus.mFourier (-n) x * f (x-y)) y]
-  simp only [add_sub_cancel_right, h]
-  rw [← integral_const_mul]
-  apply integral_congr_ae
-  filter_upwards with x
-  ring
-
+/-- The covariant difference quotient of `f` along the `i`-th axis. -/
 private def diff (L : Lattice) (κ : Fin 3 → ℝ) (f : Cell → ℂ) (i : Fin 3) (t : ℝ) : Cell → ℂ :=
   (t:ℂ)⁻¹ • (wave (L.momentum κ 0 i) t • (fun x => f (x-step L i t)) - f)
 private lemma diff_mem (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ} (hf : MemLp f 2 μcell)
     (i : Fin 3) (t : ℝ) : MemLp (diff L κ f i t) 2 μcell :=
   (((hf.comp_measurePreserving (Quotient.mp_translate _)).const_smul _).sub hf).const_smul _
 private lemma diff_coeff (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ} (hf : MemLp f 2 μcell)
-    (i : Fin 3) (t : ℝ) (n : Modes) :
+    (i : Fin 3) (t : ℝ) (n : FourierMode) :
     coeff (diff L κ f i t) n = symbol (L.momentum κ n i) t * coeff f n := by
   have htr : MemLp (fun x => f (x-step L i t)) 2 μcell := hf.comp_measurePreserving (Quotient.mp_translate (step L i t))
   let w := wave (L.momentum κ 0 i) t
@@ -73,18 +68,19 @@ private lemma diff_coeff (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ} (
     push_cast
     ring
   change coeff ((t:ℂ)⁻¹ • (w • (fun x => f (x-step L i t)) - f)) n = _
-  rw [coeff_smul ((htr.const_smul w).sub hf), sub_eq_add_neg, show -f = (-1:ℂ) • f by simp,
-    coeff_add (htr.const_smul w) (hf.const_smul _), coeff_smul htr, coeff_smul hf, coeff_tr,
+  rw [coeff_smul, sub_eq_add_neg, show -f = (-1:ℂ) • f by simp,
+    coeff_add (htr.const_smul w) (hf.const_smul _), coeff_smul, coeff_smul, coeff_translate,
     character_step, symbol, ← hphase]
   ring
 
 private lemma gradient_squares (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ}
     (hf : MemH1 f) (i : Fin 3) :
-    HasSum (fun n : Modes => (L.momentum κ n i)^2 * ‖coeff f n‖^2)
+    HasSum (fun n : FourierMode => (L.momentum κ n i)^2 * ‖coeff f n‖^2)
       (∫ x, ‖covGrad L κ hf i x‖^2 ∂μcell) := by
   simpa only [coeff_covGrad, norm_mul, norm_I, one_mul, Complex.norm_real, Real.norm_eq_abs,
     mul_pow, sq_abs] using parseval (Lp.memLp (covGrad L κ hf i))
 
+/-- The absolute value of an `H¹` function is in `H¹`. -/
 theorem modulus_memH1 {f : Cell → ℂ} (hf : MemH1 f) : MemH1 (fun x => (‖f x‖ : ℂ)) := by
   apply memH1_of_translation_bound (g := f) (K := 1) (hf.1.norm.ofReal) hf
   intro y
@@ -93,7 +89,8 @@ theorem modulus_memH1 {f : Cell → ℂ} (hf : MemH1 f) : MemH1 (fun x => (‖f 
   rw [← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs, one_mul]
   exact abs_norm_sub_norm_le (f (x-y)) (f x)
 
-/-- The physical Cartesian diamagnetic inequality for any reciprocal lattice momentum. -/
+/-- The diamagnetic inequality for each Cartesian partial derivative, at every quasimomentum `κ`.
+-/
 theorem modulus_partial_energy_le (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ} (hf : MemH1 f)
     (i : Fin 3) : (∫ x, ‖covGrad L 0 (modulus_memH1 hf) i x‖^2 ∂μcell) ≤
       ∫ x, ‖covGrad L κ hf i x‖^2 ∂μcell := by

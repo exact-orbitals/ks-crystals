@@ -1,37 +1,34 @@
-import ThermalCrystals.Ground.OneHoleP4SignedIMS
-import ThermalCrystals.Ground.SpectatorFormSlice
-import ThermalCrystals.Ground.ColumnRellich
-import ThermalCrystals.Ground.SpectatorFormDensityHardy
-import ThermalCrystals.Ground.PhysicalConormalWindowChart
+module
 
-/-! # Disintegration of a localized ket at the canonical tag
+public import ThermalCrystals.Ground.OneHoleEvenMomentSignedIMS
+public import ThermalCrystals.Ground.SpectatorFormSlice
+public import ThermalCrystals.Ground.ColumnRellich
+public import ThermalCrystals.Ground.SpectatorFormDensityHardy
+public import ThermalCrystals.Ground.ConormalWindowChart
 
-The column carries one occupied level and both tag spins. The kinetic
-split uses the Fourier first derivatives, without assuming the localized
-ket belongs to the graph domain or is antisymmetric across the tag. -/
+/-! The localized occupied vector disintegrates into tag columns of both spins, with the kinetic
+energy split into tag and spectator terms. -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Filter
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary GateKinetic
-open private sliceEquiv measurePreserving_sliceEquiv from ThermalCrystals.Ground.ColumnRellich
-open private lintegral_columnMeasure lp_norm_sq integrable_norm_sq from ThermalCrystals.Ground.SpectatorForm
-open private memH1_of_coeff kin_by_first from ThermalCrystals.Ground.TwoHoleMultiplierIMS
+open Interacting SmoothMultiplier
 
 section Sections
 
 variable {S : Lattice} {N n : ℕ}
 
-private def occupiedTagColumnFun (hN : N = n + 1) (w : SpaceSpinL2 S N)
+/-- The single occupied level placed at index zero of the mixture of its tagged column. -/
+def occupiedTagColumnFun (hN : N = n + 1) (w : SpaceSpinL2 S N)
     (x : Cell) (p : ColumnIndex n) : ℂ :=
   if p.1 = 0 then w (tagJoin hN ((x, p.2.1), p.2.2)) else 0
 
 /-- Single-level column of an arbitrary localized ket at the canonical tag;
-both physical spin slices are retained. -/
+both spin slices are retained. -/
 def occupiedTagColumn (hN : N = n + 1) (w : SpaceSpinL2 S N) (x : Cell) : ColumnSpace S n :=
   curryL2 (columnMeasure S n) (occupiedTagColumnFun hN w) x
 
@@ -107,9 +104,8 @@ private theorem integrable_occupied_level {f : Fin 2 × (Fin n → Cell × Fin 2
       have hne : k ≠ 0 := fun he => hk (Finset.mem_singleton.mpr he)
       simp [hne]
 
-/-- An absolutely integrable weighted density of the localized ket has
-exactly the same integral on the tag column. The statement does not
-require the observable to be bounded. -/
+/-- An absolutely integrable weighted configuration density has the same integral under tag
+disintegration. -/
 theorem occupiedTagColumn_integral_weighted (hN : N = n + 1) (w : SpaceSpinL2 S N)
     (F : SectorConfig N → ℝ)
     (hF : Integrable (fun q => F q * ‖w q‖ ^ 2) (fermionConfigMeasure S N)) :
@@ -154,8 +150,8 @@ theorem occupiedTagColumn_mass (hN : N = n + 1) (w : SpaceSpinL2 S N) :
     Integrable (fun x => ‖occupiedTagColumn hN w x‖ ^ 2) (cellMeasure S) ∧
     (∫ x, ‖occupiedTagColumn hN w x‖ ^ 2 ∂cellMeasure S) = ‖w‖ ^ 2 := by
   have h := occupiedTagColumn_integral_weighted hN w (fun _ => 1)
-    (by simpa only [one_mul] using integrable_norm_sq w)
-  simp_rw [one_mul, ← lp_norm_sq] at h
+    (by simpa only [one_mul] using integrable_norm_sq_Lp w)
+  simp_rw [one_mul, ← Spectator.lp_norm_sq] at h
   exact h.2
 
 end Sections
@@ -164,22 +160,23 @@ section Kinetic
 
 variable {S : Lattice} {N n : ℕ}
 
-abbrev oneTagSpectatorSlot (hN : N = n + 1) (i : Fin n) : Fin N := Fin.cast hN.symm i.succ
+/-- The full particle label of the i-th spectator following the selected electron. -/
+abbrev spectatorLabel (hN : N = n + 1) (i : Fin n) : Fin N := Fin.cast hN.symm i.succ
 
 theorem ae_tagSlice_H1_grad (hN : N = n + 1) (w : SpaceSpinL2 S N) (hw : sectorMemH1 S w) :
     ∀ᵐ x ∂cellMeasure S, ∀ σ : Fin 2,
       sectorMemH1 S (tagSlice S hN w (x, σ)) ∧
       ∀ i : Fin n, ∀ j : Fin 3,
         hardySectorGradient S (tagSlice S hN w (x, σ)) i j =
-          tagSlice S hN (hardySectorGradient S w (oneTagSpectatorSlot hN i) j) (x, σ) := by
+          tagSlice S hN (hardySectorGradient S w (spectatorLabel hN i) j) (x, σ) := by
   have h (i : Fin n) (j : Fin 3) :=
     ae_sectorCoeff_tagSlice S hN (sectorGradFactor S i j)
-      (φ := w) (ψ := hardySectorGradient S w (oneTagSpectatorSlot hN i) j) (by
+      (φ := w) (ψ := hardySectorGradient S w (spectatorLabel hN i) j) (by
         intro σ k s m
         rw [sectorCoeff_hardySectorGradient S w hw]
         congr 1)
   have hAll : ∀ᵐ x ∂cellMeasure S, ∀ i j, ∀ (σ : Fin 2) (s : SectorSpin n) (m : SectorFreq n),
-      sectorCoeff S (tagSlice S hN (hardySectorGradient S w (oneTagSpectatorSlot hN i) j) (x, σ)) s m =
+      sectorCoeff S (tagSlice S hN (hardySectorGradient S w (spectatorLabel hN i) j) (x, σ)) s m =
         sectorGradFactor S i j m * sectorCoeff S (tagSlice S hN w (x, σ)) s m := by
     rw [ae_all_iff]
     intro i
@@ -200,8 +197,8 @@ theorem occupiedTagColumn_kinetic (hN : N = n + 1) (w : SpaceSpinL2 S N) (hw : s
     Integrable (fun x => columnKinForm (occupiedTagColumn hN w x)) (cellMeasure S) ∧
     (∫ x, columnKinForm (occupiedTagColumn hN w x) ∂cellMeasure S) =
       (sectorKin S w w).re -
-        (1/2 : ℝ) * ∑ j, ‖hardySectorGradient S w (tagSlot hN) j‖ ^ 2 := by
-  let T (i : Fin n) (j : Fin 3) := hardySectorGradient S w (oneTagSpectatorSlot hN i) j
+        (1/2 : ℝ) * ∑ j, ‖hardySectorGradient S w (tagIndex hN) j‖ ^ 2 := by
+  let T (i : Fin n) (j : Fin 3) := hardySectorGradient S w (spectatorLabel hN i) j
   let P (i : Fin n) (j : Fin 3) (x : Cell) := ‖occupiedTagColumn hN (T i j) x‖ ^ 2
   have hs : (fun x => columnKinForm (occupiedTagColumn hN w x)) =ᵐ[cellMeasure S]
       fun x => (1/2 : ℝ) * ∑ i, ∑ j, P i j x := by
@@ -250,11 +247,10 @@ theorem occupiedTagColumn_kinetic (hN : N = n + 1) (w : SpaceSpinL2 S N) (hw : s
   simp only [Complex.re_sum, occupied_inner_self_re]
   subst N
   rw [Fin.sum_univ_succ]
-  simp only [T, oneTagSpectatorSlot, tagSlot, Fin.cast_eq_self]
+  simp only [T, spectatorLabel, tagIndex, Fin.cast_eq_self]
   ring
 
 end Kinetic
-
 
 section PhysicalForm
 
@@ -269,10 +265,8 @@ private theorem occupiedTagged_coulomb_real (V : SectorConfig N → ℝ) (w : Sp
   rw [show conj (w q) * ((V q : ℂ) * w q) = (V q : ℂ) * (w q * conj (w q)) by ring,
     Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.re_ofReal_mul, Complex.ofReal_re]
 
-/-- Full-cell identity for the actual spectator form on a single occupied
-section. Only spectator antisymmetry and physical first derivatives are
-required. The absolute Coulomb integrability is the one supplied by
-the occupied form pairing. -/
+/-- The full-cell identity for the spectator form of a single occupied section under spectator
+antisymmetry and first derivative integrability. -/
 theorem occupiedTagColumn_spectatorForm (E : GroundCell M l hl) (w : SpaceSpinL2 S N)
     (hw : sectorMemH1 S w)
     (hferm : ∀ᵐ z ∂cellMeasure S, ∀ σ : Fin 2,
@@ -284,7 +278,7 @@ theorem occupiedTagColumn_spectatorForm (E : GroundCell M l hl) (w : SpaceSpinL2
     Integrable (fun z => E.spectatorForm z (v z)) (cellMeasure S) ∧
     (∫ z, E.spectatorForm z (v z) ∂cellMeasure S) =
       (formPair S (coulomb M l hl E.cell.green) w w).re - E.groundEnergy * ‖w‖ ^ 2 -
-        (1/2 : ℝ) * ∑ j, ‖hardySectorGradient S w (tagSlot hN) j‖ ^ 2 := by
+        (1/2 : ℝ) * ∑ j, ‖hardySectorGradient S w (tagIndex hN) j‖ ^ 2 := by
   intro v
   let V := coulomb M l hl E.cell.green
   have hVc : Integrable (fun q => (conj (w q) * ((V q : ℂ) * w q)).re) (fermionConfigMeasure S N) :=

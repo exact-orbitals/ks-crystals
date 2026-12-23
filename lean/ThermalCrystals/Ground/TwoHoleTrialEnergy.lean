@@ -1,14 +1,16 @@
-import ThermalCrystals.Ground.TwoHoleCoulombAverage
-import ThermalCrystals.Ground.TwoHoleRadialTrials
-import ThermalCrystals.Ground.SpectatorFormDensity
+module
 
-/-! # The Coulomb expectation of the physical antisymmetric two-orbital trial -/
+public import ThermalCrystals.Ground.TwoHoleCoulombAverage
+public import ThermalCrystals.Ground.TwoHoleRadialTrials
+public import ThermalCrystals.Ground.SpectatorFormDensity
 
-noncomputable section
+/-! # The Coulomb expectation of the antisymmetric two-orbital trial -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ENNReal
 namespace ThermalCrystals.Ground
-open PhysicalBoundary PhysicalSpectator
+open Interacting Spectator
 
 variable {S : Lattice} {n : ℕ}
 
@@ -74,12 +76,12 @@ variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : Grou
 local notation "L" => Λ.supercell l hl
 local notation "N" => M.q*l^3
 
-/-- The actual antisymmetric trial has exactly the computed Coulomb form on the exterior
+/-- The antisymmetric trial has exactly the computed Coulomb form on the exterior
 spectator ket. The expectation and its spectator marginal are absolutely integrable on H¹.
 Either inserted orbital may have either spin, independently. -/
 theorem twoHoleTrial_coulomb_expectation {n : ℕ} (hN : N=n+2) (g : GreenLocalRepresentative L E.cell.green)
     {X Y : Cell} {r s : ℝ} {ρ σ : Phys → ℝ} {f k : OneMode L}
-    (hf : IsRadialPacket L X r ρ f) (hk : IsRadialPacket L Y s σ k)
+    (hf : IsRadialOrbital L X r ρ f) (hk : IsRadialOrbital L Y s σ k)
     {C D : Set (Cell × Fin 2)} (hdis : Disjoint C D) (u : FermionSpace L n)
     (vac : VacantSpinHole C u) (vad : VacantSpinHole D u)
     (sf : ∀ᵐ p ∂spaceSpinMeasure L, p ∉ C → f p = 0)
@@ -96,27 +98,27 @@ theorem twoHoleTrial_coulomb_expectation {n : ℕ} (hN : N=n+2) (g : GreenLocalR
   let T (q : SectorConfig (n+2)) := coulomb M l hl E.cell.green (q ∘ Fin.cast hN)
   let B := coulomb M l hl E.cell.green ∘ twoTagJoin hN
   let V (p : ((Cell × Fin 2) × (Cell × Fin 2)) × SectorConfig n) :=
-    twoHoleFrozenCoulomb M l hl hN g.value p.1.1.1 p.1.2.1 p.2
+    twoHoleCoulombPotential M l hl hN g.value p.1.1.1 p.1.2.1 p.2
   let A := twoHoleAveragedCoulomb M l hl hN g ρ σ X Y
   let μ := twoHoleKetLaw L w
   let ν := twoHoleProductLaw f k u.val
   have law : Measure.map T μ = Measure.map B ν :=
     E.twoHoleCoulomb_trialLaw hN hdis f k u vac vad sf sk
   have hVm : AEStronglyMeasurable (coulomb M l hl E.cell.green) (fermionConfigMeasure L N) :=
-    coulomb_aesm_of M l hl E.cell.green_eq.1.aestronglyMeasurable
+    coulomb_aestronglyMeasurable M l hl E.cell.green_eq.1.aestronglyMeasurable
   have hfull := E.integrable_abs_coulomb_of_memH1 (twoHoleFullKet_memH1 hN hw)
   have hT : Integrable T μ := by
     apply (full_trial_integrable_iff hN w _).mp
     apply hfull.mono' (hVm.mul ((Lp.aestronglyMeasurable _).norm.pow 2))
     exact ae_of_all _ fun q => by simp [Real.norm_eq_abs, w]
   have hBV : B =ᵐ[ν] V := (productLaw_ac f k u.val).ae_le
-    ((twoHoleFrozenCoulomb_ae M l hl hN g).mono fun _ he => he.symm)
+    ((twoHoleCoulombPotential_ae M l hl hN g).mono fun _ he => he.symm)
   have mG : Measurable g.value := measurable_of_continuousOn_compl_singleton 0 g.continuous
   have mV : Measurable V := by
     have e : V = coulomb M l hl g.value ∘ twoTagJoin hN := funext fun p =>
       (coulomb_twoTagJoin_spin M l hl hN g.value _ _ _ _ _).symm
     rw [e]
-    exact (coulomb_measurable_of M l hl mG).comp (twoTagJoin hN).measurable
+    exact (GibbsNonvacuity.coulomb_measurable M l hl mG).comp (twoTagJoin hN).measurable
   have mB : AEMeasurable B ν := mV.aemeasurable.congr hBV.symm
   have hm : Integrable (id : ℝ → ℝ) (Measure.map T μ) :=
     (integrable_map_measure continuous_id.aestronglyMeasurable hT.aemeasurable).mpr hT
@@ -124,7 +126,7 @@ theorem twoHoleTrial_coulomb_expectation {n : ℕ} (hN : N=n+2) (g : GreenLocalR
   have hB : Integrable B ν := (integrable_map_measure continuous_id.aestronglyMeasurable mB).mp hm
   have hV : Integrable V ν := hB.congr hBV
   have hmean (q : SectorConfig n) : (∫ p, V (p,q) ∂(twoHoleOrbitalLaw L f).prod (twoHoleOrbitalLaw L k)) = A q :=
-    (twoHoleFrozenCoulomb_orbital_average M l hl hN E.cell.green_eq g hf hk q).2
+    (twoHoleCoulombPotential_orbital_average M l hl hN E.cell.green_eq g hf hk q).2
   have hA := hV.integral_prod_right.congr (ae_of_all _ hmean)
   refine ⟨hA, ?_, ?_⟩
   · rw [full_trial_integral hN w]
@@ -148,7 +150,6 @@ theorem twoHoleTrial_coulomb_expectation {n : ℕ} (hN : N=n+2) (g : GreenLocalR
        _ = ∫ t, |t| ∂Measure.map B ν := (integral_map mB continuous_abs.aestronglyMeasurable).symm
        _ = ∫ t, |t| ∂Measure.map T μ := by rw [law]
        _ = ∫ q, |T q| ∂μ := integral_map hT.aemeasurable continuous_abs.aestronglyMeasurable
-
 
 end GroundCell
 end ThermalCrystals.Ground

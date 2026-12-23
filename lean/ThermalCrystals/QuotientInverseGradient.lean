@@ -1,18 +1,18 @@
-import ThermalCrystals.QuotientInverse
-import ThermalCrystals.QuotientProducts
-import ThermalCrystals.Uniqueness.Fourier
+module
+
+public import ThermalCrystals.QuotientInverse
+public import ThermalCrystals.QuotientProducts
+public import ThermalCrystals.Uniqueness.Fourier
 
 /-!
-# Weak reciprocal and quotient derivatives on the normalized cell
+# The weak derivative of the reciprocal
 
-Both terms in the derivative of the identity `g/g=1` are integrable by Hölder.
-Their zero Fourier coefficients identify the weak derivative, including when g
-has only a positive lower bound and no prescribed upper bound.
--/
+The derivative of `g · (1/g) = 1` vanishes, and both of its terms are integrable. The function `g`
+has a positive lower bound but need not be bounded above. -/
 
 open MeasureTheory Set Filter Topology Complex
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Quotient
 
 private theorem zero_momentum_split (L : Lattice) (n k : Fin 3 → ℤ) :
@@ -24,8 +24,7 @@ private theorem zero_momentum_split (L : Lattice) (n k : Fin 3 → ℤ) :
   unfold Lattice.momentum
   rw [h, Matrix.mulVec_add, smul_add]
 
-/-- L² Fourier derivative witnesses for a positive cell field and its reciprocal
-satisfy the reciprocal rule on the cell. -/
+/-- If `dG` and `du` are the weak derivatives of `g` and `1/g`, then `du = -dG / g²`. -/
 theorem inverse_gradient_of_coeff (L : Lattice) {g : Cell → ℝ}
     (hg : MemH1 (fun x => (g x : ℂ))) {m : ℝ} (hm : 0 < m) (hfloor : ∀ᵐ x ∂μcell, m ≤ g x)
     (i : Fin 3) (dG du : Lp ℂ 2 μcell)

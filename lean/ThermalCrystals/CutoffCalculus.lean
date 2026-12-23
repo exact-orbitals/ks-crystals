@@ -1,26 +1,23 @@
-import ThermalCrystals.LocalElliptic
-import Common.Analysis.MultipliedEnsemble
+module
 
-/-!
-# Quantitative smooth localization for the adjoint Coulomb estimate
+public import ThermalCrystals.LocalElliptic
+public import Common.Analysis.MultipliedEnsemble
 
-All cutoffs below are genuine smooth compactly supported functions. Product
-identities are proved from ordinary calculus and the existing weak-gradient
-product rule; no boundary data are imposed on the localized function.
--/
+/-! Product rules for the Laplacian, and integration by parts of a weakly differentiable function
+against `φ ∇χ` for smooth `φ` and `χ`. -/
 
 open MeasureTheory Filter Topology Set InnerProductSpace
 open scoped ContDiff ENNReal InnerProductSpace Laplacian
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.AdjointCoulomb
-open RealAnalysis.C2WeakGradient
+open RealAnalysis.WeakGradient
 
 theorem directional_mul {a b : Phys → ℝ} (ha : ContDiff ℝ ∞ a) (hb : ContDiff ℝ ∞ b)
     (x v : Phys) : fderiv ℝ (a * b) x v =
       a x * fderiv ℝ b x v + b x * fderiv ℝ a x v := by
   have hd := (((ha.differentiable (by simp)) x).hasFDerivAt).mul
     (((hb.differentiable (by simp)) x).hasFDerivAt)
-  simpa only [ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply, smul_eq_mul]
+  simpa only [add_apply, smul_apply, smul_eq_mul]
     using congrArg (fun L : Phys →L[ℝ] ℝ => L v) hd.fderiv
 
 theorem second_directional_mul {a b : Phys → ℝ} (ha : ContDiff ℝ ∞ a) (hb : ContDiff ℝ ∞ b)
@@ -40,12 +37,12 @@ theorem second_directional_mul {a b : Phys → ℝ} (ha : ContDiff ℝ ∞ a) (h
     (((ha.mul hDb).differentiable (by simp) x).hasFDerivAt).add
       (((hb.mul hDa).differentiable (by simp) x).hasFDerivAt)
   rw [he, hd.fderiv]
-  simp only [ContinuousLinearMap.add_apply]
+  simp only [add_apply]
   rw [directional_mul ha hDb, directional_mul hb hDa]
   dsimp [Da, Db]
   ring
 
-/-- The fully expanded ordinary Laplacian product rule. -/
+/-- The product rule `Δ(ab) = a Δb + b Δa + 2 ∇a · ∇b`. -/
 theorem laplacian_mul {a b : Phys → ℝ} (ha : ContDiff ℝ ∞ a) (hb : ContDiff ℝ ∞ b) (x : Phys) :
     Δ (a * b) x = a x * Δ b x + b x * Δ a x + 2 * ⟪gradient a x, gradient b x⟫_ℝ := by
   let e := EuclideanSpace.basisFun (Fin 3) ℝ
@@ -65,7 +62,7 @@ theorem laplacian_mul {a b : Phys → ℝ} (ha : ContDiff ℝ ∞ a) (hb : ContD
         CoulombSystems.LocalH1.inner_gradient_eq_sum]
       simp only [Finset.sum_add_distrib, ← Finset.mul_sum, e]
 
-/-- All derivatives of a test vanish off its support, including its Laplacian. -/
+/-- The Laplacian of a smooth function vanishes outside its support. -/
 theorem laplacian_eq_zero_off_support {φ : Phys → ℝ} (hφ : ContDiff ℝ ∞ φ)
     {x : Phys} (hx : x ∉ tsupport φ) : Δ φ x = 0 := by
   rw [CoulombSystems.LocalH1.laplacian_eq_sum_dir (hφ.of_le (by simp))]
@@ -77,7 +74,8 @@ theorem laplacian_eq_zero_off_support {φ : Phys → ℝ} (hφ : ContDiff ℝ �
   exact fun hi => hx ((tsupport_fderiv_apply_subset ℝ _)
     ((tsupport_fderiv_apply_subset ℝ _) hi))
 
-/-- Fixed smooth compact cutoffs have one positive bound on their first two derivatives. -/
+/-- A smooth function of compact support is bounded together with its gradient and its Laplacian.
+-/
 theorem smooth_cutoff_bounds {χ : Phys → ℝ} (hχ : ContDiff ℝ ∞ χ)
     (hc : HasCompactSupport χ) : ∃ C : ℝ, 0 < C ∧
       ∀ x, |χ x| ≤ C ∧ ‖gradient χ x‖ ≤ C ∧ |Δ χ x| ≤ C := by
@@ -93,30 +91,7 @@ theorem smooth_cutoff_bounds {χ : Phys → ℝ} (hχ : ContDiff ℝ ∞ χ)
   rw [Real.norm_eq_abs] at ha hd
   exact ⟨by linarith, by linarith, by linarith⟩
 
-/-- Green's formula requires only a genuine locally integrable weak gradient. -/
-theorem weak_green {f : Phys → ℝ} {g : Phys → Phys}
-    (hf : LocallyIntegrable f volume) (hg : LocallyIntegrable g volume)
-    (hw : HasWeakGradient f g) {φ : Phys → ℝ} (hφ : ContDiff ℝ ∞ φ)
-    (hc : HasCompactSupport φ) :
-    (∫ x, f x * Δ φ x) = -(∫ x, ⟪g x, gradient φ x⟫_ℝ) := by
-  let e := EuclideanSpace.basisFun (Fin 3) ℝ
-  have hli (i : Fin 3) := integrable_test_direction hf
-    (CoulombSystems.LocalH1.contDiff_dir hφ (e i)) (hc.fderiv_apply ℝ (e i)) (e i)
-  have hri (i : Fin 3) := integrable_gradient_test hg
-    (CoulombSystems.LocalH1.contDiff_dir hφ (e i)).continuous (hc.fderiv_apply ℝ (e i)) (e i)
-  have he (x : Phys) : ⟪g x, gradient φ x⟫_ℝ =
-      ∑ i, ⟪g x, e i⟫_ℝ * fderiv ℝ φ x (e i) := by
-    rw [← (EuclideanSpace.basisFun (Fin 3) ℝ).sum_inner_mul_inner]
-    apply Finset.sum_congr rfl
-    intro i _
-    simp [e, inner_gradient_right]
-  simp_rw [CoulombSystems.LocalH1.laplacian_eq_sum_dir (hφ.of_le (by simp)), Finset.mul_sum, he]
-  rw [integral_finsetSum _ (fun i _ => hli i), integral_finsetSum _ (fun i _ => hri i),
-    ← Finset.sum_neg_distrib]
-  exact Finset.sum_congr rfl (fun i _ => hw _ (CoulombSystems.LocalH1.contDiff_dir hφ (e i))
-    (hc.fderiv_apply ℝ (e i)) (e i))
-
-/-- Coordinate expansion for pairing a vector field with a smooth gradient. -/
+/-- The inner product of a vector field with a gradient, in coordinates. -/
 theorem inner_field_gradient_sum (g : Phys → Phys) (χ : Phys → ℝ) (x : Phys) :
     ⟪g x, gradient χ x⟫_ℝ = ∑ i : Fin 3,
       ⟪g x, EuclideanSpace.basisFun (Fin 3) ℝ i⟫_ℝ *
@@ -126,8 +101,8 @@ theorem inner_field_gradient_sum (g : Phys → Phys) (χ : Phys → ℝ) (x : Ph
   intro i _
   simp [inner_gradient_right]
 
-/-- Integration by parts for a rough scalar against a smooth vector field
-of the form φ∇χ. Every test integral is justified by local integrability. -/
+/-- Integration by parts of `f` against the vector field `φ ∇χ`, for `f` with a locally integrable
+weak gradient. -/
 theorem weak_cross_pair {f χ φ : Phys → ℝ} {g : Phys → Phys}
     (hf : LocallyIntegrable f volume) (hg : LocallyIntegrable g volume)
     (hw : HasWeakGradient f g) (hχ : ContDiff ℝ ∞ χ)

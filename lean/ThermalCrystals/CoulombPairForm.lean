@@ -1,40 +1,17 @@
-import ThermalCrystals.PeriodicGreenSymbol
-import ThermalCrystals.SectorKinetic
+module
 
-/-!
-# Point-charge form on a physical supercell
+public import ThermalCrystals.PeriodicGreenSymbol
+public import ThermalCrystals.SectorKinetic
+public import ThermalCrystals.CellCoordinates
 
-Both terms of the Hamiltonian use the physical volume × counting measure.
-The periodic kernel is evaluated once for each pair of sites in the supercell.
--/
+/-! The nuclei of a supercell in its reduced coordinates. -/
 
 open MeasureTheory Filter Set Topology Complex
 open scoped ComplexConjugate ENNReal ContDiff Classical
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
-
-/-- Pointwise data for a real even periodic pair kernel. Nuclear differences use these
-values on the punctured cell. -/
-structure CoulombPairKernel where
-  value : Cell → ℝ
-  measurable : Measurable value
-  even : ∀ x, value (-x) = value x
-  continuous_off_pole : ContinuousOn value ({0}ᶜ : Set Cell)
-
-/-- The finite, noncoincident nuclear sites of a supercell, in its reduced coordinates. -/
-structure CoulombNuclei (ι : Type*) where
-  site : ι → Cell
-  distinct : Function.Injective site
-  charge : ι → ℝ
-  charge_pos : ∀ a, 0 < charge a
-
-theorem pair_toCoord_add (Λ : Lattice) (x y : Phys) :
-    toCoord Λ (x + y) = toCoord Λ x + toCoord Λ y := by
-  change Λ.A⁻¹.mulVec ((fun i => x i) + (fun i => y i)) = _
-  rw [Matrix.mulVec_add]
-  rfl
 
 private theorem neutralNuclearToCoord {Λ : Lattice} (M : NeutralMotif Λ) {L : ℕ}
     (j : Fin 3 → Fin L) (a : M.Site) :
@@ -42,9 +19,10 @@ private theorem neutralNuclearToCoord {Λ : Lattice} (M : NeutralMotif Λ) {L : 
   have h : M.nuclearPosition L j a = M.site a + fromCoord Λ (fun i => ((j i : ℕ) : ℝ)) := by
     ext i
     rfl
-  rw [h, pair_toCoord_add, toCoord_fromCoord]
+  rw [h, toCoord_add, toCoord_fromCoord]
 
-private theorem neutralSupercellNuclei_injective {Λ : Lattice} (M : NeutralMotif Λ)
+/-- The nuclei of the supercell, one copy of the motif in each primitive cell, are distinct. -/
+theorem supercellNuclei_injective {Λ : Lattice} (M : NeutralMotif Λ)
     (L : ℕ) (hL : 1 ≤ L) :
     Function.Injective fun p : (Fin 3 → Fin L) × M.Site =>
       toCell (toCoord (Λ.supercell L hL) (M.nuclearPosition L p.1 p.2)) := by
@@ -80,7 +58,7 @@ private theorem neutralSupercellNuclei_injective {Λ : Lattice} (M : NeutralMoti
       simpa only [fromCoord_toCoord] using congrArg (fromCoord Λ) h
     have hphysical : M.site b = M.site a + fromCoord Λ (fun i => (m i : ℝ)) := by
       apply hi
-      rw [pair_toCoord_add, toCoord_fromCoord]
+      rw [toCoord_add, toCoord_fromCoord]
       ext i
       simp only [Pi.add_apply, m, Int.cast_sub, Int.cast_add, Int.cast_mul, Int.cast_natCast]
       linarith [hdiff i]
@@ -109,14 +87,5 @@ private theorem neutralSupercellNuclei_injective {Λ : Lattice} (M : NeutralMoti
     rw [hz, mul_zero] at he
     omega
   exact Prod.ext hjk rfl
-
-/-- The finite list of nuclei, projected into the physical supercell's reduced
-torus. The labels are precisely one motif site per primitive translate in the supercell. -/
-def NeutralMotif.coulombNuclei {Λ : Lattice} (M : NeutralMotif Λ) (L : ℕ) (hL : 1 ≤ L) :
-    CoulombNuclei ((Fin 3 → Fin L) × M.Site) where
-  site p := toCell (toCoord (Λ.supercell L hL) (M.nuclearPosition L p.1 p.2))
-  distinct := neutralSupercellNuclei_injective M L hL
-  charge p := M.charge p.2
-  charge_pos p := M.charge_pos p.2
 
 end ThermalCrystals

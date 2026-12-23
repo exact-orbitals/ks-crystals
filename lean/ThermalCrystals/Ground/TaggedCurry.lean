@@ -1,6 +1,8 @@
-import Mathlib.MeasureTheory.Function.L2Space
-import Mathlib.MeasureTheory.Measure.SeparableMeasure
-import Mathlib.MeasureTheory.Integral.Prod
+module
+
+public import Mathlib.MeasureTheory.Function.L2Space
+public import Mathlib.MeasureTheory.Measure.SeparableMeasure
+public import Mathlib.MeasureTheory.Integral.Prod
 
 /-!
 # Hilbert-valued columns of square-integrable functions on a product
@@ -16,7 +18,7 @@ This is the analytic carrier of the tagged column: `X` is the tag position and `
 ensemble index, the tag spin and the spectators.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function
 open scoped ENNReal ComplexConjugate InnerProductSpace

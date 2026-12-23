@@ -1,17 +1,29 @@
-import ThermalCrystals.Ground.ColumnGraph
-import ThermalCrystals.SharedWardKineticStress
+module
 
-noncomputable section
+public import ThermalCrystals.Ground.ColumnGraph
+public import ThermalCrystals.ForceBalanceKineticStress
+public import ThermalCrystals.FourierCoefficients
+
+/-! # The Rellich identity of the column
+
+Let `F` be the column of a ground state, `n = ‖F‖²` its density, `T = ‖∇F‖²`, and `S` the real part
+of `⟪F, (K + V_x - E₀) F⟫`, where `K` is the kinetic energy of the spectators and `V_x` the Coulomb
+energy with the tag at `x`. The equation for the column gives `Δn = 2 T + 4 S`
+(`GroundCell.rellich_isLaplacian`) and `∂ₐn = 2 Re ⟪F, ∂ₐF⟫` (`GroundCell.current_coeff`), both on
+the Fourier side. -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Complex
 open scoped ENNReal ComplexConjugate
 
 namespace ThermalCrystals.Ground
 
-open SharedWard PhysicalBoundary
+open ForceBalance Interacting
 
 variable {N : ℕ}
 
+/-- The Fourier form of `Δ|u|² = 2 |∇u|² + 2 Re ⟪u, Δu⟫` in the position of the tag. -/
 theorem tag_rellich_mode (S : Lattice) (i : Fin N) (k : Fin 3 → ℤ) {u : SpaceSpinL2 S N}
     (hu : sectorMemH2 S u) :
     ∑ a : Fin 3, tagCross S i k (hardySectorGradient S u i a) (hardySectorGradient S u i a)
@@ -25,15 +37,14 @@ theorem tag_rellich_mode (S : Lattice) (i : Fin N) (k : Fin 3 → ℤ) {u : Spac
   refine ((h u u).mul_left (-(S.kin 0 k : ℂ))).congr_fun ?_
   intro ⟨s, n⟩
   simp only [sectorCoeff_hardySectorGradient S u hu.memH1, sectorCoeff_tagKinOp S i hu,
-    Pi.add_apply, Pi.single_eq_same, sectorGradFactor, momentum_add, map_mul, Complex.conj_I,
+    Pi.add_apply, Pi.single_eq_same, sectorGradFactor, momentum_zero_add, map_mul, Complex.conj_I,
     Complex.conj_ofReal, Lattice.kin, Fin.sum_univ_three]
   push_cast
   ring_nf
   simp only [Complex.I_sq]
   ring
 
-
-/-- Fourier form of `∂ₐ |u|² = 2 Re ⟪u, ∂ₐ u⟫` in the tagged slot. -/
+/-- Fourier form of `∂ₐ |u|² = 2 Re ⟪u, ∂ₐ u⟫` in the tagged electron. -/
 theorem tag_current_mode (L : Lattice) (i : Fin N) (k : Fin 3 → ℤ) (a : Fin 3)
     {u : SpaceSpinL2 L N} (hu : sectorMemH1 L u) :
     tagCross L i k u (hardySectorGradient L u i a) + tagCross L i k (hardySectorGradient L u i a) u
@@ -43,7 +54,7 @@ theorem tag_current_mode (L : Lattice) (i : Fin N) (k : Fin 3 → ℤ) (a : Fin 
   refine ((h u u).mul_left (-(I * (L.momentum 0 k a : ℂ)))).congr_fun ?_
   intro ⟨s, n⟩
   simp only [sectorCoeff_hardySectorGradient L u hu, Pi.add_apply, Pi.single_eq_same,
-    sectorGradFactor, momentum_add, map_mul, Complex.conj_I, Complex.conj_ofReal]
+    sectorGradFactor, momentum_zero_add, map_mul, Complex.conj_I, Complex.conj_ofReal]
   push_cast
   ring
 
@@ -86,14 +97,14 @@ variable {S : Lattice} {N n : ℕ} (hN : N = n + 1)
 
 /-- Tag position, then tag spin and spectators, as one measurable equivalence onto
 `N`-electron configurations. -/
-private def sliceEquiv (hN : N = n + 1) :
+def sliceEquiv (hN : N = n + 1) :
     (Cell × (Fin 2 × (Fin n → Cell × Fin 2))) ≃ᵐ (Fin N → Cell × Fin 2) :=
   MeasurableEquiv.prodAssoc.symm.trans (tagJoin hN)
 
-private theorem sliceEquiv_apply (p : Cell × (Fin 2 × (Fin n → Cell × Fin 2))) :
+theorem sliceEquiv_apply (p : Cell × (Fin 2 × (Fin n → Cell × Fin 2))) :
     sliceEquiv hN p = tagJoin hN ((p.1, p.2.1), p.2.2) := rfl
 
-private theorem measurePreserving_sliceEquiv (S : Lattice) :
+theorem measurePreserving_sliceEquiv (S : Lattice) :
     MeasurePreserving (sliceEquiv hN)
       ((cellMeasure S).prod ((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S n)))
       (fermionConfigMeasure S N) := by
@@ -106,11 +117,11 @@ slices. -/
 theorem integral_tagSlices (u v : SpaceSpinL2 S N) (φ : Cell → ℂ) :
     ∫ p, φ p.1 * (conj (u (tagJoin hN ((p.1, p.2.1), p.2.2))) * v (tagJoin hN ((p.1, p.2.1), p.2.2)))
         ∂((cellMeasure S).prod ((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S n))) =
-      ∫ c, φ (c (tagSlot hN)).1 * (conj (u c) * v c) ∂fermionConfigMeasure S N := by
+      ∫ c, φ (c (tagIndex hN)).1 * (conj (u c) * v c) ∂fermionConfigMeasure S N := by
   refine Eq.trans ?_ ((measurePreserving_sliceEquiv hN S).integral_comp'
-    (fun c => φ (c (tagSlot hN)).1 * (conj (u c) * v c)))
+    (fun c => φ (c (tagIndex hN)).1 * (conj (u c) * v c)))
   refine integral_congr_ae (ae_of_all _ fun p => ?_)
-  simp only [sliceEquiv_apply, tagJoin_tagSlot]
+  simp only [sliceEquiv_apply, tagJoin_tagIndex]
 
 theorem integrable_tagSlices (u v : SpaceSpinL2 S N) {φ : Cell → ℂ} (hφ : Measurable φ) {C : ℝ}
     (hb : ∀ x, ‖φ x‖ ≤ C) :
@@ -152,12 +163,12 @@ private theorem levelColumnFun_pair (h h' : ℕ → SpaceSpinL2 S NN) (φ : Cell
 
 /-- **Weighted column pairing.** A bounded weight of the tag position against the pointwise
 inner product of two level columns is the weighted sum over levels of the same weight against
-the `N`-electron products, read at the tagged slot. -/
+the `N`-electron products, read at the tagged electron. -/
 theorem integral_mul_inner_levelColumn (h h' : ℕ → SpaceSpinL2 S NN) {φ : Cell → ℂ}
     (hφ : Measurable φ) {C : ℝ} (hb : ∀ x, ‖φ x‖ ≤ C) :
     ∫ x, φ x * inner ℂ (E.levelColumn h x) (E.levelColumn h' x) ∂cellMeasure S =
       ∑' k, ((E.weight k * (NN : ℕ) : ℝ) : ℂ) *
-        ∫ c, φ (c (tagSlot hN)).1 * (conj (h k c) * h' k c) ∂fermionConfigMeasure S NN := by
+        ∫ c, φ (c (tagIndex hN)).1 * (conj (h k c) * h' k c) ∂fermionConfigMeasure S NN := by
   rw [levelColumn, levelColumn, integral_mul_inner_curryL2 (E.levelColumnFun_stronglyMeasurable h)
     (E.levelColumnFun_stronglyMeasurable h') (E.levelColumnFun_lintegral_lt_top h)
     (E.levelColumnFun_lintegral_lt_top h') hφ hb]
@@ -192,9 +203,8 @@ def rellichDensity (x : Cell) : ℝ := ‖E.column x‖ ^ 2
 /-- The tag kinetic density `T(x) = ∑ₐ ‖∂ₐ F x‖²`. -/
 def rellichKinetic (x : Cell) : ℝ := ∑ a : Fin 3, ‖E.columnGrad a x‖ ^ 2
 
-/-- The stress density `S(x) = Re ⟪F x, (K_spec + V_x - E₀) F x⟫`: spectator
-kinetic energy plus the conducting-Ewald Coulomb energy with the tag at `x`, minus the ground
-energy. -/
+/-- The density `S(x) = Re ⟪F x, (K + V_x - E₀) F x⟫`: the kinetic energy of the spectators plus the
+Coulomb energy with the tag at `x`, minus the ground energy. -/
 def rellichStress (x : Cell) : ℝ :=
   (inner ℂ (E.column x) (E.restKinColumn x + E.potentialColumn x)).re -
     E.groundEnergy * ‖E.column x‖ ^ 2
@@ -214,7 +224,7 @@ theorem rellichStress_ae :
     Complex.re_ofReal_mul, re_inner_self']
   ring
 
-private theorem integrable_inner_of_memLp {μ : Measure Cell} {H : Type*} [NormedAddCommGroup H]
+theorem integrable_inner_of_memLp {μ : Measure Cell} {H : Type*} [NormedAddCommGroup H]
     [InnerProductSpace ℂ H] {u v : Cell → H} (hu : MemLp u 2 μ) (hv : MemLp v 2 μ) :
     Integrable (fun x => inner ℂ (u x) (v x)) μ := by
   refine (L2.integrable_inner (𝕜 := ℂ) (hu.toLp u) (hv.toLp v)).congr ?_
@@ -248,7 +258,7 @@ theorem integrable_rellichStress : Integrable E.rellichStress (cellMeasure S) :=
 
 private theorem summable_weighted (g : ℕ → ℂ) :
     Summable fun k => ((E.weight k * (NN : ℕ) : ℝ) : ℂ) * g k := by
-  refine summable_of_ne_finset_zero (s := E.weighted_finite.toFinset) fun k hk => ?_
+  refine summable_of_ne_finset_zero (s := E.weight_support_finite.toFinset) fun k hk => ?_
   have hw : E.weight k = 0 := by simpa using hk
   simp [hw]
 
@@ -261,15 +271,15 @@ private theorem mFourier_measurable (m : Fin 3 → ℤ) :
 
 /-- A Fourier mode of the tag position against two level columns is the weighted sum of the
 tagged cross coefficients `tagCross`. -/
-private theorem integral_mode_levelColumn (m : Fin 3 → ℤ) (h h' : ℕ → SpaceSpinL2 S NN) :
+theorem integral_mode_levelColumn (m : Fin 3 → ℤ) (h h' : ℕ → SpaceSpinL2 S NN) :
     ∫ x, UnitAddTorus.mFourier m x * inner ℂ (E.levelColumn h x) (E.levelColumn h' x)
         ∂cellMeasure S =
-      ∑' k, ((E.weight k * (NN : ℕ) : ℝ) : ℂ) * tagCross S (tagSlot hN) m (h k) (h' k) := by
+      ∑' k, ((E.weight k * (NN : ℕ) : ℝ) : ℂ) * tagCross S (tagIndex hN) m (h k) (h' k) := by
   rw [E.integral_mul_inner_levelColumn h h' (mFourier_measurable m) (mFourier_norm_le m)]
   simp_rw [tagCross_integral]
   rfl
 
-private theorem integrable_mode_levelColumn (m : Fin 3 → ℤ) (h h' : ℕ → SpaceSpinL2 S NN) :
+theorem integrable_mode_levelColumn (m : Fin 3 → ℤ) (h h' : ℕ → SpaceSpinL2 S NN) :
     Integrable (fun x => UnitAddTorus.mFourier m x *
       inner ℂ (E.levelColumn h x) (E.levelColumn h' x)) (cellMeasure S) :=
   integrable_mul_inner (E.levelColumn_memLp h) (E.levelColumn_memLp h') (mFourier_measurable m)
@@ -295,8 +305,8 @@ theorem rellich_mode (m : Fin 3 → ℤ) :
       -((Λ.supercell l hl).kin 0 m : ℂ) *
         ∫ x, UnitAddTorus.mFourier m x * (E.rellichDensity x : ℂ) ∂cellMeasure S := by
   set D : Fin 3 → ℕ → SpaceSpinL2 S NN :=
-    fun a k => hardySectorGradient S (E.cell.ψ k) (tagSlot hN) a with hD
-  set K : ℕ → SpaceSpinL2 S NN := fun k => tagKinOp S (tagSlot hN) (E.cell.ψ k) with hK
+    fun a k => hardySectorGradient S (E.cell.ψ k) (tagIndex hN) a with hD
+  set K : ℕ → SpaceSpinL2 S NN := fun k => tagKinOp S (tagIndex hN) (E.cell.ψ k) with hK
   have hgrad (a : Fin 3) : E.columnGrad a = E.levelColumn (D a) := rfl
   have hkin : E.tagKinColumn = E.levelColumn K := rfl
   have hcol : E.column = E.levelColumn E.cell.ψ := rfl
@@ -327,13 +337,13 @@ theorem rellich_mode (m : Fin 3 → ℤ) :
     push_cast
     rfl
   simp_rw [hden, E.integral_mode_levelColumn m]
-  have hsA (a : Fin 3) := E.summable_weighted fun k => tagCross S (tagSlot hN) m (D a k) (D a k)
+  have hsA (a : Fin 3) := E.summable_weighted fun k => tagCross S (tagIndex hN) m (D a k) (D a k)
   rw [← Summable.tsum_finsetSum fun a _ => hsA a,
     ← (summable_sum fun a _ => hsA a).tsum_sub (E.summable_weighted _),
     ← ((summable_sum fun a _ => hsA a).sub (E.summable_weighted _)).tsum_sub
       (E.summable_weighted _), ← tsum_mul_left]
   refine tsum_congr fun k => ?_
-  rw [← Finset.mul_sum, ← mul_sub, ← mul_sub, tag_rellich_mode S (tagSlot hN) m (E.cell.graph k)]
+  rw [← Finset.mul_sum, ← mul_sub, ← mul_sub, tag_rellich_mode S (tagIndex hN) m (E.cell.graph k)]
   ring
 
 private theorem kin_neg (L : Lattice) (m : Fin 3 → ℤ) : L.kin 0 (-m) = L.kin 0 m := by
@@ -351,7 +361,7 @@ private theorem integrable_μcell {f : Cell → ℝ} (hf : Integrable f (cellMea
   exact hf
 
 /-- **Rellich identity on the supercell (distributional form).** The column density
-`n = ‖F‖²` of the actual ground ensemble has the periodic Laplacian `2T + 4S`:
+`n = ‖F‖²` of a ground state has the periodic Laplacian `2T + 4S`:
 `Δn = 2 ‖∇ₓF‖² + 4 Re ⟪F, (K_spec + V_x - E₀) F⟫` in the sense of Fourier coefficients
 (`IsLaplacian`). This is the identity `½Δn = T + 2S`. -/
 theorem rellich_isLaplacian :
@@ -394,11 +404,12 @@ theorem integrable_rellichCurrent (a : Fin 3) :
   ((integrable_inner_of_memLp E.column_memLp (E.columnGrad_memLp a)).re.const_mul 2).congr
     (ae_of_all _ fun _ => rfl)
 
+/-- The Fourier form of `∂ₐ n = jₐ`, integrated against one mode. -/
 theorem current_mode (a : Fin 3) (m : Fin 3 → ℤ) :
     ∫ x, UnitAddTorus.mFourier m x * (E.rellichCurrent a x : ℂ) ∂cellMeasure S =
       -(I * ((Λ.supercell l hl).momentum 0 m a : ℂ)) *
         ∫ x, UnitAddTorus.mFourier m x * (E.rellichDensity x : ℂ) ∂cellMeasure S := by
-  set D : ℕ → SpaceSpinL2 S NN := fun k => hardySectorGradient S (E.cell.ψ k) (tagSlot hN) a
+  set D : ℕ → SpaceSpinL2 S NN := fun k => hardySectorGradient S (E.cell.ψ k) (tagIndex hN) a
   have hgrad : E.columnGrad a = E.levelColumn D := rfl
   have hcol : E.column = E.levelColumn E.cell.ψ := rfl
   have hpt : ∀ x, UnitAddTorus.mFourier m x * (E.rellichCurrent a x : ℂ) =
@@ -420,7 +431,7 @@ theorem current_mode (a : Fin 3) (m : Fin 3 → ℤ) :
   simp_rw [hden, E.integral_mode_levelColumn m]
   rw [← (E.summable_weighted _).tsum_add (E.summable_weighted _), ← tsum_mul_left]
   refine tsum_congr fun k => ?_
-  rw [← mul_add, tag_current_mode S (tagSlot hN) m a (E.cell.graph k).memH1]
+  rw [← mul_add, tag_current_mode S (tagIndex hN) m a (E.cell.graph k).memH1]
   ring
 
 /-- **Current identity on the supercell.** `∂ₐ n = jₐ = 2 Re ⟪F, ∂ₐ F⟫` in the sense of

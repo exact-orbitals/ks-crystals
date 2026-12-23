@@ -1,7 +1,12 @@
-import ThermalCrystals.Uniqueness.CellIntegrals
+module
+
+public import ThermalCrystals.Uniqueness.CellIntegrals
+
+/-! The gradient of a periodic function multiplied by a smooth cutoff on `ℝ³`. -/
+
 open MeasureTheory Filter Set Topology Complex
 open scoped ENNReal ContDiff ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
 theorem cutoff_derivative_apply {χ : Phys → ℝ} {φ : Phys → ℂ}
@@ -15,40 +20,7 @@ theorem cutoff_derivative_apply {χ : Phys → ℝ} {φ : Phys → ℂ}
   rw [hd.fderiv]
   simp
 
-/-- Multiplication by a physical cutoff has the expected finite mass estimate,
-with genuine global integrability and explicit cell covering multiplicity. -/
-theorem cutoff_mass_le (L : Lattice) {χ : Phys → ℝ}
-    (hχ : ContDiff ℝ ∞ χ) (hc : HasCompactSupport χ)
-    (hχb : ∀ x, 0 ≤ χ x ∧ χ x ≤ 1)
-    (s : Finset (Fin 3 → ℤ)) (hcover : tsupport χ ⊆ ⋃ m ∈ s, fromCoord L '' cellCube m)
-    {f : Cell → ℂ} (hfm : Measurable f) (hf : MemLp f 2 μcell)
-    (hφ : ContDiff ℝ ∞ (L.lift f)) :
-    Integrable (fun x => ‖χ x • L.lift f x‖ ^ 2) volume ∧
-      (∫ x, ‖χ x • L.lift f x‖ ^ 2) ≤
-        (s.card : ℝ) * L.vol * (∫ θ, ‖f θ‖ ^ 2 ∂μcell) := by
-  have hψ := hχ.smul hφ
-  have hψc : HasCompactSupport (fun x => χ x • L.lift f x) := hc.smul_right
-  have hi : Integrable (fun x => ‖χ x • L.lift f x‖ ^ 2) volume :=
-    (hψ.continuous.memLp_of_hasCompactSupport hψc).integrable_norm_pow (by decide : 2 ≠ 0)
-  have hK := integral_lift_cover_le L s hcover (hfm.norm.pow_const 2)
-    (hf.integrable_norm_pow (by decide : 2 ≠ 0)) (fun _ => sq_nonneg _)
-  change IntegrableOn (fun x => ‖L.lift f x‖ ^ 2) (tsupport χ) volume ∧
-    (∫ x in tsupport χ, ‖L.lift f x‖ ^ 2) ≤ _ at hK
-  have he : (∫ x in tsupport χ, ‖χ x • L.lift f x‖ ^ 2) =
-      ∫ x, ‖χ x • L.lift f x‖ ^ 2 :=
-    setIntegral_eq_integral_of_forall_compl_eq_zero fun x hx => by
-      rw [image_eq_zero_of_notMem_tsupport hx]
-      simp
-  refine ⟨hi, ?_⟩
-  rw [← he]
-  refine (integral_mono_ae hi.restrict hK.1 (Eventually.of_forall fun x => ?_)).trans hK.2
-  change ‖χ x • L.lift f x‖ ^ 2 ≤ ‖L.lift f x‖ ^ 2
-  rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (hχb x).1, mul_pow]
-  have hh : χ x ^ 2 ≤ 1 := by nlinarith [(hχb x).1,(hχb x).2]
-  simpa using mul_le_mul_of_nonneg_right hh (sq_nonneg ‖L.lift f x‖)
-
-/-- Pointwise cutoff gradient estimate with the actual physical directional
-derivatives. -/
+/-- A pointwise bound of the partial derivatives of a product with a cutoff. -/
 theorem cutoff_derivative_sq_le {χ : Phys → ℝ} {φ : Phys → ℂ}
     (hχ : ContDiff ℝ ∞ χ) (hφ : ContDiff ℝ ∞ φ)
     (hχb : ∀ x, 0 ≤ χ x ∧ χ x ≤ 1) {B : ℝ}
@@ -75,11 +47,11 @@ theorem cutoff_derivative_sq_le {χ : Phys → ℝ} {φ : Phys → ℂ}
   have hh := pow_le_pow_left₀ (norm_nonneg _) hn 2
   nlinarith [sq_nonneg (‖fderiv ℝ φ x (EuclideanSpace.single j 1)‖ - B * ‖φ x‖)]
 
-/-- Each physical gradient component of a cutoff periodic vector is globally
-integrable, with a finite cell estimate. -/
+/-- The partial derivatives of the product of a cutoff and a periodic function are in `L²(ℝ³)`,
+with a bound by integrals over the cell. -/
 theorem cutoff_gradient_component_le (L : Lattice) {χ : Phys → ℝ}
     (hχ : ContDiff ℝ ∞ χ) (hc : HasCompactSupport χ)
-    (hχb : ∀ x, 0 ≤ χ x ∧ χ x ≤ 1) {B : ℝ} (hB0 : 0 ≤ B)
+    (hχb : ∀ x, 0 ≤ χ x ∧ χ x ≤ 1) {B : ℝ}
     (hB : ∀ x, ‖fderiv ℝ χ x‖ ≤ B)
     (s : Finset (Fin 3 → ℤ)) (hcover : tsupport χ ⊆ ⋃ m ∈ s, fromCoord L '' cellCube m)
     {f g : Cell → ℂ} (hfm : Measurable f) (hf : MemLp f 2 μcell)
@@ -90,9 +62,12 @@ theorem cutoff_gradient_component_le (L : Lattice) {χ : Phys → ℝ}
       (∫ x, ‖fderiv ℝ (fun y => χ y • L.lift f y) x (EuclideanSpace.single j 1)‖ ^ 2) ≤
         2 * ((s.card : ℝ) * L.vol) * (∫ θ, ‖g θ‖ ^ 2 ∂μcell) +
           2 * B ^ 2 * ((s.card : ℝ) * L.vol) * (∫ θ, ‖f θ‖ ^ 2 ∂μcell) := by
-  have hcore := Inputs.euclideanFreeFormVector_of_core (hχ.smul hφ) hc.smul_right
+  have hm : MemLp (fun x => fderiv ℝ (fun y => χ y • L.lift f y) x (EuclideanSpace.single j 1))
+      2 volume :=
+    (((hχ.smul hφ).fderiv_right (m := ∞) (by simp)).clm_apply contDiff_const).continuous
+      |>.memLp_of_hasCompactSupport (hc.smul_right.fderiv_apply ℝ (EuclideanSpace.single j 1))
   have hi : Integrable (fun x => ‖fderiv ℝ (fun y => χ y • L.lift f y) x (EuclideanSpace.single j 1)‖ ^ 2) volume :=
-    (hcore.2.1 j).integrable_norm_pow (by decide : 2 ≠ 0)
+    hm.integrable_norm_pow (by decide : 2 ≠ 0)
   have hKf := integral_lift_cover_le L s hcover (hfm.norm.pow_const 2)
     (hf.integrable_norm_pow (by decide : 2 ≠ 0)) (fun _ => sq_nonneg _)
   have hKg := integral_lift_cover_le L s hcover (hgm.norm.pow_const 2)
@@ -132,11 +107,11 @@ theorem cutoff_gradient_component_le (L : Lattice) {χ : Phys → ℝ}
         (mul_le_mul_of_nonneg_left hKf.2 (by positivity))
     _ = _ := by ring
 
-/-- Summing the three physical cutoff components preserves the half-gradient
-normalization and all global component integrability witnesses. -/
+/-- The kinetic energy on `ℝ³` of the product of a cutoff and a periodic function is bounded by
+the kinetic energy and the `L²` norm on the cell. -/
 theorem cutoff_half_gradient_le (L : Lattice) {χ : Phys → ℝ}
     (hχ : ContDiff ℝ ∞ χ) (hc : HasCompactSupport χ)
-    (hχb : ∀ x, 0 ≤ χ x ∧ χ x ≤ 1) {B : ℝ} (hB0 : 0 ≤ B)
+    (hχb : ∀ x, 0 ≤ χ x ∧ χ x ≤ 1) {B : ℝ}
     (hB : ∀ x, ‖fderiv ℝ χ x‖ ≤ B)
     (s : Finset (Fin 3 → ℤ)) (hcover : tsupport χ ⊆ ⋃ m ∈ s, fromCoord L '' cellCube m)
     {f : Cell → ℂ} {g : Fin 3 → Cell → ℂ}
@@ -150,7 +125,7 @@ theorem cutoff_half_gradient_le (L : Lattice) {χ : Phys → ℝ}
         ‖fderiv ℝ (fun y => χ y • L.lift f y) x (EuclideanSpace.single j 1)‖ ^ 2)) ≤
       2 * ((s.card : ℝ) * L.vol) * ((1/2 : ℝ) * (∑ j : Fin 3, (∫ θ, ‖g j θ‖ ^ 2 ∂μcell))) +
         3 * B ^ 2 * ((s.card : ℝ) * L.vol) * (∫ θ, ‖f θ‖ ^ 2 ∂μcell) := by
-  have hh := fun j => cutoff_gradient_component_le L hχ hc hχb hB0 hB s hcover
+  have hh := fun j => cutoff_gradient_component_le L hχ hc hχb hB s hcover
     hfm hf (hgm j) (hg j) hφ j (fun x => hd x j)
   refine ⟨fun j => (hh j).1, ?_⟩
   have hs := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin 3))) (fun j _ => (hh j).2)

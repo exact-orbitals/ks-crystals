@@ -1,13 +1,15 @@
-import ThermalCrystals.Ground.AxisBootstrapIncrement
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapIncrement
 
 /-! # Two-scale estimates before dyadic summation -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
 
-/-- Actual dyadic jets indexed by physical length. -/
+/-- Dyadic jets indexed by length. -/
 def jet {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (Ω : Set (Chart d)) (u : Chart d → E) (t : ℝ) (k : ℕ) (w : Chart d) :=
   iteratedFDeriv ℝ k (average Ω (kernel d) t⁻¹ u) w

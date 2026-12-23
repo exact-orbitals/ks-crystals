@@ -1,17 +1,17 @@
-import ThermalCrystals.Ground.ColumnGraph
-import ThermalCrystals.Ground.SectorKineticSplit
-import ThermalCrystals.SmoothGateKinetic
+module
+
+public import ThermalCrystals.Ground.ColumnGraph
+public import ThermalCrystals.Ground.SectorKineticSplit
+public import ThermalCrystals.SmoothMultiplierKinetic
 
 /-!
 # Tagged slices and the Fourier slicing theorem
 
 For an `N`-electron vector `φ` with `N = n + 1`, the slice at the tag `p = (x, σ)` is the
-spectator-sector function `q ↦ φ (tagJoin hN (p, q))`. This file defines it as a vector of
-`SpaceSpinL2 S n` (`tagSlice`) and proves the Fourier slicing theorem
-(`ae_tagSlice_restKinOp`): for almost every tag position, the slice of a vector of the physical
-`H²` graph domain is again in the `H²` graph domain of the spectator sector, and the slice of the
-rest kinetic operator `restKinOp S (tagSlot hN) φ` is the spectator kinetic operator
-`sectorKinOp` of the slice.
+function `q ↦ φ (tagJoin hN (p, q))` of the spectators, a vector of `SpaceSpinL2 S n`
+(`tagSlice`). For almost every tag position, the slice of a vector of `H²` is again in `H²`, and
+the slice of the kinetic energy of the spectators `restKinOp S (tagIndex hN) φ` is the kinetic
+operator `sectorKinOp` applied to the slice.
 
 * `sectorCoeff_tagJoinTuple`: an `N`-electron Fourier coefficient at a joined label is the
   Fourier coefficient, in the tag position, of the spectator coefficient of the slice.
@@ -21,18 +21,16 @@ rest kinetic operator `restKinOp S (tagSlot hN) φ` is the spectator kinetic ope
 * `ae_tagSlice_restKinOp`: the slicing theorem, the case of the spectator kinetic symbol.
 * `ae_tagSlice_mem_fermionSpace`: slices of an antisymmetric vector are antisymmetric in the
   spectators.
-
-Nothing here refers to a `GroundCell`; the lattice `S` and the split `N = n + 1` are arbitrary.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal ComplexConjugate InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 variable {N n : ℕ}
 
@@ -61,18 +59,13 @@ private theorem sliceFun_lintegral_lt_top (S : Lattice) (hN : N = n + 1) (φ : S
   rw [← h] at h2
   exact h2
 
-theorem ae_count_iff {α : Type*} [MeasurableSpace α] {P : α → Prop} :
-    (∀ᵐ a ∂(Measure.count : Measure α), P a) ↔ ∀ a, P a := by
-  rw [ae_iff, Measure.count_eq_zero_iff, Set.eq_empty_iff_forall_notMem]
-  simp
-
 /-- An a.e. statement on tags holds for a.e. tag position and both tag spins. -/
-private theorem ae_spaceSpin (S : Lattice) {P : Cell × Fin 2 → Prop}
+theorem ae_spaceSpin (S : Lattice) {P : Cell × Fin 2 → Prop}
     (h : ∀ᵐ p ∂spaceSpinMeasure S, P p) : ∀ᵐ x ∂cellMeasure S, ∀ σ : Fin 2, P (x, σ) := by
   filter_upwards [Measure.ae_ae_of_ae_prod h] with x hx
-  exact ae_count_iff.1 hx
+  exact Measure.ae_count_iff.1 hx
 
-private theorem ae_memLp_sliceFun (S : Lattice) (hN : N = n + 1) (φ : SpaceSpinL2 S N) :
+theorem ae_memLp_sliceFun (S : Lattice) (hN : N = n + 1) (φ : SpaceSpinL2 S N) :
     ∀ᵐ p ∂spaceSpinMeasure S,
       MemLp (fun q : Fin n → Cell × Fin 2 => φ (tagJoin hN (p, q))) 2 (fermionConfigMeasure S n) :=
   ae_memLp_slice (sliceFun_stronglyMeasurable S hN φ) (sliceFun_lintegral_lt_top S hN φ)
@@ -183,7 +176,7 @@ private theorem tagCoeff_fubini (S : Lattice) (hN : N = n + 1) (φ : SpaceSpinL2
     exact h1.bdd_mul (c := ‖a‖)
       ((Complex.continuous_conj.measurable.comp (hgm.comp measurable_fst)).aestronglyMeasurable)
       (ae_of_all _ fun w => by rw [RCLike.norm_conj]; exact hgb w.1)
-  -- step 1: the joined coefficient as an integral over tag × spectators
+  -- the joined coefficient as an integral over tag × spectators
   have h1 : sectorCoeff S φ (tagJoinTuple hN σ s) (tagJoinTuple hN k m) = ∫ w, F w ∂(μ.prod ν) := by
     rw [sectorCoeff_eq_integral, ← (measurePreserving_tagJoin S hN).integral_comp'
       (fun c => conj (sectorModeValue S (tagJoinTuple hN σ s) (tagJoinTuple hN k m) c) * φ c)]
@@ -191,7 +184,7 @@ private theorem tagCoeff_fubini (S : Lattice) (hN : N = n + 1) (φ : SpaceSpinL2
     simp only [F]
     rw [show w = (w.1, w.2) from rfl, sectorModeValue_tagJoin, map_mul]
     ring
-  -- step 2: the inner integral is the spectator coefficient of the slice
+  -- the inner integral is the spectator coefficient of the slice
   have h2 : ∀ᵐ p ∂μ, ∫ q, F (p, q) ∂ν =
       conj (g p) * sectorCoeff S (tagSlice S hN φ p) s m := by
     filter_upwards [ae_memLp_sliceFun S hN φ] with p hp
@@ -204,7 +197,7 @@ private theorem tagCoeff_fubini (S : Lattice) (hN : N = n + 1) (φ : SpaceSpinL2
   have hG : Integrable (fun p : Cell × Fin 2 =>
       conj (g p) * sectorCoeff S (tagSlice S hN φ p) s m) μ :=
     hF.integral_prod_left.congr h2
-  -- step 3: integrate out the tag spin
+  -- the integral over the tag spin
   have h3 : ∀ x : Cell, ∫ t : Fin 2, conj (g (x, t)) * sectorCoeff S (tagSlice S hN φ (x, t)) s m
       ∂Measure.count = a * (UnitAddTorus.mFourier (-k) x *
         sectorCoeff S (tagSlice S hN φ (x, σ)) s m) := by
@@ -244,12 +237,6 @@ theorem integrable_sectorCoeff_tagSlice (S : Lattice) (hN : N = n + 1) (φ : Spa
 
 /-! ## Slicing a spectator Fourier multiplier -/
 
-private theorem integrable_μcell_of_cellMeasure (S : Lattice) {f : Cell → ℂ}
-    (hf : Integrable f (cellMeasure S)) : Integrable f μcell := by
-  rw [cellMeasure, integrable_smul_measure (ENNReal.ofReal_ne_zero_iff.2 (vol_pos S))
-    ENNReal.ofReal_ne_top] at hf
-  exact hf
-
 private theorem integral_cellMeasure_eq (S : Lattice) (f : Cell → ℂ) :
     ∫ x, f x ∂cellMeasure S = (S.vol : ℂ) * ∫ x, f x ∂μcell := by
   rw [cellMeasure, integral_smul_measure, ENNReal.toReal_ofReal (vol_pos S).le,
@@ -277,8 +264,8 @@ theorem ae_sectorCoeff_tagSlice (S : Lattice) (hN : N = n + 1) (A : SectorFreq n
   set cφ : Cell → ℂ := fun x => sectorCoeff S (tagSlice S hN φ (x, σ)) s m with hcφ
   have hv : (S.vol : ℂ) ≠ 0 := Complex.ofReal_ne_zero.2 (vol_pos S).ne'
   have ha0 := constantOrbitalValue_ne_zero S
-  have hiψ := integrable_μcell_of_cellMeasure S (integrable_sectorCoeff_tagSlice S hN ψ σ s m)
-  have hiφ := integrable_μcell_of_cellMeasure S (integrable_sectorCoeff_tagSlice S hN φ σ s m)
+  have hiψ := integrable_μcell_of_cellMeasure (integrable_sectorCoeff_tagSlice S hN ψ σ s m)
+  have hiφ := integrable_μcell_of_cellMeasure (integrable_sectorCoeff_tagSlice S hN φ σ s m)
   have hd : Integrable (fun x => cψ x - A m * cφ x) μcell := hiψ.sub (hiφ.const_mul (A m))
   have hmode (k : Fin 3 → ℤ) (c : Cell → ℂ) (hc : Integrable c μcell) :
       Integrable (fun x => UnitAddTorus.mFourier (-k) x * c x) μcell :=
@@ -313,37 +300,37 @@ theorem ae_sectorCoeff_tagSlice (S : Lattice) (hN : N = n + 1) (A : SectorFreq n
 
 /-! ## The slicing theorem -/
 
-private theorem restKinSymbol_tagJoinTuple (S : Lattice) (hN : N = n + 1) (k : Fin 3 → ℤ)
+theorem kinSymbol_tagJoinTuple (S : Lattice) (hN : N = n + 1) (k : Fin 3 → ℤ)
     (m : SectorFreq n) :
-    restKinSymbol S (tagSlot hN) (tagJoinTuple hN k m) = sectorSymbol S m := by
-  have h1 := sectorSymbol_split_tagSlot S hN (tagJoinTuple hN k m)
+    restKinSymbol S (tagIndex hN) (tagJoinTuple hN k m) = sectorSymbol S m := by
+  have h1 := sectorSymbol_split_tagIndex S hN (tagJoinTuple hN k m)
   have h2 := sectorSymbol_tagJoinTuple S hN k m
-  rw [tagJoinTuple_tagSlot] at h1
+  rw [tagJoinTuple_tagIndex] at h1
   unfold restKinSymbol
   linarith
 
-/-- **Fourier slicing theorem.** For a vector `φ` of the physical `H²` graph domain and almost
-every tag position `x`, each slice `φ((x, σ), ·)` is in the `H²` graph domain of the spectator
+/-- **Fourier slicing theorem.** For a vector `φ` of `H²` and almost
+every tag position `x`, each slice `φ((x, σ), ·)` is in `H²` of the spectator
 sector, and the slice of the rest kinetic operator is the spectator kinetic operator of the
 slice. -/
 theorem ae_tagSlice_restKinOp (S : Lattice) (hN : N = n + 1) {φ : SpaceSpinL2 S N}
     (hφ : sectorMemH2 S φ) :
     ∀ᵐ x ∂cellMeasure S, ∀ σ : Fin 2, ∃ h : sectorMemH2 S (tagSlice S hN φ (x, σ)),
       sectorKinOp S (tagSlice S hN φ (x, σ)) h =
-        tagSlice S hN (restKinOp S (tagSlot hN) φ) (x, σ) := by
+        tagSlice S hN (restKinOp S (tagIndex hN) φ) (x, σ) := by
   have hmul : ∀ (σ : Fin 2) (k : Fin 3 → ℤ) (s : SectorSpin n) (m : SectorFreq n),
-      sectorCoeff S (restKinOp S (tagSlot hN) φ) (tagJoinTuple hN σ s) (tagJoinTuple hN k m) =
+      sectorCoeff S (restKinOp S (tagIndex hN) φ) (tagJoinTuple hN σ s) (tagJoinTuple hN k m) =
         (sectorSymbol S m : ℂ) *
           sectorCoeff S φ (tagJoinTuple hN σ s) (tagJoinTuple hN k m) := by
     intro σ k s m
-    rw [sectorCoeff_restKinOp S (tagSlot hN) hφ, restKinSymbol_tagJoinTuple]
+    rw [sectorCoeff_restKinOp S (tagIndex hN) hφ, kinSymbol_tagJoinTuple]
   filter_upwards [ae_sectorCoeff_tagSlice S hN (fun m => (sectorSymbol S m : ℂ)) hmul] with x hx σ
-  exact GateKinetic.graph_of_coeff S _ _ fun s m => hx σ s m
+  exact SmoothMultiplier.graph_of_coeff S _ _ fun s m => hx σ s m
 
 /-! ## Antisymmetry of the slices -/
 
 /-- Reinserting the tag commutes with a spectator permutation, extended by fixing the tag. -/
-private theorem tagJoin_comp_perm (τ : Equiv.Perm (Fin n)) (p : Cell × Fin 2)
+theorem tagJoin_comp_perm (τ : Equiv.Perm (Fin n)) (p : Cell × Fin 2)
     (q : Fin n → Cell × Fin 2) :
     tagJoin (rfl : n + 1 = n + 1) (p, q ∘ τ) =
       tagJoin (rfl : n + 1 = n + 1) (p, q) ∘

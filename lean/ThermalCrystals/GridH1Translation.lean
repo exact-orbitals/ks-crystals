@@ -1,22 +1,22 @@
-import ThermalCrystals.GridWitnessKinetic
-import Mathlib.MeasureTheory.Group.MeasurableEquiv
-import Mathlib.Analysis.Calculus.Deriv.Slope
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
+module
 
-/-!
-# Fourier H¹ estimates from translations
+public import ThermalCrystals.ProfileDensityMatrixKinetic
+public import Mathlib.MeasureTheory.Group.MeasurableEquiv
+public import Mathlib.Analysis.Calculus.Deriv.Slope
+public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
+public import ThermalCrystals.FourierCoefficients
 
-This supplies the elementary torus Sobolev calculus needed for square-root profiles,
-without adding a hypothesis for the feasibility step itself.
--/
+/-! Characterization of `H¹` on the cell by bounds for difference quotients along the reduced
+coordinate axes. -/
 
 open MeasureTheory Filter Topology Complex
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.GridMinimizer
 
+/-- The translate `θ ↦ f(h + θ)`. -/
 def cellTranslate (h : Cell) (f : Cell → ℂ) (θ : Cell) : ℂ := f (h + θ)
 
 theorem cell_add_preserving (h : Cell) :
@@ -28,15 +28,6 @@ theorem cell_add_preserving (h : Cell) :
 
 theorem cellTranslate_memLp {f : Cell → ℂ} (hf : MemLp f 2 μcell) (h : Cell) :
     MemLp (cellTranslate h f) 2 μcell := hf.comp_measurePreserving (cell_add_preserving h)
-
-theorem mFourier_point_add (n : Fin 3 → ℤ) (h θ : Cell) :
-    UnitAddTorus.mFourier n (h + θ) =
-      UnitAddTorus.mFourier n h * UnitAddTorus.mFourier n θ := by
-  have hc (k : ℤ) (x y : UnitAddCircle) : fourier k (x + y) = fourier k x * fourier k y := by
-    rw [fourier_apply, smul_add, AddCircle.toCircle_add, Circle.coe_mul,
-      ← fourier_apply, ← fourier_apply]
-  simp only [UnitAddTorus.mFourier, ContinuousMap.coe_mk, Pi.add_apply, hc,
-    Finset.prod_mul_distrib]
 
 theorem coeff_cellTranslate (f : Cell → ℂ) (h : Cell) (n : Fin 3 → ℤ) :
     coeff (cellTranslate h f) n = UnitAddTorus.mFourier n h * coeff f n := by
@@ -54,17 +45,17 @@ theorem coeff_cellTranslate (f : Cell → ℂ) (h : Cell) (n : Fin 3 → ℤ) :
         change UnitAddTorus.mFourier (-n) θ * f (h + θ) =
           UnitAddTorus.mFourier n h *
             (UnitAddTorus.mFourier (-n) (h + θ) * f (h + θ))
-        rw [mFourier_point_add]
+        rw [mFourier_add]
         rw [← mul_assoc, ← mul_assoc, hz, one_mul]
     _ = _ := congrArg (fun z => UnitAddTorus.mFourier n h * z) hi
 
 theorem coeff_sub_l2 {f g : Cell → ℂ} (hf : MemLp f 2 μcell) (hg : MemLp g 2 μcell)
     (n : Fin 3 → ℤ) : coeff (f - g) n = coeff f n - coeff g n := by
   have heq : f - g = f + (-1 : ℂ) • g := by funext θ; simp [sub_eq_add_neg]
-  rw [heq, coeff_add hf (hg.const_smul (-1)), coeff_smul hg]
+  rw [heq, coeff_add hf (hg.const_smul (-1)), coeff_smul]
   ring
 
-/-- Physical coordinates are not needed for this auxiliary reduced-coordinate shift. -/
+/-- The shift by `t` along the reduced coordinate axis `a`. -/
 def axisShift (a : Fin 3) (t : ℝ) : Cell := Pi.single a (t : UnitAddCircle)
 
 theorem mFourier_axisShift (a : Fin 3) (n : Fin 3 → ℤ) (t : ℝ) :
@@ -105,6 +96,7 @@ theorem axis_phase_quotient_limit (a : Fin 3) (n : Fin 3 → ℤ) :
   rw [hn] at ht
   simpa only [mFourier_axisShift, zero_add, AddCircle.coe_zero, fourier_eval_zero] using ht
 
+/-- Parseval's identity for the difference `f(· + t e_a) - f`. -/
 theorem axis_difference_parseval {f : Cell → ℂ} (hf : MemLp f 2 μcell)
     (a : Fin 3) (t : ℝ) :
     HasSum (fun n : Fin 3 → ℤ =>
@@ -126,6 +118,8 @@ theorem axis_summable {f : Cell → ℂ} (hf : MemH1 f) (a : Fin 3) :
     sq_nonneg (n i : ℝ)) (Finset.mem_univ a)
   linarith
 
+/-- For `f ∈ H¹`, the squared `L²` norm of the difference along the axis `a` is at most `(2πt)²`
+times the weighted sum of the squared Fourier coefficients. -/
 theorem axis_difference_bound {f : Cell → ℂ} (hf : MemH1 f) (a : Fin 3) (t : ℝ) :
     (∫ θ, ‖cellTranslate (axisShift a t) f θ - f θ‖ ^ 2 ∂μcell) ≤
       (2 * Real.pi * t) ^ 2 * (∑' n : Fin 3 → ℤ, (n a : ℝ) ^ 2 * ‖coeff f n‖ ^ 2) := by
@@ -140,10 +134,9 @@ theorem axis_difference_bound {f : Cell → ℂ} (hf : MemH1 f) (a : Fin 3) (t :
   simpa only [tsum_mul_left] using
     hp.summable.tsum_le_tsum hb ((axis_summable hf a).mul_left ((2 * Real.pi * t) ^ 2))
 
-/-- A bounded family of reduced-coordinate L² difference quotients controls the
-Fourier derivative series and entails H¹. -/
+/-- Conversely, a bound of order `t²` for the squared differences along each axis implies `f ∈
+H¹`, with the corresponding bound for the Fourier sums. -/
 theorem memH1_of_axis_bounds {f : Cell → ℂ} (hf : MemLp f 2 μcell) (C : Fin 3 → ℝ)
-    (_hC : ∀ a, 0 ≤ C a)
     (hbound : ∀ a t, t ≠ 0 →
       (∫ θ, ‖cellTranslate (axisShift a t) f θ - f θ‖ ^ 2 ∂μcell) ≤
         (2 * Real.pi * t) ^ 2 * C a) :

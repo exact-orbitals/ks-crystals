@@ -1,25 +1,27 @@
-import ThermalCrystals.Ground.OneHoleResidualSourceStatements
-import ThermalCrystals.Ground.OneHoleResidualGraph
+module
 
-/-! # Normalization and averaging for the frozen one-hole source test -/
+public import ThermalCrystals.Ground.OneHoleResidualSourceForms
+public import ThermalCrystals.Ground.OneHoleResidualGraph
 
-noncomputable section
+/-! # Normalization and averaging for the test with one electron held -/
+
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Metric Set
 open scoped ContDiff Topology
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 private theorem oneHoleResidualAnnularBump_smooth (k : ℕ) :
     ContDiff ℝ ∞ (oneHoleResidualAnnularBump k) := by
   unfold oneHoleResidualAnnularBump
-  have hnorm : ContDiff ℝ ∞ (fun X : PartialWaveSpace k => ‖X‖ ^ 2) := contDiff_norm_sq ℝ
+  have hnorm : ContDiff ℝ ∞ (fun X : MixedSobolev.PartialWaveSpace k => ‖X‖ ^ 2) := contDiff_norm_sq ℝ
   exact (Real.smoothTransition.contDiff.comp (hnorm.sub contDiff_const)).mul
     (Real.smoothTransition.contDiff.comp (contDiff_const.sub hnorm))
 
-private theorem oneHoleResidualAnnularBump_nonneg (k : ℕ) (X : PartialWaveSpace k) :
+private theorem oneHoleResidualAnnularBump_nonneg (k : ℕ) (X : MixedSobolev.PartialWaveSpace k) :
     0 ≤ oneHoleResidualAnnularBump k X :=
   mul_nonneg (Real.smoothTransition.nonneg _) (Real.smoothTransition.nonneg _)
 
@@ -49,7 +51,7 @@ private theorem oneHoleResidualAnnularBump_mass_pos (k : ℕ) :
   have hcont := (oneHoleResidualAnnularBump_smooth k).continuous
   have hI : Integrable (oneHoleResidualAnnularBump k) volume :=
     hcont.integrable_of_hasCompactSupport (oneHoleResidualAnnularBump_compact k)
-  let X : PartialWaveSpace k := EuclideanSpace.single 0 (7 / 10 : ℝ)
+  let X : MixedSobolev.PartialWaveSpace k := EuclideanSpace.single 0 (7 / 10 : ℝ)
   have hX : ‖X‖ = 7 / 10 := by
     norm_num [X]
   have hval : oneHoleResidualAnnularBump k X ≠ 0 := by
@@ -68,7 +70,7 @@ theorem oneHoleResidualAnnularTest_properties (k : ℕ) {ε : ℝ} (hε : 0 < ε
     (∀ X, 0 ≤ oneHoleResidualAnnularTest k ε X) ∧
     tsupport (oneHoleResidualAnnularTest k ε) ⊆
       {X | (3 / 5 : ℝ) * ε ≤ ‖X‖ ∧ ‖X‖ ≤ (4 / 5 : ℝ) * ε} := by
-  let B : Set (PartialWaveSpace k) := {X | 3 / 5 * ε ≤ ‖X‖ ∧ ‖X‖ ≤ 4 / 5 * ε}
+  let B : Set (MixedSobolev.PartialWaveSpace k) := {X | 3 / 5 * ε ≤ ‖X‖ ∧ ‖X‖ ≤ 4 / 5 * ε}
   have hB : IsClosed B := (isClosed_le continuous_const continuous_norm).inter
     (isClosed_le continuous_norm continuous_const)
   have hK := oneHoleResidualAnnularBump_mass_pos k
@@ -94,12 +96,12 @@ theorem oneHoleResidualAnnularTest_integral (k : ℕ) {ε : ℝ} (hε : 0 < ε) 
     (∫ X, oneHoleResidualAnnularTest k ε X) = 1 := by
   let f := oneHoleResidualAnnularBump k
   have hmass := oneHoleResidualAnnularBump_mass_pos k
-  have hdim : Module.finrank ℝ (PartialWaveSpace k) = 2 * k + 3 := by simp
+  have hdim : Module.finrank ℝ (MixedSobolev.PartialWaveSpace k) = 2 * k + 3 := by simp
   unfold oneHoleResidualAnnularTest
   rw [integral_const_mul, Measure.integral_comp_inv_smul_of_nonneg volume f hε.le, hdim, smul_eq_mul]
   exact by dsimp [f] at *; field_simp [hmass.ne', hε.ne']
 
-private theorem oneHoleResidualAnnularTest_support_ball (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
+theorem oneHoleResidualAnnularTest_support_ball (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
     Function.support (oneHoleResidualAnnularTest k ε) ⊆ ball 0 ε := by
   intro X hX
   have hbound := ((oneHoleResidualAnnularTest_properties k hε).2.2 (subset_tsupport _ hX)).2
@@ -112,11 +114,12 @@ private theorem oneHoleResidualAnnularTest_integrable (k : ℕ) {ε : ℝ} (hε 
     (HasCompactSupport.of_support_subset_isCompact (isCompact_closedBall 0 ε)
       ((oneHoleResidualAnnularTest_support_ball k hε).trans ball_subset_closedBall))
 
-/-- An almost-everywhere bound on the scaled ball bounds the annular average by the same constant. -/
+/-- An almost-everywhere bound on the scaled ball bounds the annular average by the same constant.
+-/
 theorem oneHoleResidualAnnularTest_average_bound (k : ℕ) {H : Type*} [NormedAddCommGroup H]
     [NormedSpace ℝ H] {ε C : ℝ} (hε : 0 < ε)
-    {u : PartialWaveSpace k → H} (hu : AEStronglyMeasurable u volume)
-    (hbound : ∀ᵐ X ∂((volume : Measure (PartialWaveSpace k)).restrict (ball 0 ε)), ‖u X‖ ≤ C) :
+    {u : MixedSobolev.PartialWaveSpace k → H} (hu : AEStronglyMeasurable u volume)
+    (hbound : ∀ᵐ X ∂((volume : Measure (MixedSobolev.PartialWaveSpace k)).restrict (ball 0 ε)), ‖u X‖ ≤ C) :
     let f := fun X => oneHoleResidualAnnularTest k ε X • u X
     Integrable f volume ∧ ‖∫ X, f X‖ ≤ C := by
   intro f
@@ -124,9 +127,9 @@ theorem oneHoleResidualAnnularTest_average_bound (k : ℕ) {H : Type*} [NormedAd
   have hφ : Integrable φ volume := oneHoleResidualAnnularTest_integrable k hε
   have hφ0 := (oneHoleResidualAnnularTest_properties k hε).2.1
   have hCf : Integrable (fun X => C * φ X) volume := hφ.const_mul C
-  have hcompare : ∀ᵐ X ∂(volume : Measure (PartialWaveSpace k)), ‖f X‖ ≤ C * φ X := by
+  have hcompare : ∀ᵐ X ∂(volume : Measure (MixedSobolev.PartialWaveSpace k)), ‖f X‖ ≤ C * φ X := by
     filter_upwards [(ae_restrict_iff' measurableSet_ball).1 hbound] with X hX
-    by_cases hs : X ∈ ball (0 : PartialWaveSpace k) ε
+    by_cases hs : X ∈ ball (0 : MixedSobolev.PartialWaveSpace k) ε
     · change ‖φ X • u X‖ ≤ C * φ X
       rw [norm_smul, Real.norm_of_nonneg (hφ0 X), mul_comm C]
       exact mul_le_mul_of_nonneg_left (hX hs) (hφ0 X)
@@ -141,10 +144,10 @@ theorem oneHoleResidualAnnularTest_average_bound (k : ℕ) {H : Type*} [NormedAd
 
 /-- The annular averages recover a value approached in the local essential norm. -/
 theorem oneHoleResidualAnnularTest_tendsto (k : ℕ) {H : Type*} [NormedAddCommGroup H]
-    [NormedSpace ℝ H] [CompleteSpace H] {u : PartialWaveSpace k → H}
+    [NormedSpace ℝ H] [CompleteSpace H] {u : MixedSobolev.PartialWaveSpace k → H}
     (hu : AEStronglyMeasurable u volume) (z : H)
     (hClose : ∀ η > (0 : ℝ), ∃ r > (0 : ℝ),
-      ∀ᵐ X ∂((volume : Measure (PartialWaveSpace k)).restrict (ball 0 r)), ‖u X - z‖ ≤ η) :
+      ∀ᵐ X ∂((volume : Measure (MixedSobolev.PartialWaveSpace k)).restrict (ball 0 r)), ‖u X - z‖ ≤ η) :
     Tendsto (fun ε => ∫ X, oneHoleResidualAnnularTest k ε X • u X) (𝓝[>] (0 : ℝ)) (𝓝 z) := by
   refine Metric.tendsto_nhds.mpr fun η hη => ?_
   obtain ⟨r, hr, hb⟩ := hClose (η / 2) (half_pos hη)
@@ -152,7 +155,7 @@ theorem oneHoleResidualAnnularTest_tendsto (k : ℕ) {H : Type*} [NormedAddCommG
   let φ := oneHoleResidualAnnularTest k ε
   let v := fun X => u X - z
   have hv : AEStronglyMeasurable v volume := hu.sub aestronglyMeasurable_const
-  have hbε : ∀ᵐ X ∂((volume : Measure (PartialWaveSpace k)).restrict (ball 0 ε)), ‖v X‖ ≤ η / 2 :=
+  have hbε : ∀ᵐ X ∂((volume : Measure (MixedSobolev.PartialWaveSpace k)).restrict (ball 0 ε)), ‖v X‖ ≤ η / 2 :=
     ae_mono (Measure.restrict_mono (ball_subset_ball hε.2.le) le_rfl) hb
   obtain ⟨hInt, hNorm⟩ := oneHoleResidualAnnularTest_average_bound k hε.1 hv hbε
   have hφz : Integrable (fun X => φ X • z) volume :=
@@ -165,14 +168,14 @@ theorem oneHoleResidualAnnularTest_tendsto (k : ℕ) {H : Type*} [NormedAddCommG
     oneHoleResidualAnnularTest_integral k hε.1, one_smul, dist_eq_norm, add_sub_cancel_right]
   exact hNorm.trans_lt (by linarith)
 
-/-- The local ambient jet identifies the annular limit of the exact masked profile. -/
+/-- The local ambient jet identifies the annular limit of the masked profile. -/
 theorem oneHoleMaskedLiftedProfile_annular_tendsto {Λ : Lattice}
     {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl) (c : Phys) (Z δ : ℝ)
     (k : ℕ) (a : Fin (2 * k + 1)) {R : ℝ} (hR : 0 < R)
-    (J : List (Fin (2 * k + 3)) → PartialWaveSpace k →
+    (J : List (Fin (2 * k + 3)) → MixedSobolev.PartialWaveSpace k →
       ColumnSpace (Λ.supercell l hl) (spectators M l)) (hJ : IsHilbertSobolevJet (k + 4) J)
-    (hProfile : ∀ᵐ X ∂(volume : Measure (PartialWaveSpace k)), X ∈ ball 0 R →
+    (hProfile : ∀ᵐ X ∂(volume : Measure (MixedSobolev.PartialWaveSpace k)), X ∈ ball 0 R →
       J [] X = oneHoleMaskedLiftedProfile E c Z δ k a X)
     (hZero : hilbertRep (J []) 0 = oneHoleMaskedTrace E c Z δ k a) :
     Tendsto (fun ε => ∫ X, oneHoleResidualAnnularTest k ε X •
@@ -180,7 +183,7 @@ theorem oneHoleMaskedLiftedProfile_annular_tendsto {Λ : Lattice}
       (𝓝 (oneHoleMaskedTrace E c Z δ k a)) := by
   obtain ⟨hCont, hRep⟩ := sobolevEmbed_continuous_ae hJ (show 2 * k + 3 < 2 * (k + 4) by omega)
   have hClose (η : ℝ) (hη : 0 < η) : ∃ r > 0,
-      ∀ᵐ X ∂((volume : Measure (PartialWaveSpace k)).restrict (ball 0 r)),
+      ∀ᵐ X ∂((volume : Measure (MixedSobolev.PartialWaveSpace k)).restrict (ball 0 r)),
         ‖J [] X - oneHoleMaskedTrace E c Z δ k a‖ ≤ η := by
     obtain ⟨r, hr, hDiff⟩ := Metric.continuousAt_iff.mp (hCont.continuousAt (x := 0)) η hη
     refine ⟨r, hr, ?_⟩
@@ -193,7 +196,7 @@ theorem oneHoleMaskedLiftedProfile_annular_tendsto {Λ : Lattice}
   filter_upwards [Ioo_mem_nhdsGT hR] with ε hε
   apply integral_congr_ae
   filter_upwards [hProfile] with X hX
-  by_cases hIn : X ∈ ball (0 : PartialWaveSpace k) R
+  by_cases hIn : X ∈ ball (0 : MixedSobolev.PartialWaveSpace k) R
   · rw [hX hIn]
   · have h0 : oneHoleResidualAnnularTest k ε X = 0 := Function.notMem_support.mp fun hm =>
       hIn (ball_subset_ball hε.2.le (oneHoleResidualAnnularTest_support_ball k hε.1 hm))

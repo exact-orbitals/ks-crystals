@@ -1,17 +1,17 @@
-import ThermalCrystals.Ground.OneHoleResidualAnnularOperator
-import ThermalCrystals.Ground.OneHoleFormTrace
+module
 
-/-! # Integrable lifts of actual angular slices to the exterior graph -/
+public import ThermalCrystals.Ground.OneHoleResidualAnnularOperator
+public import ThermalCrystals.Ground.OneHoleFormTrace
 
-noncomputable section
+/-! Integrable angular slices of the masked column lift to the exterior graph. -/
+
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Metric Set TopologicalSpace
 
 namespace ThermalCrystals.Ground.AnnularResidual
 
-open PhysicalBoundary PhysicalSpectator Transport GateKinetic
-open private oneHole_ext_slices from ThermalCrystals.Ground.OneHoleFrozenForm
-open private secondCountable_of_injective_hilbert_map from ThermalCrystals.Ground.OneHoleFormTrace
+open Interacting Spectator Transport SmoothMultiplier
 
 local notation "Ω" => sphere (0 : Phys) 1
 
@@ -19,10 +19,10 @@ theorem sphere_mem {S : Lattice} {n : ℕ} {c : Phys} {R : ℝ} {bc : Fin 3 → 
     (chart : ball c R ⊆ hardyChartRegion S bc)
     {F : Cell → ColumnSpace S n} (h : MemLp F 2 (cellMeasure S)) :
     ∀ᵐ r ∂volume.restrict (Ioi (0 : ℝ)), r < R →
-      Integrable (fun ω : Ω => F (cellPoint S (c + r • (ω : Phys)))) sphMeasure := by
+      Integrable (fun ω : Ω => F (reducePosition S (c + r • (ω : Phys)))) sphMeasure := by
   have hc : MemLp (S.lift F) 2 (volume.restrict (hardyChartRegion S bc)) := by
     change MemLp (fun y => F (S.lift id y)) 2 (volume.restrict (hardyChartRegion S bc))
-    exact h.comp_measurePreserving (SharedWard.project_chart_preserving S bc)
+    exact h.comp_measurePreserving (ForceBalance.project_chart_preserving S bc)
   let f := (ball c R).indicator (S.lift F)
   have hf : MemLp f 2 volume :=
     (memLp_indicator_iff_restrict measurableSet_ball.nullMeasurableSet).2
@@ -59,7 +59,7 @@ private theorem norm_graph_le (v : Q) : ‖v‖ ≤ ∑ o, ‖v.val o‖ := by
       exact mul_le_mul_of_nonneg_left
         (Finset.single_le_sum (f := fun j => ‖v.val j‖) (fun _ _ => norm_nonneg _)
           (Finset.mem_univ o)) (norm_nonneg _)
-    _ = b^2 := by rw [← Finset.sum_mul, sq] <;> rfl
+    _ = b^2 := by rw [← Finset.sum_mul, sq]
 
 private theorem graph_gradient (v : Q) (u : H) (G : Fin n → Fin 3 → H)
     (he : oneHoleExteriorEmbed S n z w v = oneHoleSmoothMask S n z w u)
@@ -74,7 +74,7 @@ private theorem graph_gradient (v : Q) (u : H) (G : Fin n → Fin 3 → H)
   apply oneHole_ext_slices
   intro a σ
   rw [← (oneHoleExteriorGraph_slice v a σ).2 i j, he, oneHoleSmoothMask_slice,
-    oneHoleSlice_add, columnSlice_columnMult_eq, oneHoleSmoothMask_slice, hg]
+    oneHoleSlice_add, columnSlice_columnMult, oneHoleSmoothMask_slice, hg]
   exact (D.mult_H1 _ (hu a σ)).2 i j
 
 theorem sphere_graph (z : Cell) (w : ℝ) (u : Ω → H) (G : Fin n → Fin 3 → Ω → H)

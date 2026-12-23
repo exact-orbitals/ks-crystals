@@ -1,0 +1,212 @@
+version: "v0.4"
+
+project:
+  name: "Every Ideal Crystal Has a Kohn–Sham Potential"
+  description: >-
+    Kohn–Sham theory replaces the interacting electrons of a solid with noninteracting electrons
+    that have the same density. The replacement is exact only if some potential gives them this
+    density, and whether one exists has remained open. We prove that every ideal crystal has such a
+    potential. The crystal is neutral, with point nuclei fixed on a three-dimensional lattice and
+    electrons that repel one another with the full Coulomb interaction. A density of the crystal is
+    a limit of the densities of larger and larger periodic pieces. Such limits exist, and each of
+    them, in the ground state and at every positive temperature, is exactly the density of
+    noninteracting electrons in a periodic potential, whether the crystal is a metal or an
+    insulator. Among periodic potentials in the Kato class, this potential is unique up to a
+    constant. The exact exchange–correlation potential therefore exists for every crystal, and its
+    cube is integrable, so it has no 1/r term at a nucleus.
+
+
+    The proof rests on a general theorem: every periodic density with square-integrable second
+    derivatives and no zeros has a Kohn–Sham potential. For a crystal, the first property follows
+    from comparing energies when one electron moves a short distance, while the second has two
+    origins: thermal motion at positive temperature and, in the ground state, the nuclei. With one
+    electron near a zero, the density of the others would vanish at every other nucleus, and that
+    costs too much energy. The whole proof is checked in Lean.
+
+
+    The twelve compared theorems are the results of the paper: Theorems 1 to 6, the converse of
+    Theorem 3, the two parts of the corollary on the density of each spin, the consequences for the
+    exact exchange–correlation potential and for the charges of the nuclei, the inclusions between
+    the classes of potentials, and the continuity of the Hartree potential.
+  authors:
+    - "Victor Amin"
+  # The license file at the root of the repository. The Lean code in lean/ is under Apache-2.0
+  # (lean/LICENSE).
+  license: "CC-BY-4.0"
+  responsible_maintainers:
+    - "Victor Amin"
+
+classification:
+  arxiv: [math-ph, math.AP]
+  msc2020: [81V74, 82D25, 81Q10, 35J10, 35R30, 35B65, 82B10, 68V20]
+
+sources:
+  - title: "Every Ideal Crystal Has a Kohn–Sham Potential"
+    authors: ["Victor Amin"]
+    id: "https://doi.org/10.5281/zenodo.25337238"
+    location: "paper/ks-crystals.pdf"
+    type: original-proof
+    relationship: other
+    note: >-
+      The paper in this repository. It and this formalization are the first presentation of the
+      results, in the ground state and at every positive temperature. A literature search recorded in the paper found no earlier result for an
+      extended system.
+  - title: "Self-consistent equations including exchange and correlation effects"
+    authors: ["W. Kohn", "L. J. Sham"]
+    id: "https://doi.org/10.1103/PhysRev.140.A1133"
+    type: paper
+    relationship: background
+    note: "The Kohn–Sham construction. It assumes that the potential exists."
+  - title: "Thermal properties of the inhomogeneous electron gas"
+    authors: ["N. D. Mermin"]
+    id: "https://doi.org/10.1103/PhysRev.137.A1441"
+    type: paper
+    relationship: background
+    note: "The positive-temperature setting, and uniqueness of the potential from the variational principle for the grand potential. The proof of uniqueness here compares densities and does not use entropy."
+  - title: "v-Representability and Density Functional Theory"
+    authors: ["W. Kohn"]
+    id: "https://doi.org/10.1103/PhysRevLett.51.1596"
+    type: paper
+    relationship: background
+    note: "Leaves open whether the density of interacting electrons is always that of noninteracting electrons, and gives the potential of one electron as a formula in its density."
+  - title: "Density functionals for Coulomb systems"
+    authors: ["E. H. Lieb"]
+    id: "https://doi.org/10.1002/qua.560240302"
+    type: paper
+    relationship: background
+    note: "The theory of densities and their potentials for finitely many electrons."
+  - title: "Non-Isotropic Cusp Conditions and Regularity of the Electron Density of Molecules at the Nuclei"
+    authors: ["Søren Fournais", "Maria Hoffmann-Ostenhof", "Thomas Hoffmann-Ostenhof", "Thomas Østergaard Sørensen"]
+    id: "https://doi.org/10.1007/s00023-006-0320-1"
+    type: paper
+    relationship: background
+    note: "Regularity of the density of a molecule at its nuclei."
+  - title: "Electron wavefunctions and densities for atoms"
+    authors: ["M. Hoffmann-Ostenhof", "T. Hoffmann-Ostenhof", "T. Østergaard Sørensen"]
+    id: "https://doi.org/10.1007/PL00001033"
+    type: paper
+    relationship: background
+    note: "For atoms and molecules, the Laplacian of the density plus 4Z/r times the density is bounded near a nucleus. The theorem on density limits gives a bound of this kind in L3 that does not depend on the size of the crystal."
+
+related_formalizations:
+  - id: "https://github.com/FormalChem/FormalChem-PDE"
+    relationship: independent
+    note: "Keqin Hu. Densities of finitely many electrons on one cubic torus, with Coulomb repulsion or none, have a unique potential if they have a positive minimum and enough derivatives. It does not treat Bloch electrons, an infinite crystal, or the question whether the densities of a crystal have these properties."
+  - id: "https://github.com/hyllios/lean_dft"
+    relationship: independent
+    note: "Marques, D'Amico, Pittalis. Density functional theory on lattices of separate points and in one continuous dimension."
+  - id: "https://github.com/vltanh/lean4-fixed-point"
+    relationship: adapts
+    note: "The-Anh Vu-Le. Brouwer's fixed-point theorem; the files in lean/ThermalCrystals/Brouwer are adapted from it and keep their headers."
+
+status:
+  scope: >-
+    Everything that the paper states as a theorem, a corollary or a consequence for crystals is
+    formalized. The crystal is an ideal one: point nuclei of any positive charges, clamped at a
+    three-dimensional lattice, with an integer number of electrons per cell that makes it neutral.
+    The finite pieces have periodic boundary conditions. Every statement holds for every density
+    limit; whether the limit is unique is open. In the ground state nothing is claimed about the
+    density of one spin. Nothing is claimed about defects, disorder, surfaces, moving nuclei, or
+    approximate functionals. The one-electron examples and the numerical illustrations in the paper
+    are not formalized.
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms: [propext, Classical.choice, Quot.sound]
+
+automation:
+  methods:
+    - method: agent
+      models:
+        - "Astra 6.3 and 6.2 (OpenAI)"
+        - "Sol 6.2 and 6.1 (OpenAI)"
+        - "Claude Opus 5.6 and 5.5 (Anthropic)"
+        - "Claude Fable 5.2 (Anthropic)"
+        - "Gemini 4 Neon and Carbon (Google)"
+        - "Claude Sonnet 5.6 and 5.5 (Anthropic)"
+        - "Kimi K3.1 Pro (Moonshot AI)"
+      framework: "a multi-agent discovery system developed by the author"
+      tool_setup: "The models wrote the proof and its Lean formalization, reviewed them, and compared the Lean statements with the paper."
+      cost:
+        wall_time: "not tracked"
+        spend_usd: "not tracked"
+        hardware: "cloud containers and one desktop computer"
+      prompting_notes: "n/a"
+  spend_usd: "not tracked"
+  notes: >-
+    The written proof and its Lean formalization were generated entirely by AI models. The author
+    set the goal and the standard of proof, directed the work, and decided which results the paper
+    claims. The section "Use of AI" of the paper has the full account.
+
+fidelity:
+  divergences: >-
+    No difference in content is known in the main results. In the existence part of Theorem 3 the
+    paper does not name the chemical potential or the Fermi level, and the Lean statement gives a
+    potential for which they are zero. Adding the same constant to the potential and to the level
+    gives any other value, and the uniqueness part covers all of them. The converse holds at every
+    chemical potential in both statements. For some intermediate steps Lean uses another constant or
+    another route than the paper.
+
+review:
+  status: "author-verified"
+  reviewers:
+    - "Victor Amin"
+    - "AI models that did not write the part they reviewed"
+  notes: >-
+    The author compared the main Lean statements with the paper. AI models compared the Lean
+    statement of every numbered result of the paper and its appendices with the text: hypotheses,
+    order of the quantifiers, constants, and conclusion. The main statements were also compared with
+    versions written independently. There has been no peer review.
+
+alignment:
+  namespace: "ThermalCrystals"
+  statements:
+    - source: "Paper, Theorem 1"
+      lean: "ThermalCrystals.Interacting.positive_temperature_representation"
+      module: "ThermalCrystals.PositiveTemperature"
+      status: "proved"
+    - source: "Paper, Corollary to Theorem 1, each spin density"
+      lean: "ThermalCrystals.Interacting.spin_density_representation"
+      module: "ThermalCrystals.SpinDensityRepresentation"
+      status: "proved"
+    - source: "Paper, Corollary to Theorem 1, the two spins together"
+      lean: "ThermalCrystals.Interacting.IsGibbsLimit.exists_spin_limits"
+      module: "ThermalCrystals.SpinDensityRepresentation"
+      status: "proved"
+    - source: "Paper, Theorem 2"
+      lean: "ThermalCrystals.Ground.ground_state_representation"
+      module: "ThermalCrystals.Ground.GroundState"
+      status: "proved"
+    - source: "Paper, Theorem 3"
+      lean: "ThermalCrystals.one_body_inverse"
+      module: "ThermalCrystals.OneBodyInverse"
+      status: "proved"
+    - source: "Paper, Theorem 3, the converse"
+      lean: "ThermalCrystals.one_body_density_regularity"
+      module: "ThermalCrystals.OneBodyInverse"
+      status: "proved"
+    - source: "Paper, Theorem 4"
+      lean: "ThermalCrystals.density_limit_regularity"
+      module: "ThermalCrystals.DensityRegularity"
+      status: "proved"
+    - source: "Paper, Theorem 5"
+      lean: "ThermalCrystals.Interacting.uniform_density_floor"
+      module: "ThermalCrystals.UniformDensityFloor"
+      status: "proved"
+    - source: "Paper, Theorem 6"
+      lean: "ThermalCrystals.Ground.ground_density_floor"
+      module: "ThermalCrystals.Ground.GroundDensityFloor"
+      status: "proved"
+    - source: "Paper, Section 8, both consequences"
+      lean: "ThermalCrystals.crystal_potential"
+      module: "ThermalCrystals.CrystalPotential"
+      status: "proved"
+    - source: "Paper, Section 2, the classes of potentials"
+      lean: "ThermalCrystals.potential_classes"
+      module: "ThermalCrystals.PotentialClasses"
+      status: "proved"
+    - source: "Paper, Section 8, the Hartree potential is continuous and bounded"
+      lean: "ThermalCrystals.Interacting.hartree_continuous"
+      module: "ThermalCrystals.ExchangeCorrelation"
+      status: "proved"
+
+acknowledgements: "Mateus Amin for his infrastructure support, which helped accelerate this project; Lean 4 and Mathlib; The-Anh Vu-Le for the proof of Brouwer's fixed-point theorem."

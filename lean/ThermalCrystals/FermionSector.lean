@@ -1,59 +1,29 @@
-import ThermalCrystals.SupercellGeometry
-import ThermalCrystals.WeakDensityFloor
+module
 
-/-!
-# Spin sectors on a finite physical supercell
+public import ThermalCrystals.SupercellGeometry
+public import ThermalCrystals.ReferenceMeasure
 
-The canonical sector
-uses the reduced coordinates of `Λ.supercell L hL`. Below, `S` denotes the
-supercell lattice itself. The measure on its torus has mass `S.vol`, and
-each spin label has counting mass one.
--/
+/-! The Hilbert space of `N` electrons with spin on a supercell, its antisymmetric subspace, and
+the sectors with a fixed number of electrons with spin up. The measure is volume on the supercell
+times counting measure on the two spin values. -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Filter
 open scoped ENNReal ComplexInnerProductSpace
 
 namespace ThermalCrystals
 
-/-- Product of physical spatial volume and counting measure on the two spin labels. -/
-abbrev spaceSpinMeasure (S : Lattice) : Measure (Cell × Fin 2) :=
-  (cellMeasure S).prod Measure.count
+/-- The position and the spin of one electron. -/
+abbrev SpaceSpin := Cell × Fin 2
 
-/-- Product measure for distinguishable space-spin coordinates on the supercell. -/
-abbrev fermionConfigMeasure (S : Lattice) (N : ℕ) : Measure (Fin N → Cell × Fin 2) :=
-  Measure.pi fun _ => spaceSpinMeasure S
+/-- The positions and the spins of `N` electrons. -/
+abbrev SectorConfig (N : ℕ) := Fin N → Cell × Fin 2
 
-/-- The ambient complex Hilbert space before antisymmetrization. -/
-abbrev SpaceSpinL2 (S : Lattice) (N : ℕ) := Lp ℂ 2 (fermionConfigMeasure S N)
+/-- The space `L²` of the states of one electron. -/
+abbrev SpinOrbital (S : Lattice) := Lp ℂ 2 (spaceSpinMeasure S)
 
 variable {S : Lattice} {N : ℕ}
-
-/-- On configurations the left action of σ sends x to x ∘ σ⁻¹. The
-pullback on wavefunctions uses its inverse, hence evaluates at x ∘ σ. -/
-theorem perm_preserving (S : Lattice) (σ : Equiv.Perm (Fin N)) :
-    MeasurePreserving (fun x : Fin N → Cell × Fin 2 => x ∘ σ)
-      (fermionConfigMeasure S N) (fermionConfigMeasure S N) :=
-  measurePreserving_arrowCongr' (fun _ => spaceSpinMeasure S) (fun _ => spaceSpinMeasure S)
-    σ.symm (MeasurableEquiv.refl _) (fun _ => MeasurePreserving.id _)
-
-private abbrev permPull (S : Lattice) (σ : Equiv.Perm (Fin N)) :
-    SpaceSpinL2 S N →ₗᵢ[ℂ] SpaceSpinL2 S N :=
-  Lp.compMeasurePreservingₗᵢ ℂ _ (perm_preserving S σ)
-
-private theorem permPull_mul (S : Lattice) (σ τ : Equiv.Perm (Fin N)) (f : SpaceSpinL2 S N) :
-    permPull S (σ * τ) f = permPull S σ (permPull S τ f) :=
-  Lp.compMeasurePreserving_comp_apply f (perm_preserving S τ) (perm_preserving S σ)
-
-private theorem permPull_one (S : Lattice) (f : SpaceSpinL2 S N) : permPull S 1 f = f :=
-  Lp.compMeasurePreserving_id_apply f
-
-/-- Unitary action of a particle permutation on complex L². -/
-def fermionPerm (S : Lattice) (σ : Equiv.Perm (Fin N)) :
-    SpaceSpinL2 S N ≃ₗᵢ[ℂ] SpaceSpinL2 S N :=
-  LinearIsometryEquiv.ofSurjective (permPull S σ) fun f =>
-    ⟨permPull S σ⁻¹ f, by rw [← permPull_mul, mul_inv_cancel, permPull_one]⟩
 
 theorem fermionPerm_one (f : SpaceSpinL2 S N) : fermionPerm S 1 f = f := permPull_one S f
 
@@ -68,12 +38,6 @@ theorem fermionPerm_apply_ae (σ : Equiv.Perm (Fin N)) (f : SpaceSpinL2 S N) :
     ⇑(fermionPerm S σ f) =ᵐ[fermionConfigMeasure S N] fun x => f (x ∘ σ) :=
   Lp.coeFn_compMeasurePreserving f (perm_preserving S σ)
 
-/-- Antisymmetric L², the simultaneous sign eigenspace of all particle permutations. -/
-def FermionSpace (S : Lattice) (N : ℕ) : Submodule ℂ (SpaceSpinL2 S N) :=
-  ⨅ σ : Equiv.Perm (Fin N), LinearMap.ker
-    ((fermionPerm S σ).toContinuousLinearEquiv.toContinuousLinearMap -
-      ((Equiv.Perm.sign σ : ℤ) : ℂ) • ContinuousLinearMap.id ℂ (SpaceSpinL2 S N)).toLinearMap
-
 theorem mem_fermionSpace (f : SpaceSpinL2 S N) :
     f ∈ FermionSpace S N ↔ ∀ σ : Equiv.Perm (Fin N),
       fermionPerm S σ f = ((Equiv.Perm.sign σ : ℤ) : ℂ) • f := by
@@ -85,9 +49,17 @@ theorem fermionSpace_isClosed (S : Lattice) (N : ℕ) :
   rw [Submodule.coe_iInf]
   exact isClosed_iInter fun _ => ContinuousLinearMap.isClosed_ker _
 
-/-- Spin 0 means up. -/
-def upSpinCount (x : Fin N → Cell × Fin 2) : ℕ :=
-  (Finset.univ.filter fun i => (x i).2 = 0).card
+instance (S : Lattice) (N : ℕ) : CompleteSpace (FermionSpace S N) :=
+  (fermionSpace_isClosed S N).completeSpace_coe
+
+/-- The sign of a permutation as a complex number. -/
+abbrev permSign (σ : Equiv.Perm (Fin N)) : ℂ := ((Equiv.Perm.sign σ : ℤ) : ℂ)
+
+theorem permSign_mul_self (σ : Equiv.Perm (Fin N)) : permSign σ * permSign σ = 1 := by
+  rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h | h <;> simp [permSign, h]
+
+theorem norm_permSign (σ : Equiv.Perm (Fin N)) : ‖permSign σ‖ = 1 := by
+  rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h | h <;> simp [h]
 
 private theorem measurable_upSpinCount :
     Measurable (upSpinCount : (Fin N → Cell × Fin 2) → ℕ) := by
@@ -96,24 +68,6 @@ private theorem measurable_upSpinCount :
     Measurable.of_eval fun i => measurable_snd.comp (measurable_pi_apply i)
   exact (measurable_of_finite (fun s : Fin N → Fin 2 =>
     (Finset.univ.filter fun i => s i = 0).card)).comp hspin
-
-/-- Vanishing almost everywhere off the requested spin configurations. -/
-private def spinSupport (S : Lattice) (N k : ℕ) : Submodule ℂ (SpaceSpinL2 S N) where
-  carrier := {f | ∀ᵐ x ∂fermionConfigMeasure S N, upSpinCount x ≠ k → f x = 0}
-  zero_mem' := (Lp.coeFn_zero ..).mono fun _ h _ => h
-  add_mem' {f g} hf hg := by
-    filter_upwards [hf, hg, Lp.coeFn_add f g] with x hx hy hz
-    intro h
-    exact hz.trans (by simp [hx h, hy h])
-  smul_mem' c f hf := by
-    filter_upwards [hf, Lp.coeFn_smul c f] with x hx hy
-    intro h
-    simp [hy, hx h]
-
-/-- The alternating functions with exactly k up spins. For k > N the
-support condition still has a meaning and forces the zero subspace. -/
-def SpinSector (S : Lattice) (N k : ℕ) : Submodule ℂ (SpaceSpinL2 S N) :=
-  FermionSpace S N ⊓ spinSupport S N k
 
 theorem mem_spinSector (f : SpaceSpinL2 S N) (k : ℕ) :
     f ∈ SpinSector S N k ↔ f ∈ FermionSpace S N ∧
@@ -142,11 +96,11 @@ theorem spinSector_isClosed (S : Lattice) (N k : ℕ) :
   rw [heq]
   exact R.isClosed_ker
 
-/-- Pullback by a simultaneous spatial shift, leaving every spin label fixed. -/
-private abbrev shifted {N : ℕ} (t : Cell) (x : Fin N → Cell × Fin 2) (i : Fin N) :
+/-- The configuration with every electron translated by `t`. -/
+abbrev shifted {N : ℕ} (t : Cell) (x : Fin N → Cell × Fin 2) (i : Fin N) :
     Cell × Fin 2 := (t + (x i).1, (x i).2)
 
-private theorem shift_preserving (S : Lattice) (N : ℕ) (t : Cell) :
+theorem shift_preserving (S : Lattice) (N : ℕ) (t : Cell) :
     MeasurePreserving (shifted (N := N) t) (fermionConfigMeasure S N) (fermionConfigMeasure S N) := by
   have h : MeasurePreserving (t + ·) μcell μcell := by
     unfold μcell
@@ -155,6 +109,7 @@ private theorem shift_preserving (S : Lattice) (N : ℕ) (t : Cell) :
   exact measurePreserving_pi (fun _ => spaceSpinMeasure S) (fun _ => spaceSpinMeasure S) (fun _ => hh.prod
     (MeasurePreserving.id (Measure.count : Measure (Fin 2))))
 
+/-- Translation of all electrons by `t`, as an isometry of `L²`. -/
 def spatialTranslate (S : Lattice) {N : ℕ} (t : Cell) :
     SpaceSpinL2 S N →ₗᵢ[ℂ] SpaceSpinL2 S N :=
   Lp.compMeasurePreservingₗᵢ ℂ _ (shift_preserving S N t)
@@ -174,7 +129,7 @@ theorem spatialTranslate_add (s t : Cell) (f : SpaceSpinL2 S N) :
   rw! [hadd]
   exact Lp.compMeasurePreserving_comp_apply f (shift_preserving S N t) (shift_preserving S N s)
 
-/-- Simultaneous translations preserve every spin sector. -/
+/-- Translations preserve each spin sector. -/
 theorem spinSector_translate (t : Cell) (k : ℕ) {f : SpaceSpinL2 S N}
     (hf : f ∈ SpinSector S N k) : spatialTranslate S t f ∈ SpinSector S N k := by
   obtain ⟨hAlt, hspin⟩ := (mem_spinSector f k).mp hf
@@ -190,13 +145,5 @@ theorem spinSector_translate (t : Cell) (k : ℕ) {f : SpaceSpinL2 S N}
   · have hshift := (shift_preserving S N t).quasiMeasurePreserving.ae hspin
     filter_upwards [hshift, Lp.coeFn_compMeasurePreserving f (shift_preserving S N t)] with x hx hy
     exact fun h => hy.trans (hx h)
-
-alias perm_unitary := fermionPerm_unitary
-alias sector_closed := spinSector_isClosed
-
-/-! ## Opposite-spin two-electron probe -/
-
-/-- Value of the normalized constant spatial orbital on the physical cell. -/
-def constantOrbitalValue (S : Lattice) : ℂ := ((Real.sqrt S.vol)⁻¹ : ℝ)
 
 end ThermalCrystals

@@ -1,8 +1,10 @@
-import ThermalCrystals.Ground.PartialWaveRadialGradientPolar
+module
+
+public import ThermalCrystals.Ground.PartialWaveRadialGradientPolar
 
 /-! # Test functions and coordinate bounds for radial weak derivatives -/
 
-noncomputable section
+@[expose] public noncomputable section
 open Set Metric MeasureTheory Filter
 open scoped ENNReal ContDiff Topology
 namespace ThermalCrystals.Ground

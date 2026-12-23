@@ -1,14 +1,17 @@
-import Mathlib.Analysis.InnerProductSpace.Spectrum
-import Mathlib.Analysis.InnerProductSpace.l2Space
-import Mathlib.LinearAlgebra.Eigenspace.ContinuousLinearMap
+module
 
-/-! # Complex Hilbert eigenbasis of a compact symmetric operator -/
-noncomputable section
+public import Mathlib.Analysis.InnerProductSpace.Spectrum
+public import Mathlib.Analysis.InnerProductSpace.l2Space
+public import Mathlib.LinearAlgebra.Eigenspace.ContinuousLinearMap
+
+/-! A compact symmetric operator on a complex Hilbert space has an orthonormal basis of
+eigenvectors. -/
+
+@[expose] public noncomputable section
 open Set Filter Topology InnerProductSpace Module.End
 open scoped InnerProductSpace
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
--- Complex version of the eigenspace assembly in CoulombSystems.TsMinimizerRecovery.
 theorem compact_symmetric_eigenbasis {H : Type} [NormedAddCommGroup H] [InnerProductSpace ℂ H]
     [CompleteSpace H] (Γ : H →L[ℂ] H)
     (hc : IsCompactOperator Γ) (hs : Γ.IsSymmetric) :
@@ -50,4 +53,4 @@ theorem compact_symmetric_eigenbasis {H : Type} [NormedAddCommGroup H] [InnerPro
   rw [hj]
   exact mem_eigenspace_iff.mp (b j.1 j.2).property
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

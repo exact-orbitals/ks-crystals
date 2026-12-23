@@ -1,14 +1,18 @@
-import ThermalCrystals.Uniqueness.CellIntegrals
-import ThermalCrystals.SupercellGeometry
+module
 
-/-! # Physical lifted collars of a primitive-periodic field intensity -/
-noncomputable section
+public import ThermalCrystals.Uniqueness.CellIntegrals
+public import ThermalCrystals.SupercellGeometry
+
+/-! Integrals of a primitive-periodic function over a compact set, compared with its average over
+a supercell. -/
+
+@[expose] public noncomputable section
 open Set MeasureTheory
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-/-- The unprojected physical collar counts multiplicity even on a small
-wrapped supercell. Its covering number is fixed before choosing the cell
-size, center or nonnegative primitive profile. -/
+/-- For a compact set `O` there is a number `K` such that, for every nonnegative
+primitive-periodic function and every translate of `O`, the integral over the translate is at most
+`K` times the integral per primitive cell. The number `K` does not depend on the supercell. -/
 theorem primitive_field_collar (Λ : Lattice) {O : Set Phys} (hO : IsCompact O) :
     ∃ K : ℕ, ∀ l (hl : 1 ≤ l) (F : Cell → ℝ), Measurable F → Integrable F μcell →
       (∀ θ, 0 ≤ F θ) → ∀ b : Cell,
@@ -30,4 +34,4 @@ theorem primitive_field_collar (Λ : Lattice) {O : Set Phys} (hO : IsCompact O) 
   convert bound using 1
   field_simp
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

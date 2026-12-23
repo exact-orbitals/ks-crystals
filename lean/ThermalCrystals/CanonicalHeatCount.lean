@@ -1,25 +1,19 @@
-import ThermalCrystals.LatticeSums
+module
+
+public import ThermalCrystals.LatticeSums
 
 /-!
-# Volume order of the free canonical entropy bound
+# The one-electron heat sum of a supercell
 
-The canonical free trace is no greater than the
-grand-canonical free trace at zero chemical potential, whose logarithm is bounded by the
-one-particle heat sum `tr e^{-β(-Δ/2)/4} = O(M)`, `M = L³`.
-
-On the torus `ℝ³ / LΛ` the Fourier mode `n` has kinetic symbol `kin A 0 n / L²`, so the
-single-spin Boltzmann weight of the free operator `T/4` is `exp (−β kin A 0 n / (4L²))`.
-
-* `free_mode_heat_bound`: `(Σₙ 2 exp (−β kin A 0 n/(4L²))) ≤ C(A,β) L³` for all integers `L ≥ 1`.
-  The proof uses the coercive lower bound `kin_ge_of_mem_BZ` (a Frobenius-norm lower bound for the
-  smallest singular value of `A⁻ᵀ`) and the 1D comparison of the decreasing Gaussian with its
-  integral, `Σ_{k∈ℤ} e^{−ak²} ≤ 1 + √(π/a)`.
+The heat sum `Σₙ 2 exp(-β Tₙ / 4)` over the frequencies `n` of the supercell of size `L`, with
+kinetic energies `Tₙ` and both spins, is at most `C(A, β) L³`. The proof compares a Gaussian sum
+over the integers with the Gaussian integral.
 -/
 
 open MeasureTheory Set Filter Topology Real
 open scoped ENNReal
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
@@ -39,7 +33,6 @@ theorem tsum_int_exp_neg_mul_sq_le {a : ℝ} (ha : 0 < a) :
       nlinarith
     nlinarith
   have hint : Integrable f := integrable_exp_neg_mul_sq ha
-  -- partial sums of the positive half
   have hpart : ∀ m : ℕ, (∑ i ∈ Finset.range m, f ((i : ℝ) + 1)) ≤ Real.sqrt (Real.pi / a) / 2 := by
     intro m
     have h1 := AntitoneOn.sum_le_integral (x₀ := 0) (a := m)
@@ -129,7 +122,7 @@ theorem free_mode_heat_bound (L : Lattice) {β : ℝ} (hβ : 0 < β) :
       Summable (fun n : Fin 3 → ℤ => 2 * Real.exp (-(β * L.kin 0 n) / (4 * (Lsz : ℝ) ^ 2))) ∧
       (∑' n : Fin 3 → ℤ, 2 * Real.exp (-(β * L.kin 0 n) / (4 * (Lsz : ℝ) ^ 2))) ≤
         C * (Lsz : ℝ) ^ 3 := by
-  set c := kinCoercConst L with hcdef
+  set c := kinCoercConst L
   have hc : 0 < c := kinCoercConst_pos L
   set K : ℝ := 1 + 2 * Real.sqrt (Real.pi / (β * c)) with hK
   have hK0 : 0 < K := by positivity
@@ -174,7 +167,7 @@ theorem free_mode_heat_bound (L : Lattice) {β : ℝ} (hβ : 0 < β) :
             (pow_le_pow_left₀ (by positivity) hcube 3)
     _ = 2 * Real.exp (6 * (β / 4) * c) * K ^ 3 * (Lsz : ℝ) ^ 3 := by ring
 
-/-! ## Canonical traces: sums of products over finite sets of modes -/
+/-! ## The weights of the modes with spin -/
 
 /-- Spin-mode weights: summable, with total `Σₙ 2 exp (−β kin A 0 n / (4L²))`. -/
 theorem spinModeWeight_summable_tsum (L : Lattice) {β : ℝ} (hβ : 0 < β) {Lsz : ℕ}
@@ -196,16 +189,5 @@ theorem spinModeWeight_summable_tsum (L : Lattice) {β : ℝ} (hβ : 0 < β) {Ls
   refine ⟨hsum, ?_⟩
   rw [hsum.tsum_prod' (fun n => (hasSum_fintype _).summable)]
   simp_rw [hfib]
-
-/-! ## Probes -/
-
-/-- The `1`-element sets of a type correspond to its elements. -/
-def singletonEquiv (ι : Type*) : ι ≃ {S : Finset ι // S.card = 1} :=
-  Equiv.ofBijective (fun a => ⟨{a}, Finset.card_singleton a⟩)
-    ⟨fun a b h => Finset.singleton_injective (congrArg Subtype.val h), fun S => by
-      obtain ⟨a, ha⟩ := Finset.card_eq_one.mp S.2
-      exact ⟨a, Subtype.ext ha.symm⟩⟩
-
-@[simp] lemma singletonEquiv_val {ι : Type*} (a : ι) : (singletonEquiv ι a).1 = {a} := rfl
 
 end ThermalCrystals

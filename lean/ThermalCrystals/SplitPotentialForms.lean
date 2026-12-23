@@ -1,17 +1,18 @@
-import ThermalCrystals.ResidualFormPairing
+module
+
+public import ThermalCrystals.ResidualFormPairing
 
 /-!
-# Full form differences on one Bloch subsequence
+# Convergence of Bloch forms with a strong and a weak part of the potential
 
-The actual potential is decomposed into a strongly convergent
-L^(p₀) singular part and a weakly convergent L^r residual. The same physical
-test product occurs in both integrals, with its two different Hölder exponents.
--/
+The potentials are sums of a part that converges in `Lᵖ` and a part that converges weakly in `Lʳ`.
+The forms converge uniformly on the pairs of functions whose products are bounded in the dual of
+`Lᵖ` and lie in a compact subset of the dual of `Lʳ`. -/
 
 open MeasureTheory Filter Topology Set
 open scoped ENNReal ComplexConjugate
-noncomputable section
-namespace ThermalCrystals.Passage
+@[expose] public noncomputable section
+namespace ThermalCrystals.SpectralLimit
 
 private lemma cell_integral_smul_le {p q : ℝ≥0∞} [ENNReal.HolderConjugate p q]
     {v : Cell → ℝ} {h : Cell → ℂ} (hv : MemLp v p μcell) (hh : MemLp h q μcell) :
@@ -25,7 +26,7 @@ private lemma cell_integral_smul_le {p q : ℝ≥0∞} [ENNReal.HolderConjugate 
   simpa only [toReal_eNorm, ENNReal.toReal_mul] using
     ENNReal.toReal_mono (ENNReal.mul_ne_top hv.eLpNorm_ne_top hh.eLpNorm_ne_top) hbound
 
-/-- A strong potential difference is bounded with Hölder constant one on every fibre. -/
+/-- Hölder's inequality for the difference of two Bloch forms with the same quasi-momentum. -/
 theorem norm_form_sub_le_holder {p q : ℝ≥0∞} [ENNReal.HolderConjugate p q]
     (L : Lattice) (κ : Fin 3 → ℝ) {v w : Cell → ℝ} {f g : Cell → ℂ}
     (hv : MemLp v p μcell) (hw : MemLp w p μcell)
@@ -57,9 +58,8 @@ private lemma form_add_potentials {p q r t : ℝ≥0∞}
   simp only [form, Complex.ofReal_add, add_mul, integral_add hia hib]
   abel
 
-/-- The form of the entire potential converges on all fibres and all pairs satisfying
-the two product bounds from the proof. The singular and residual components use
-the same original diagonal index, including in the two actual Bloch forms. -/
+/-- The forms converge uniformly in the quasi-momentum and in the pairs of functions with the two
+bounds for their products. -/
 theorem eventually_form_sub_lt_of_split_potential
     {p q r t : ℝ≥0∞} [ENNReal.HolderConjugate p q] [ENNReal.HolderConjugate r t]
     [Fact (1 ≤ r)] [Fact (1 ≤ t)]
@@ -94,4 +94,4 @@ theorem eventually_form_sub_lt_of_split_potential
     show ∀ A B c d k : ℂ, (A + B - k) - (c + d - k) = (A - c) + (B - d) by intros; ring]
   exact (norm_add_le _ _).trans_lt (by linarith)
 
-end ThermalCrystals.Passage
+end ThermalCrystals.SpectralLimit

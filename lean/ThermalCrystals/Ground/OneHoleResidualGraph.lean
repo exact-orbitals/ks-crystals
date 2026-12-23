@@ -1,11 +1,13 @@
-import ThermalCrystals.Ground.SobolevTraceEmbedding
-import Mathlib.Analysis.InnerProductSpace.Dual
-import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Analysis.Normed.Module.WeakDual
+module
 
-/-! # Passing a bounded frozen residual to a strong column trace -/
+public import ThermalCrystals.Ground.SobolevTraceEmbedding
+public import Mathlib.Analysis.InnerProductSpace.Dual
+public import Mathlib.Analysis.LocallyConvex.Separation
+public import Mathlib.Analysis.Normed.Module.WeakDual
 
-noncomputable section
+/-! # A bounded residual passes to the trace of the column -/
+
+@[expose] public noncomputable section
 
 open Filter Metric Set
 open scoped InnerProductSpace Topology

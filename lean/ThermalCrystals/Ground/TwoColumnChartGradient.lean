@@ -1,22 +1,19 @@
-import ThermalCrystals.Ground.GenericMultiplierTagDerivatives
-import ThermalCrystals.Ground.ColumnChartGradient
+module
 
-/-!
-# Chart gradients of the two-tag ground column
+public import ThermalCrystals.Ground.MultiplierTagDerivatives
+public import ThermalCrystals.Ground.ColumnChartGradient
 
-Specialise the two H¹ family laws to the energy levels of the ground cell.
-The gradient columns below record which tag is differentiated.
--/
+/-! Chart gradients of the two-tag ground column in each held electron position. -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal InnerProductSpace ContDiff ComplexConjugate
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
-open SharedWard
+open Interacting
+open ForceBalance
 
 namespace GroundCell
 
@@ -29,12 +26,12 @@ local notation "NN" => M.q * l ^ 3
 /-- The two-tag column of the tag gradient `∂_{x,a}` (first tag). -/
 def twoColumnGradFirst (hN : 2 ≤ NN) (a : Fin 3) : Cell × Cell → ColumnSpace' S (NN - 2) :=
   E.twoLevelColumn hN fun k =>
-    hardySectorGradient S (E.cell.ψ k) (tagSlotFirst (n := NN - 2) (by omega)) a
+    hardySectorGradient S (E.cell.ψ k) (firstTagIndex (n := NN - 2) (by omega)) a
 
 /-- The two-tag column of the tag gradient `∂_{y,a}` (second tag). -/
 def twoColumnGradSecond (hN : 2 ≤ NN) (a : Fin 3) : Cell × Cell → ColumnSpace' S (NN - 2) :=
   E.twoLevelColumn hN fun k =>
-    hardySectorGradient S (E.cell.ψ k) (tagSlotSecond (n := NN - 2) (by omega)) a
+    hardySectorGradient S (E.cell.ψ k) (secondTagIndex (n := NN - 2) (by omega)) a
 
 theorem twoColumnGradFirst_memLp (hN : 2 ≤ NN) (a : Fin 3) :
     MemLp (E.twoColumnGradFirst hN a) 2 ((cellMeasure S).prod (cellMeasure S)) :=

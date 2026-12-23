@@ -1,46 +1,33 @@
-import ThermalCrystals.Ground.SlotPairingBound
-import ThermalCrystals.Ground.TheoremJTestedEqPlateau
-import ThermalCrystals.Ground.OneHoleFrozenForm
-import ThermalCrystals.Ground.GenericConormalCoulombTransport
-import ThermalCrystals.PhysicalSpectatorHighTransferTail
-import ThermalCrystals.SharedCountCalibratedPoleCore
+module
 
-/-! # The one-hole tested equation of the masked tagged chart column
+public import ThermalCrystals.Ground.ColumnBallPairing
+public import ThermalCrystals.Ground.FormMaskPlateau
+public import ThermalCrystals.Ground.OneHoleHeldForm
+public import ThermalCrystals.Ground.ConormalCoulombTransport
+public import ThermalCrystals.SpectatorHighTransferTail
+public import ThermalCrystals.CountCalibratedNuclearField
 
-The tagged chart column `F(x) = E.chartColumn c x` solves the weak tag equation
-`ΔF = 2 (K_spec + V - E₀) F` (`chart_weak_equation`). Testing it against a spectator vector
-`w = gate·gate·f`, with the gate inside the plateau of the smooth one-hole mask `b`, and
-rewriting the spectator pairing as the regular one-hole form at displacement `x` gives
-`oneHole_tested_equation`: the own-site pole `Z/|x|` moves from the form to the test.
+/-! The smooth-masked chart column satisfies the tested regular one-hole equation with the own-site
+Coulomb pole on the test side. -/
 
-* `oneColumn_regularForm_graph_action`: for almost every tag position, the regular one-hole
-  form of an `H¹` test against the column is the pairing with the stress column plus the
-  removed pole.
-* `oneHoleRegularFormPair_smoothMask_of_fixed`, `inner_oneHoleSmoothMask_of_fixed`: a
-  mask-fixed test does not see the mask on the other side.
-* `ae_oneHoleSmoothMask_chartColumn_formDomain`: the masked chart column lies in the
-  one-hole form domain for almost every displacement.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter
 open scoped InnerProductSpace ComplexConjugate ContDiff Laplacian
 
 namespace ThermalCrystals.Ground
-open PhysicalBoundary GateKinetic
-open private slotPairing_hardy_integrableOn from ThermalCrystals.Ground.SlotPairingBound
+open Interacting SmoothMultiplier
 
-/-- The smooth one-hole gate is bounded by `1`. -/
+/-- The smooth one-hole mask is bounded by one. -/
 theorem oneHoleSmoothRep_le_one (c_cell : Cell) (δ_red : ℝ) (m : ℕ) (q : SectorConfig m) :
     oneHoleSmoothRep c_cell δ_red m q ≤ 1 :=
   oneHoleSmoothSymbol_le_one c_cell δ_red m (0, 0, q)
 
-/-- The slices of the smooth one-hole mask are the slices multiplied by its gate. -/
+/-- A slice of the masked column is the corresponding slice multiplied by the mask. -/
 theorem oneHoleSmoothMask_slice {S' : Lattice} {m : ℕ} (c_cell : Cell) (δ_red : ℝ)
     (v : ColumnSpace S' m) (k : ℕ) (σ : Fin 2) :
     columnSlice (oneHoleSmoothMask S' m c_cell δ_red v) k σ =
       mult S' (oneHoleSmoothRep c_cell δ_red m) (columnSlice v k σ) := by
-  rw [oneHoleSmoothMask_eq_columnMult, columnSlice_columnMult_eq]
+  rw [oneHoleSmoothMask_eq_columnMult, columnSlice_columnMult]
 
 /-- The spectator kinetic pairing of a mask-fixed `H¹` column does not see the smooth
 one-hole mask on the other side. -/
@@ -92,7 +79,7 @@ theorem OneHoleFormDomain.smoothMask_of_zero {S' : Lattice} {m : ℕ} {c_cell : 
         filter_upwards [oneHoleSmoothMask_coe S' m c_cell δ_red v] with p hp hnot
         rw [hp, oneHoleSmoothSymbol_eq_zero hδ hnot, Complex.ofReal_zero, zero_mul] }
 
-/-- A gate inside the plateau of the smooth one-hole mask produces mask-fixed vectors. -/
+/-- A multiplier inside the plateau of the one-hole mask produces vectors fixed by the mask. -/
 theorem oneHoleSmoothMask_columnMult_of_plateau {S' : Lattice} {m : ℕ} {c_cell : Cell}
     {δ_red : ℝ} {gate : Rep m} (h : ∀ q, oneHoleSmoothRep c_cell δ_red m q * gate q = gate q)
     (u : ColumnSpace S' m) :
@@ -119,7 +106,7 @@ theorem oneColumn_spectator_kinetic_action :
   obtain ⟨h, eqn⟩ := (hy k σ).2
   rw [sectorKin_eq_inner_kinOp S _ _ (hw k σ) h, eqn]
 
-/-- The regular one-hole multiplier acting on the actual column entries. -/
+/-- The regular one-hole potential multiplier acting on the column entries. -/
 theorem ae_oneHoleRegularPotential_column (g : GreenLocalRepresentative S E.cell.green) :
     ∀ᵐ y ∂cellMeasure S, ∀ᵐ p ∂columnMeasure S n, ∀ (c_cell : Cell) (Z : ℝ) (x : Phys),
       y = c_cell + greenProjection S x → x ∈ ball 0 (greenInjectivityRadius S) → x ≠ 0 →
@@ -145,13 +132,6 @@ theorem ae_potentialColumn_coe :
   filter_upwards [E.ae_potentialColumnFun_memLp] with y hy
   exact coeFn_curryL2 hy
 
-/-- For almost every tag position the column is represented by its entries. -/
-theorem ae_column_coe :
-    ∀ᵐ y ∂cellMeasure S, ⇑(E.column y) =ᵐ[columnMeasure S n] E.columnFun y := by
-  filter_upwards [ae_memLp_slice E.columnFun_stronglyMeasurable
-    (by rw [E.lintegral_columnFun_total]; exact ENNReal.natCast_lt_top _)] with y hy
-  exact coeFn_curryL2 hy
-
 /-- For almost every tag position the regular one-hole form of an `H¹` test against the
 ground column is the Hilbert pairing with the stress column plus the removed own pole.
 The exceptional set does not depend on the chart origin, the charge or the test. -/
@@ -162,7 +142,7 @@ theorem oneColumn_regularForm_graph_action (g : GreenLocalRepresentative S E.cel
       E.oneHoleRegularFormPair g c_cell Z x w (E.column y) =
         inner ℂ w (E.stressColumn y) + ((Z / ‖x‖ : ℝ) : ℂ) * inner ℂ w (E.column y) := by
   filter_upwards [E.oneColumn_spectator_kinetic_action, E.ae_potentialColumn_coe,
-    E.ae_oneHoleRegularPotential_column g, E.ae_column_coe]
+    E.ae_oneHoleRegularPotential_column g, E.ae_column_eq_columnFun]
     with y kinetic potcol physical raw c_cell Z x eq hx nx w hw
   let f := E.column y
   let V (p : ColumnIndex n) : ℝ := E.oneHoleRegularPotential g c_cell Z x p.2.2
@@ -232,8 +212,8 @@ theorem ae_column_oneHoleFormDomain_zero :
 /-- **The masked chart column is in the one-hole form domain** for almost every chart
 displacement. -/
 theorem ae_oneHoleSmoothMask_chartColumn_formDomain (c : Phys) {δ : ℝ} (hδ : 0 < δ) :
-    ∀ᵐ x ∂(volume : Measure Phys), OneHoleFormDomain (Transport.cellPoint S c) (δ / (l : ℝ))
-      (oneHoleSmoothMask S n (Transport.cellPoint S c) (δ / (l : ℝ)) (E.chartColumn c x)) := by
+    ∀ᵐ x ∂(volume : Measure Phys), OneHoleFormDomain (reducePosition S c) (δ / (l : ℝ))
+      (oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ)) (E.chartColumn c x)) := by
   have hl' : (0 : ℝ) < l := Nat.cast_pos.mpr (by omega)
   filter_upwards [ae_chart_of_ae_cellMeasure E.ae_column_oneHoleFormDomain_zero c] with x hx
   exact (hx _).smoothMask_of_zero (div_pos hδ hl')
@@ -247,12 +227,12 @@ theorem integrable_pole_chartColumn (c : Phys) {ρ : ℝ} (hρ : 0 < ρ) (b : Fi
     Integrable (fun x => ((Z / ‖x‖ * φ x : ℝ) : ℂ) * inner ℂ w (E.chartColumn c x)) := by
   obtain ⟨C, hC⟩ := hφ.bounded_above_of_compact_support hφc
   have hC0 : 0 ≤ C := (norm_nonneg _).trans (hC 0)
-  have hH := slotPairing_hardy_integrableOn E c hρ b hball
+  have hH := column_pole_integrableOn_ball E c hρ b hball
   let K := |Z| * C * ‖w‖
   have hK : 0 ≤ K := by positivity
   have hF : AEStronglyMeasurable (E.chartColumn c) volume :=
     (E.column_stronglyMeasurable.comp_measurable
-      ((PhysicalSpectator.measurable_greenProjection _).comp
+      ((Spectator.measurable_greenProjection _).comp
         (measurable_const_add c))).aestronglyMeasurable
   have hbound : Integrable ((ball (0 : Phys) ρ).indicator
       fun x => K * (1 + ‖E.chartColumn c x‖ ^ 2 / ‖x‖ ^ 2)) :=
@@ -281,33 +261,31 @@ theorem integrable_pole_chartColumn (c : Phys) {ρ : ℝ} (hρ : 0 < ρ) (b : Fi
 
 end GroundCell
 
-/-- **The one-hole tested equation.** On a uniform chart ball and for large supercells,
-the smooth-masked tagged chart column, tested against a spectator vector `w = gate·gate·f`
-with the gate inside the plateau of the mask, solves the tag equation with the own-site pole
-moved from the regular frozen form to the test side:
-`∫ (-½Δφ - (Z/|x|)φ) ⟪w, b F(x)⟫ + ∫ φ 𝔞_x(w, b F(x)) = 0`. -/
+/-- On a uniform chart ball in large cells, the smooth-masked tagged column satisfies the tested
+equation with the own-site pole moved from the regular form to the scalar test: ∫ (-½Δφ - (Z/|x|)φ)
+⟪w, b F(x)⟫ + ∫ φ 𝔞_x(w, b F(x)) = 0. -/
 theorem oneHole_tested_equation {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) {δ : ℝ} :
     ∃ ρ > (0 : ℝ), ∃ L₀ : ℕ, ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l →
     ∀ (E : GroundCell M l hl) (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green)
-      (gate : GateKinetic.Rep (spectators M l))
-      (d : GateKinetic.FirstDerivatives (Λ.supercell l hl) gate),
+      (gate : SmoothMultiplier.Rep (spectators M l))
+      (d : SmoothMultiplier.FirstDerivatives (Λ.supercell l hl) gate),
       (∀ (π : Equiv.Perm (Fin (spectators M l))) q, gate (q ∘ π) = gate q) →
-      (∀ q, oneHoleSmoothRep (Transport.cellPoint (Λ.supercell l hl) c) (δ / (l : ℝ))
+      (∀ q, oneHoleSmoothRep (reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ))
         (spectators M l) q * gate q = gate q) →
       ∀ (f : ColumnSpace (Λ.supercell l hl) (spectators M l)),
-      OneHoleFormDomain (Transport.cellPoint (Λ.supercell l hl) c) (δ / (l : ℝ)) f →
+      OneHoleFormDomain (reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ)) f →
       ∀ (φ : Phys → ℝ), ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ ⊆ Metric.ball 0 ρ →
       let S := Λ.supercell l hl
       let n := spectators M l
-      let z := Transport.cellPoint S c
+      let z := reducePosition S c
       let Z := twoHoleSiteCharge M l hl z
       let w := columnMult S gate (columnMult S gate f)
       let b := oneHoleSmoothMask S n z (δ / (l : ℝ))
       Integrable (fun x : Phys =>
-        ColumnEngine.tagCoulombTest Z φ x • inner ℂ w (b (E.chartColumn c x))) ∧
+        ColumnRegularity.tagCoulombTest Z φ x • inner ℂ w (b (E.chartColumn c x))) ∧
       Integrable (fun x : Phys =>
         (φ x : ℂ) * E.oneHoleRegularFormPair g z Z x w (b (E.chartColumn c x))) ∧
-      (∫ x, ColumnEngine.tagCoulombTest Z φ x • inner ℂ w (b (E.chartColumn c x))) +
+      (∫ x, ColumnRegularity.tagCoulombTest Z φ x • inner ℂ w (b (E.chartColumn c x))) +
         (∫ x, (φ x : ℂ) * E.oneHoleRegularFormPair g z Z x w (b (E.chartColumn c x))) = 0 := by
   obtain ⟨ρ₀, hρ₀, hchart⟩ := supercell_chart_radius Λ
   have hρ : 0 < ρ₀ / 4 := by positivity
@@ -323,7 +301,7 @@ theorem oneHole_tested_equation {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) 
   have hinj : ρ₀ / 4 < greenInjectivityRadius S := hL₀ l hl hL
   -- the weak chart equation with the complexified test
   let φc : Phys → ℂ := fun x => (φ x : ℂ)
-  have hφt : SlotHarmonic.IsTest φc :=
+  have hφt : ColumnChart.IsTest φc :=
     ⟨Complex.ofRealCLM.contDiff.comp hφs, hφc.comp_left Complex.ofReal_zero⟩
   have hφcsupp : tsupport φc ⊆ ball 0 (ρ₀ / 4) :=
     (tsupport_comp_subset Complex.ofReal_zero φ).trans hφsupp
@@ -332,7 +310,7 @@ theorem oneHole_tested_equation {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) 
     (hφs.contDiffAt.of_le (by simp)).laplacian_CLM_comp_left (l := Complex.ofRealCLM)
   obtain ⟨hΔcont, hΔc, -⟩ := laplacian_complex_test hφt.1 hφt.2
   have iΔ : Integrable (fun x => Δ φc x • E.chartColumn c x) :=
-    slotPairing_integrable_test_smul E c hΔcont hΔc
+    integrable_test_smul_chartColumn E c hΔcont hΔc
   -- pairing with the spectator test
   let P : Phys → ℂ := fun x => inner ℂ w (E.chartColumn c x)
   let Q : Phys → ℂ := fun x => inner ℂ w (S.lift E.stressColumn (c + x))
@@ -361,11 +339,11 @@ theorem oneHole_tested_equation {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) 
   have hwD : OneHoleFormDomain z (δ / (l : ℝ)) w := (hf.mult d hsym).mult d hsym
   have hwfix : b w = w := oneHoleSmoothMask_columnMult_of_plateau hplat _
   -- pointwise identities
-  have hT1 : ∀ x, ColumnEngine.tagCoulombTest Z φ x • inner ℂ w (b (E.chartColumn c x)) =
+  have hT1 : ∀ x, ColumnRegularity.tagCoulombTest Z φ x • inner ℂ w (b (E.chartColumn c x)) =
       -(1 / 2 : ℂ) * (((Δ φ x : ℝ) : ℂ) * P x) - R x := by
     intro x
     rw [inner_oneHoleSmoothMask_of_fixed hwfix]
-    simp only [ColumnEngine.tagCoulombTest, Complex.real_smul, R, P]
+    simp only [ColumnRegularity.tagCoulombTest, Complex.real_smul, R, P]
     push_cast
     ring
   have hnz : ∀ᵐ x : Phys, x ≠ 0 :=
@@ -381,7 +359,7 @@ theorem oneHole_tested_equation {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) 
     have hxinj : x ∈ ball (0 : Phys) (greenInjectivityRadius S) :=
       ball_subset_ball hinj.le hxball
     have hy : greenProjection S (c + x) = z + greenProjection S x :=
-      oneHole_greenProjection_add S c x
+      greenProjection_add S c x
     have hvH1 : ∀ k σ, sectorMemH1 S (columnSlice (E.chartColumn c x) k σ) :=
       fun k σ => (hsl k σ).2.fst.memH1
     rw [E.oneHoleRegularFormPair_smoothMask_of_fixed g z Z x hwD.memH1 hwfix hvH1]

@@ -1,6 +1,15 @@
-import ThermalCrystals.ProductHilbertBasis
+module
 
-noncomputable section
+public import ThermalCrystals.ProductHilbertBasis
+public import ThermalCrystals.L2Norm
+
+/-!
+# Configurations sorted by the labels in a region
+
+For a region `O`, the configurations are divided into blocks according to the set `J` of labels
+with position in `O`. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Filter
 open scoped InnerProductSpace ComplexConjugate ENNReal
 
@@ -15,8 +24,8 @@ abbrev Ins (J : Finset ι) := {i // i ∈ J}
 /-- The labels outside `O`. -/
 abbrev Out (J : Finset ι) := {i // i ∉ J}
 
-local instance (J : Finset ι) : Fintype (Ins J) := Subtype.fintype (fun i => i ∈ J)
-local instance (J : Finset ι) : Fintype (Out J) := Subtype.fintype (fun i => ¬i ∈ J)
+instance (J : Finset ι) : Fintype (Ins J) := Subtype.fintype (fun i => i ∈ J)
+instance (J : Finset ι) : Fintype (Out J) := Subtype.fintype (fun i => ¬i ∈ J)
 
 /-- Inside measure of a block: `ν|O` on every inside label. -/
 abbrev insMeasure (O : Set α) (J : Finset ι) : Measure (Ins J → α) :=
@@ -28,24 +37,25 @@ abbrev outMeasure (O : Set α) (J : Finset ι) : Measure (Out J → α) :=
 /-- The block of configurations whose inside labels are exactly `J`. -/
 def block (O : Set α) (J : Finset ι) : Set (ι → α) := {x | ∀ i, x i ∈ O ↔ i ∈ J}
 
-private abbrev blockEquiv (J : Finset ι) :
+abbrev blockEquiv (J : Finset ι) :
     (ι → α) ≃ᵐ ((Ins J → α) × (Out J → α)) :=
   MeasurableEquiv.piEquivPiSubtypeProd (fun _ : ι => α) (· ∈ J)
 
+omit [Fintype ι] [MeasurableSpace α] in
 lemma block_eq_pi (O : Set α) (J : Finset ι) :
     block O J = Set.pi univ (fun i => if i ∈ J then O else Oᶜ) := by
   ext x
-  simp only [block, mem_setOf_eq, Set.mem_pi, mem_univ, forall_const]
+  simp only [block, Set.mem_ofPred_eq, Set.mem_pi, mem_univ, forall_const]
   apply forall_congr'
   intro i
   by_cases hi : i ∈ J <;> simp [hi]
 
-private lemma restrict_block (O : Set α) (J : Finset ι) :
+lemma restrict_block (O : Set α) (J : Finset ι) :
     (Measure.pi fun _ : ι => ν).restrict (block O J) =
       Measure.pi (fun i => ν.restrict (if i ∈ J then O else Oᶜ)) := by
   rw [block_eq_pi, Measure.restrict_pi_pi]
 
-private lemma blockMeasurePreserving (O : Set α) (J : Finset ι) :
+lemma blockMeasurePreserving (O : Set α) (J : Finset ι) :
     MeasurePreserving (blockEquiv (α := α) J)
       ((Measure.pi fun _ : ι => ν).restrict (block O J))
       ((insMeasure ν O J).prod (outMeasure ν O J)) := by
@@ -69,7 +79,7 @@ private lemma blockMeasurePreserving (O : Set α) (J : Finset ι) :
 
 /-- Restriction of a configuration-space function to block `J`, as a function of
 (inside coordinates, outside coordinates). -/
-def blockRestrict (hO : MeasurableSet O) (J : Finset ι) :
+def blockRestrict (_ : MeasurableSet O) (J : Finset ι) :
     Lp ℂ 2 (Measure.pi fun _ : ι => ν) →L[ℂ] Lp ℂ 2 ((insMeasure ν O J).prod (outMeasure ν O J)) :=
   (Lp.compMeasurePreservingₗᵢ ℂ (blockEquiv J).symm
     (blockMeasurePreserving ν O J).symm).toContinuousLinearMap.comp
@@ -94,12 +104,13 @@ theorem norm_blockRestrict_sq (hO : MeasurableSet O) (J : Finset ι) (f : Lp ℂ
   let hmp := (blockMeasurePreserving ν O J).symm
   change ‖Lp.compMeasurePreserving e.symm hmp
     (LpToLpRestrictCLM (ι → α) ℂ ℂ (Measure.pi fun _ : ι => ν) 2 (block O J) f)‖ ^ 2 = _
-  rw [Lp.norm_compMeasurePreserving, ← integral_norm_sq]
+  rw [Lp.norm_compMeasurePreserving, ← integral_norm_sq_Lp]
   apply integral_congr_ae
   filter_upwards [LpToLpRestrictCLM_coeFn ℂ (block O J) f] with x hx
   rw [hx]
 
-private lemma disjoint_block {J K : Finset ι} (h : J ≠ K) :
+omit [Fintype ι] [DecidableEq ι] [MeasurableSpace α] in
+lemma disjoint_block {J K : Finset ι} (h : J ≠ K) :
     Disjoint (block O J) (block O K) := by
   rw [Set.disjoint_left]
   intro x hxJ hxK

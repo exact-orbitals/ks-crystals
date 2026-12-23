@@ -1,8 +1,10 @@
-import ThermalCrystals.Ground.AngularMomentum
+module
+
+public import ThermalCrystals.Ground.AngularMomentum
 
 /-! # Radial and rotational components of a three-dimensional gradient -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory
 open scoped ENNReal InnerProductSpace
 namespace ThermalCrystals.Ground
@@ -16,7 +18,6 @@ def radialGradientField (g : Fin 3 → Phys → H) (x : Phys) : H :=
 /-- Angular momentum component divided by the radius, in the order 01, 02, 12. -/
 def rotationGradientField (g : Fin 3 → Phys → H) (j : Fin 3) (x : Phys) : H :=
   (x (angPairA j) / ‖x‖) • g (angPairB j) x - (x (angPairB j) / ‖x‖) • g (angPairA j) x
-
 
 private theorem dirCoeff_meas (j : Fin 3) : Measurable (fun x : Phys => x j / ‖x‖) := by
   apply Measurable.div _ continuous_norm.measurable

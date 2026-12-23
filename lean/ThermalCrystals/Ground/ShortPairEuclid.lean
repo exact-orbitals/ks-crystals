@@ -1,7 +1,10 @@
-import ThermalCrystals.NewtonShellLaw
+module
+
+public import ThermalCrystals.GreenSmearing
+public import ThermalCrystals.EuclideanCalculus
 
 /-!
-# Signed transport: the Euclidean short kernel (P9)
+# The Euclidean short kernel
 
 The short kernel of a smear `η` is `w_a = shortKernel η = 1/|x| - (η ∗ η ∗ 1/|·|)(x)`. Write
 `u = 1/|x| - w_a` for its smooth part.
@@ -12,12 +15,12 @@ The short kernel of a smear `η` is `w_a = shortKernel η = 1/|x| - (η ∗ η �
   two monotonicity facts come from Newton's shell formula
   `u(x) = ∫ ρ(y) / max |x| |y| dy` for the double smear `ρ = η ∗ η`; the bound comes from the
   continuity of `u` on the unit ball and `u ≤ 1/|x|` outside it.
-* `shortKernel_transport` (E3): if the new separation is at least `(1+ε)⁻¹` times the old one,
+* `shortKernel_transport`: if the new separation is at least `(1+ε)⁻¹` times the old one,
   the short kernel grows by at most `ε (w_a + B)`, and not at all when the old separation is at
   least `2a(1+ε)`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ENNReal ContDiff Convolution
@@ -41,11 +44,6 @@ structure SmearKernelFacts (a : ℝ) (η : Phys → ℝ) (B : ℝ) : Prop where
 
 /-! ### The smooth part through Newton's shell formula -/
 
-private theorem bareCoulomb_locallyIntegrable : LocallyIntegrable greenBareCoulomb volume := by
-  refine locallyIntegrable_of_norm_le_rpow (C := 1) (α := 1)
-    (by norm_num [Phys]) (by norm_num [Phys]) ?_ measurable_norm.inv.aestronglyMeasurable
-  exact Filter.Eventually.of_forall (fun x => by simp [greenBareCoulomb, Real.rpow_neg_one])
-
 /-- The smooth part `u = 1/|x| - w_a` is the Coulomb potential of the double smear. -/
 private theorem smoothPart_eq (η : Phys → ℝ) (x : Phys) :
     greenBareCoulomb x - shortKernel η x =
@@ -59,7 +57,7 @@ private theorem smoothPart_continuous {a : ℝ} {η : Phys → ℝ} (hη : Green
   have hc : HasCompactSupport (greenDoubleSmear η) :=
     HasCompactSupport.of_support_subset_isCompact (isCompact_closedBall 0 (2 * a))
       (hρ.support_ball.trans ball_subset_closedBall)
-  exact (hc.contDiff_convolution_right _ bareCoulomb_locallyIntegrable hρ.smooth).continuous
+  exact (hc.contDiff_convolution_right _ greenBareCoulomb_locallyIntegrable hρ.smooth).continuous
 
 /-- The integrand of the shell formula is integrable: it is dominated by `ρ / |x|`. -/
 private theorem shell_integrable {b : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear b ρ) {r : ℝ}
@@ -91,7 +89,7 @@ private theorem shell_kernel_antitone {r s t : ℝ} (hr : 0 < r) (hrs : r ≤ s)
       linarith [inv_anti₀ hr hrs]
 
 /-- Every smear has the kernel facts, for some bound `B` of the smooth part. Nonnegativity and
-vanishing beyond `2a` are the library facts `shortKernel_bounds` and
+vanishing beyond `2a` are `shortKernel_bounds` and
 `shortKernel_zero_outside`; the two monotonicity facts follow from Newton's shell formula; the
 bound follows from the continuity of the smooth part and `u ≤ 1/|x|`. -/
 theorem smearKernelFacts_of_greenSmear {a : ℝ} {η : Phys → ℝ} (hη : GreenSmear a η) :
@@ -99,7 +97,7 @@ theorem smearKernelFacts_of_greenSmear {a : ℝ} {η : Phys → ℝ} (hη : Gree
   have hρ := greenDoubleSmear_data hη
   have shell : ∀ x : Phys, x ≠ 0 →
       (greenBareCoulomb ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] greenDoubleSmear η) x =
-        ∫ y, greenDoubleSmear η y / max ‖x‖ ‖y‖ := (newtonEnclosedMassLaw hρ).1
+        ∫ y, greenDoubleSmear η y / max ‖x‖ ‖y‖ := (newton_enclosed_mass hρ).1
   obtain ⟨B₀, hB₀⟩ := (isCompact_closedBall (0 : Phys) 1).exists_bound_of_continuousOn
     (smoothPart_continuous hη).continuousOn
   have smooth_anti : ∀ x y : Phys, 0 < ‖x‖ → ‖x‖ ≤ ‖y‖ →
@@ -110,8 +108,8 @@ theorem smearKernelFacts_of_greenSmear {a : ℝ} {η : Phys → ℝ} (hη : Gree
     refine integral_mono (shell_integrable hρ hy) (shell_integrable hρ hx) fun z => ?_
     exact div_le_div_of_nonneg_left (hρ.nonneg z) (hx.trans_le (le_max_left _ _))
       (max_le_max_right _ hxy)
-  refine ⟨max B₀ 1, fun x hx => (shortKernel_bounds newtonEnclosedMassLaw hη hx).1,
-    fun x hx => shortKernel_zero_outside newtonEnclosedMassLaw hη hx, ?_, smooth_anti, ?_,
+  refine ⟨max B₀ 1, fun x hx => (shortKernel_bounds hη hx).1,
+    fun x hx => shortKernel_zero_outside hη hx, ?_, smooth_anti, ?_,
     le_max_of_le_right zero_le_one⟩
   · intro x y hx hxy
     have hy : 0 < ‖y‖ := hx.trans_le hxy
@@ -137,10 +135,10 @@ theorem smearKernelFacts_of_greenSmear {a : ℝ} {η : Phys → ℝ} (hη : Gree
     · have h2 : greenBareCoulomb x ≤ 1 := by
         unfold greenBareCoulomb
         exact inv_le_one_of_one_le₀ h1.le
-      have h3 := (shortKernel_bounds newtonEnclosedMassLaw hη hx).1
+      have h3 := (shortKernel_bounds hη hx).1
       exact (by linarith : greenBareCoulomb x - shortKernel η x ≤ 1).trans (le_max_right _ _)
 
-/-- **(E3) Euclidean one-sided kernel comparison (P9).** If the new separation is at least
+/-- **Euclidean one-sided kernel comparison.** If the new separation is at least
 `(1+ε)⁻¹` times the old one, the short kernel grows by at most `ε (w_a + B)`, and not at all
 when the old separation is at least `2a(1+ε)`. Only the monotonicity of `w_a` and of the smooth
 part and the bound `B` enter. -/

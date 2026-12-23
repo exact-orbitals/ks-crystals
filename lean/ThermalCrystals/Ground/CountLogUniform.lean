@@ -1,28 +1,24 @@
-import ThermalCrystals.Ground.GaussianMass
+module
+
+public import ThermalCrystals.Ground.GaussianMass
 
 /-!
-# The logarithmic count bound with a constant fixed in advance
+# A logarithmic bound for the number of electrons
 
-`count_log_bound` (`GaussianTailCount.lean`) chooses its constant after the numbers `q`, `M`
-and `B`, so it gives no uniformity along a sequence of ensembles or radii. Its proof builds the
-constant from the three constants `C`, `c`, `s` of the split bound only. This file names that
-constant and proves the bound with it.
-
-* `countLogConstant C c s = C * ((1 + (max 1 c⁻¹) ^ (1 / s)) ^ 2 + 1)`.
-* `count_log_bound_explicit`: the bound with this constant, for every `s > 0`.
-* `count_log_bound_uniform`: one constant for all `q`, `M`, `B`.
+If `q ≤ C (1 + K)² + (C / M) exp (-c K ^ s)` for every `K ≥ 0`, then
+`q ≤ C' (1 + log (B / M)) ^ (2 / s)` for every `B ≥ max(M, 1)`. The constant
+`C' = countLogConstant C c s` depends on `C`, `c` and `s` only, and not on `q`, `M` and `B`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.Ground
 
-/-- The constant of the uniform logarithmic count bound. It depends only on the constants
-`C`, `c`, `s` of the split bound `q ≤ C (1 + K)² + (C / M) exp (-c K ^ s)`. -/
+/-- The constant `C ((1 + max(1, 1/c)^(1/s))² + 1)` in the logarithmic bound. -/
 def countLogConstant (C c s : ℝ) : ℝ :=
   C * ((1 + (max 1 c⁻¹) ^ (1 / s)) ^ 2 + 1)
 
-/-- The constant `countLogConstant C c s` is nonnegative when `C` is. -/
+/-- The constant is nonnegative if `C` is. -/
 theorem countLogConstant_nonneg {C : ℝ} (hC : 0 ≤ C) (c s : ℝ) :
     0 ≤ countLogConstant C c s := by
   have hA : (0 : ℝ) ≤ max 1 c⁻¹ := zero_le_one.trans (le_max_left _ _)
@@ -30,10 +26,8 @@ theorem countLogConstant_nonneg {C : ℝ} (hC : 0 ≤ C) (c s : ℝ) :
   unfold countLogConstant
   positivity
 
-/-- **Logarithmic count bound with the explicit constant.** If the
-normalized count `q` satisfies the split bound at every level `K ≥ 0`, then
-`q ≤ countLogConstant C c s * (1 + log (B / M)) ^ (2 / s)`. The level used is
-`K = (log (B / M) / c) ^ (1 / s)`. Only `s > 0` is needed. -/
+/-- **The logarithmic bound with its constant.** The proof uses the hypothesis at
+`K = (log (B / M) / c) ^ (1 / s)`. -/
 theorem count_log_bound_explicit {q M B C c s : ℝ} (hM : 0 < M) (hMB : M ≤ B) (hB : 1 ≤ B)
     (hC : 0 ≤ C) (hc : 0 < c) (hs : 0 < s)
     (hq : ∀ K : ℝ, 0 ≤ K →
@@ -110,26 +104,14 @@ theorem count_log_bound_explicit {q M B C c s : ℝ} (hM : 0 < M) (hMB : M ≤ B
       simp only [countLogConstant, A, L]
       ring
 
-/-- **Uniform logarithmic count bound.** The constant is fixed before the
-normalized count `q`, the Gaussian mass `M` and the ceiling `B`; it is
-`countLogConstant C c s`. The hypothesis `s < 3 / 2` is not used. -/
+/-- **The logarithmic bound with one constant for all `q`, `M` and `B`.** -/
 theorem count_log_bound_uniform :
-    ∀ C c s : ℝ, 0 ≤ C → 0 < c → 1 < s → s < 3 / 2 → ∃ C' ≥ (0 : ℝ), ∀ q M B : ℝ,
+    ∀ C c s : ℝ, 0 ≤ C → 0 < c → 1 < s → ∃ C' ≥ (0 : ℝ), ∀ q M B : ℝ,
       0 < M → M ≤ B → 1 ≤ B →
       (∀ K : ℝ, 0 ≤ K → q ≤ C * (1 + K) ^ 2 + (C / M) * Real.exp (-c * K ^ s)) →
       q ≤ C' * (1 + Real.log (B / M)) ^ (2 / s) := by
-  intro C c s hC hc hs _
+  intro C c s hC hc hs
   exact ⟨countLogConstant C c s, countLogConstant_nonneg hC c s, fun _ _ _ hM hMB hB hq =>
     count_log_bound_explicit hM hMB hB hC hc (zero_lt_one.trans hs) hq⟩
-
-/-- Sanity check: the conclusion of `count_log_bound` follows from the uniform bound. -/
-example {q M B C c s : ℝ} (hM : 0 < M) (hMB : M ≤ B) (hB : 1 ≤ B)
-    (hC : 0 ≤ C) (hc : 0 < c) (hs : 1 < s) (hs32 : s < 3 / 2)
-    (hq : ∀ K : ℝ, 0 ≤ K →
-      q ≤ C * (1 + K) ^ 2 + (C / M) * Real.exp (-c * K ^ s)) :
-    ∃ C' : ℝ, 0 ≤ C' ∧
-      q ≤ C' * (1 + Real.log (B / M)) ^ (2 / s) ∧ 2 / s < 2 := by
-  obtain ⟨C', hC', h⟩ := count_log_bound_uniform C c s hC hc hs hs32
-  exact ⟨C', hC', h q M B hM hMB hB hq, (div_lt_iff₀ (zero_lt_one.trans hs)).2 (by linarith)⟩
 
 end ThermalCrystals.Ground

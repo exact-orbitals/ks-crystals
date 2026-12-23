@@ -1,34 +1,24 @@
-import ThermalCrystals.Ground.GaussianFrequencyDerivative
+module
+
+public import ThermalCrystals.Ground.GaussianFrequencyDerivative
+public import ThermalCrystals.CellCoordinates
+public import ThermalCrystals.EuclideanCalculus
 
 /-!
-# Cauchy–Schwarz for the Gaussian frequency and the split of its derivative (CS)
+# The Cauchy–Schwarz inequality for the Gaussian frequency
 
-For the actual tagged column `F = GroundCell.column`, lifted periodically to physical space, a
-centre `c` and a radius `r > 0`, write `M(r)` for the Gaussian mass (`GroundCell.gaussMass`),
-`N(r)` for its frequency (`frequency`), `μ_k(r)` for the Gaussian moments
-(`GroundCell.gaussMoment`) and
+Let `F` be the tagged column, lifted periodically to space, `M(r)` its Gaussian mass about a
+centre `c`, `N(r)` its frequency, `μ_k(r)` its Gaussian moments, and `R₂(r) = ∫ k_r(x) ‖x·∇F(c +
+x)‖² dx`. Integration by parts gives `N M = ∫ k_r Re⟪F, x·∇F⟫`, and the Cauchy–Schwarz inequality
+with weight `k_r` gives `(N M)² ≤ M R₂`. The derivative of the frequency is
 
-  `R₂(r) = ∫ k_r(x) ‖x·∇F(c + x)‖² dx`   (`GroundCell.gaussRadialEnergy`),
+`r N' = 2 (M R₂ - (N M)²)/M² + (2 r²/M) 𝔉(r)` with `𝔉(r) = (9 M - 8 μ₂/r² + μ₄/r⁴)/(4 r²) -
+R₂/r²`,
 
-where `x·∇F = ∑ₐ xₐ ∂ₐF` is built from the column gradient `GroundCell.columnGrad`.
-
-Proved here:
-
-* the integrand of `R₂` is integrable (`GroundCell.integrable_gaussRadialEnergy`); pointwise,
-  `‖x·∇F‖² = ∑ₐ ∑_b xₐ x_b Re⟪∂ₐF, ∂_bF⟫` (`GroundCell.norm_sq_radial_columnGrad`);
-* `N M = ∫ k_r Re⟪F, x·∇F⟫` (`GroundCell.frequency_mul_gaussMass_eq`). The current identity
-  `∂ₐ n = 2 Re⟪F, ∂ₐF⟫` (`GroundCell.current_coeff`) and the first-order Gaussian Green identity
-  (`integral_gaussGrad_lift`) in the directions `eₐ`, summed over `a`, give
-  `∫ k_r Re⟪F, x·∇F⟫ = (r²/2) ∫ Δk_r n`, and `∫ Δk_r n = 2 M N / r²`;
-* (CS) `(N M)² ≤ M R₂` (`frequency_cauchy_schwarz`), the Cauchy–Schwarz inequality with weight
-  `k_r` for the two column-valued functions `F` and `x·∇F`;
-* the algebraic split of the frequency derivative
-  `r N' = 2 (M R₂ - (N M)²)/M² + (2 r²/M) 𝔉(r)` with
-  `𝔉(r) = (9 M - 8 μ₂/r² + μ₄/r⁴)/(4 r²) - R₂/r²` (`GroundCell.frequency_derivative_split`), and
-  with (CS) the lower bound `(2 r²/M) 𝔉(r) ≤ r N'` (`GroundCell.frequency_derivative_ge`).
+and the first term is nonnegative.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory
 open scoped InnerProductSpace
@@ -103,12 +93,6 @@ private theorem sq_integral_mul_re_inner_le {α : Type*} [MeasurableSpace α] {�
   rw [discrim] at hd
   nlinarith [hd]
 
-/-- A strongly measurable cell function has a strongly measurable shifted periodic lift. -/
-private theorem stronglyMeasurable_lift_shift {β : Type*} [TopologicalSpace β] (L : Lattice)
-    (c : Phys) {f : Cell → β} (hf : StronglyMeasurable f) :
-    StronglyMeasurable (fun x : Phys => L.lift f (c + x)) :=
-  hf.comp_measurable ((measurable_liftId L).comp (measurable_const.add measurable_id))
-
 /-! ## The radial energy -/
 
 section Cell
@@ -143,8 +127,8 @@ theorem norm_sq_radial_columnGrad (E : GroundCell M l hl) (c x : Phys) :
         (fun y => (inner ℂ (E.columnGrad a y) (E.columnGrad b y)).re) (c + x) :=
   norm_sq_coord_sum_eq x fun a => (Λ.supercell l hl).lift (E.columnGrad a) (c + x)
 
-/-- Pointwise bound of the radial energy density: `k_r ‖x·∇F‖² ≤ |x|² k_r T`, with `T` the tag
-kinetic density. -/
+/-- Pointwise bound of the radial energy density: `k_r ‖x·∇F‖² ≤ |x|² k_r T`, with `T` the kinetic
+energy density of the tag. -/
 theorem gaussKernel_mul_radial_sq_le (E : GroundCell M l hl) (c : Phys) (r : ℝ) (x : Phys) :
     gaussKernel r x *
         ‖∑ a : Fin 3, ((x a : ℝ) : ℂ) • (Λ.supercell l hl).lift (E.columnGrad a) (c + x)‖ ^ 2 ≤
@@ -159,8 +143,8 @@ theorem gaussKernel_mul_radial_sq_le (E : GroundCell M l hl) (c : Phys) (r : ℝ
         simp only [Lattice.lift, rellichKinetic]
         ring
 
-/-- The second Gaussian moment of the tag kinetic density is finite: `|x|² k_r T` is
-integrable. -/
+/-- The function `|x|² k_r T` is integrable, where `T` is the kinetic energy density of the tag.
+-/
 theorem integrable_sq_gauss_mul_rellichKinetic (E : GroundCell M l hl) (c : Phys) {r : ℝ}
     (hr : 0 < r) :
     Integrable (fun x : Phys => ‖x‖ ^ 2 * gaussKernel r x *
@@ -190,38 +174,38 @@ theorem integrable_gaussRadialEnergy (E : GroundCell M l hl) (c : Phys) {r : ℝ
 
 private theorem integrable_gaussGrad_current (E : GroundCell M l hl) (c : Phys) {r : ℝ}
     (hr : 0 < r) (a : Fin 3) :
-    Integrable (fun x : Phys => gaussGrad (physBasis a) r x *
+    Integrable (fun x : Phys => gaussGrad (axisVec a) r x *
       (Λ.supercell l hl).lift (E.rellichCurrent a) (c + x)) volume :=
   integrable_gauss_mul_lift (Λ.supercell l hl) c (show 0 < 4 * r by linarith)
-    (by positivity : 0 ≤ ‖physBasis a‖ * (1 + 8 * r ^ 2) / r ^ 2)
-    (φ := gaussGrad (physBasis a) r) (by unfold gaussGrad gaussKernel; fun_prop)
+    (by positivity : 0 ≤ ‖axisVec a‖ * (1 + 8 * r ^ 2) / r ^ 2)
+    (φ := gaussGrad (axisVec a) r) (by unfold gaussGrad gaussKernel; fun_prop)
     (fun x => by
-      have := norm_gaussGrad_le 0 (physBasis a) hr x
+      have := norm_gaussGrad_le 0 (axisVec a) hr x
       rwa [sub_zero, Complex.norm_real, Real.norm_eq_abs] at this)
     (E.integrable_rellichCurrent_μcell a)
 
 private theorem integrable_gaussHess_density (E : GroundCell M l hl) (c : Phys) {r : ℝ}
     (hr : 0 < r) (a : Fin 3) :
-    Integrable (fun x : Phys => gaussHess (physBasis a) r x *
+    Integrable (fun x : Phys => gaussHess (axisVec a) r x *
       (Λ.supercell l hl).lift E.rellichDensity (c + x)) volume :=
   integrable_gauss_mul_lift (Λ.supercell l hl) c (show 0 < 4 * r by linarith)
-    (by positivity : 0 ≤ ‖physBasis a‖ ^ 2 * (1 / r ^ 4 + 1 / r ^ 2) * (1 + 8 * r ^ 2))
-    (φ := gaussHess (physBasis a) r) (by unfold gaussHess gaussKernel; fun_prop)
+    (by positivity : 0 ≤ ‖axisVec a‖ ^ 2 * (1 / r ^ 4 + 1 / r ^ 2) * (1 + 8 * r ^ 2))
+    (φ := gaussHess (axisVec a) r) (by unfold gaussHess gaussKernel; fun_prop)
     (fun x => by
-      have := norm_gaussHess_le 0 (physBasis a) hr x
+      have := norm_gaussHess_le 0 (axisVec a) hr x
       rwa [sub_zero, Complex.norm_real, Real.norm_eq_abs] at this)
     (E.rellich_isLaplacian).1
 
-/-- One integration by parts against the Gaussian in the direction `eₐ`:
-`∫ ∂ₐk_r jₐ = -∫ ∂ₐ²k_r n`, from the current identity `∂ₐ n = jₐ`. -/
+/-- One integration by parts against the Gaussian in the direction `eₐ`: `∫ ∂ₐk_r jₐ = -∫ ∂ₐ²k_r
+n` with `jₐ = ∂ₐ n`. -/
 private theorem integral_gaussGrad_current (E : GroundCell M l hl) (c : Phys) {r : ℝ}
     (hr : 0 < r) (a : Fin 3) :
-    ∫ x : Phys, gaussGrad (physBasis a) r x *
+    ∫ x : Phys, gaussGrad (axisVec a) r x *
         (Λ.supercell l hl).lift (E.rellichCurrent a) (c + x) =
-      -∫ x : Phys, gaussHess (physBasis a) r x *
+      -∫ x : Phys, gaussHess (axisVec a) r x *
         (Λ.supercell l hl).lift E.rellichDensity (c + x) :=
   integral_gaussGrad_lift (Λ.supercell l hl) (E.rellich_isLaplacian).1
-    (E.integrable_rellichCurrent_μcell a) (physBasis a)
+    (E.integrable_rellichCurrent_μcell a) (axisVec a)
     (fun n => by
       rw [E.current_coeff a n, inner_physBasis]
       rfl) c hr
@@ -229,7 +213,7 @@ private theorem integral_gaussGrad_current (E : GroundCell M l hl) (c : Phys) {r
 /-- The three second derivatives of the Gaussian add up to its Laplacian. -/
 private theorem sum_integral_gaussHess_density (E : GroundCell M l hl) (c : Phys) {r : ℝ}
     (hr : 0 < r) :
-    ∑ a : Fin 3, ∫ x : Phys, gaussHess (physBasis a) r x *
+    ∑ a : Fin 3, ∫ x : Phys, gaussHess (axisVec a) r x *
         (Λ.supercell l hl).lift E.rellichDensity (c + x) =
       ∫ x : Phys, gaussLap r x * (Λ.supercell l hl).lift E.rellichDensity (c + x) := by
   rw [← integral_finsetSum _ fun a _ => E.integrable_gaussHess_density c hr a]
@@ -243,7 +227,7 @@ private theorem gauss_mul_re_inner_radial (E : GroundCell M l hl) (c : Phys) {r 
     (hr : 0 < r) (x : Phys) :
     gaussKernel r x * (inner ℂ ((Λ.supercell l hl).lift E.column (c + x))
         (∑ a : Fin 3, ((x a : ℝ) : ℂ) • (Λ.supercell l hl).lift (E.columnGrad a) (c + x))).re =
-      -(r ^ 2 / 2) * ∑ a : Fin 3, gaussGrad (physBasis a) r x *
+      -(r ^ 2 / 2) * ∑ a : Fin 3, gaussGrad (axisVec a) r x *
         (Λ.supercell l hl).lift (E.rellichCurrent a) (c + x) := by
   have hr0 : r ≠ 0 := hr.ne'
   simp only [inner_sum, inner_smul_right, Complex.re_sum, Complex.re_ofReal_mul, gaussGrad,
@@ -252,7 +236,7 @@ private theorem gauss_mul_re_inner_radial (E : GroundCell M l hl) (c : Phys) {r 
   refine Finset.sum_congr rfl fun a _ => ?_
   field_simp
 
-/-- The integrand `k_r Re⟪F, x·∇F⟫` of `GroundCell.frequency_mul_gaussMass_eq` is integrable. -/
+/-- The function `k_r Re⟪F, x·∇F⟫` is integrable. -/
 theorem integrable_gauss_re_inner_radial (E : GroundCell M l hl) (c : Phys) {r : ℝ}
     (hr : 0 < r) :
     Integrable (fun x : Phys => gaussKernel r x *
@@ -262,9 +246,8 @@ theorem integrable_gauss_re_inner_radial (E : GroundCell M l hl) (c : Phys) {r :
   ((integrable_finsetSum _ fun a _ => E.integrable_gaussGrad_current c hr a).const_mul
     (-(r ^ 2 / 2))).congr (ae_of_all _ fun x => (E.gauss_mul_re_inner_radial c hr x).symm)
 
-/-- **Radial form of `N M`.** For the actual tagged column `F`, any physical centre `c` and
-radius `r > 0`, `N(r) M(r) = ∫ k_r(x) Re⟪F(c + x), x·∇F(c + x)⟫ dx`, where
-`x·∇F = ∑ₐ xₐ ∂ₐF`. -/
+/-- **Radial form of `N M`.** For every centre `c` and radius `r > 0`, `N(r) M(r) = ∫ k_r(x)
+Re⟪F(c + x), x·∇F(c + x)⟫ dx`, where `x·∇F = ∑ₐ xₐ ∂ₐF`. -/
 theorem frequency_mul_gaussMass_eq (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < r) :
     frequency (fun s => (E.gaussMass c s).toReal) r * (E.gaussMass c r).toReal =
       ∫ x : Phys, gaussKernel r x *
@@ -287,8 +270,7 @@ theorem frequency_mul_gaussMass_eq (E : GroundCell M l hl) (c : Phys) {r : ℝ} 
   have hm0 : (E.gaussMass c r).toReal ≠ 0 := hpos.ne'
   field_simp
 
-/-- Moment form of `N M`: `N(r) M(r) = μ₂(r)/(2 r²) - (3/2) M(r)`
-(`GroundCell.frequency_gaussMass_eq` multiplied by `M`). -/
+/-- The product `N M` in terms of moments: `N(r) M(r) = μ₂(r)/(2 r²) - (3/2) M(r)`. -/
 theorem frequency_mul_gaussMass_eq_moment (E : GroundCell M l hl) (c : Phys) {r : ℝ}
     (hr : 0 < r) :
     frequency (fun s => (E.gaussMass c s).toReal) r * (E.gaussMass c r).toReal =
@@ -302,10 +284,10 @@ theorem frequency_mul_gaussMass_eq_moment (E : GroundCell M l hl) (c : Phys) {r 
 
 end GroundCell
 
-/-! ## (CS) and the split of the frequency derivative -/
+/-! ## The Cauchy–Schwarz inequality and the derivative of the frequency -/
 
-/-- **(CS).** `(N M)² ≤ M R₂`: the Cauchy–Schwarz inequality with weight `k_r` for the
-lifted column `F` and its radial derivative `x·∇F`, applied to `N M = ∫ k_r Re⟪F, x·∇F⟫`. -/
+/-- `(N M)² ≤ M R₂`: the Cauchy–Schwarz inequality with weight `k_r` for the column `F` and its
+radial derivative `x·∇F`. -/
 theorem frequency_cauchy_schwarz {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl) (c : Phys) (r : ℝ) (hr : 0 < r) :
     (frequency (fun s => (E.gaussMass c s).toReal) r * (E.gaussMass c r).toReal) ^ 2 ≤
@@ -331,10 +313,8 @@ theorem frequency_cauchy_schwarz {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} 
   rw [E.frequency_mul_gaussMass_eq c hr, hM]
   exact h
 
-/-- Algebraic core of `frequency_derivative_lower`, from the proved (PM) (`GroundCell.pure_moment_identity`):
-`r N' = 2 (M R₂ - N² M²)/M² + (2 r²/M) 𝔉(r)` with
-`𝔉(r) = (9 M - 8 μ₂/r² + μ₄/r⁴)/(4 r²) - R₂/r²`, the moment form of
-`¼ ∫ (|x|²/r² - 1) k_r Δn - R₂/r²`. -/
+/-- The derivative of the frequency: `r N' = 2 (M R₂ - N² M²)/M² + (2 r²/M) 𝔉(r)` with `𝔉(r) = (9
+M - 8 μ₂/r² + μ₄/r⁴)/(4 r²) - R₂/r²`. -/
 theorem GroundCell.frequency_derivative_split {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl) (c : Phys) {r D : ℝ} (hr : 0 < r)
     (hD : HasDerivAt (frequency fun s => (E.gaussMass c s).toReal) D r) :
@@ -352,8 +332,8 @@ theorem GroundCell.frequency_derivative_split {M : NeutralMotif Λ} {l : ℕ} {h
   field_simp
   ring
 
-/-- The split of the frequency derivative with (CS) applied: `(2 r²/M) 𝔉(r) ≤ r N'`, with
-`𝔉(r) = (9 M - 8 μ₂/r² + μ₄/r⁴)/(4 r²) - R₂/r²`. -/
+/-- By the Cauchy–Schwarz inequality `(2 r²/M) 𝔉(r) ≤ r N'` with `𝔉(r) = (9 M - 8 μ₂/r² +
+μ₄/r⁴)/(4 r²) - R₂/r²`. -/
 theorem GroundCell.frequency_derivative_ge {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl) (c : Phys) {r D : ℝ} (hr : 0 < r)
     (hD : HasDerivAt (frequency fun s => (E.gaussMass c s).toReal) D r) :

@@ -1,11 +1,16 @@
-import ThermalCrystals.H1Basics
+module
+
+public import ThermalCrystals.H1Basics
+
+/-! An integrable function on the cell with vanishing Fourier coefficients is zero. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- Continuous test functions determine an L¹ function on the compact cell.
-Continuous distance cutoffs and dominated convergence reduce to compact sets. -/
+/-- An integrable function whose integrals against all continuous functions vanish is zero almost
+everywhere. -/
 theorem ae_zero_of_continuous_pairings {f : Cell → ℂ} (hf : Integrable f μcell)
     (hzero : ∀ g : Cell → ℝ, Continuous g → (∫ x, g x • f x ∂μcell) = 0) :
     f =ᵐ[μcell] 0 := by
@@ -52,8 +57,8 @@ theorem ae_zero_of_continuous_pairings {f : Cell → ℂ} (hf : Integrable f μc
   have hT : Tendsto (fun _ : ℕ => (0 : ℂ)) atTop (𝓝 (∫ x in s, f x ∂μcell)) := by
     simpa only [ht] using hI
   exact tendsto_nhds_unique hT tendsto_const_nhds
-/-- L¹ Fourier uniqueness on the cell. The Fourier span is dense in the
-supremum norm; its integral pairing is continuous by the actual L¹ bound. -/
+/-- An integrable function whose Fourier coefficients vanish is zero almost everywhere, because
+the trigonometric polynomials are dense in the continuous functions. -/
 theorem ae_zero_of_coeff_zero {f : Cell → ℂ} (hf : Integrable f μcell)
     (hcoeff : ∀ n, coeff f n = 0) : f =ᵐ[μcell] 0 := by
   have hgi (g : C(Cell, ℂ)) : Integrable (fun x => g x * f x) μcell :=

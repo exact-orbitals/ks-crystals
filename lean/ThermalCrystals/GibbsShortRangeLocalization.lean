@@ -1,49 +1,29 @@
-import ThermalCrystals.GibbsShortRangeGreenTransfer
-import ThermalCrystals.GibbsShortRangeCutoffGradient
-import ThermalCrystals.ShortPoleHardy
+module
 
-/-! Localization in physical space before folding the nuclear cutoffs onto the torus. -/
-noncomputable section
+public import ThermalCrystals.GibbsShortRangeGreenTransfer
+public import ThermalCrystals.GibbsShortRangeCutoffGradient
+public import ThermalCrystals.ShortPoleHardy
+public import ThermalCrystals.EuclideanCalculus
+
+/-! The short-range nuclear attraction is controlled by a small multiple of the kinetic energy,
+uniformly in the supercell. The estimate is made in `ℝ³` with a compactly supported weight and
+then summed over the nuclei. It gives the lower bound for the eigenvalues. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Filter Set Metric Topology
 open scoped ContDiff ENNReal
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-private theorem exists_radial_plateau {r : ℝ} (hr : 0 < r) :
+theorem exists_radial_plateau {r : ℝ} (hr : 0 < r) :
     ∃ (B : NeutralSmear) (J : ℝ), 0 < J ∧ ∀ x : Phys, ‖x‖ ≤ r → J * B.profile x = 1 := by
-  let b : ContDiffBump (0 : ℝ) := ⟨r^2+1, r^2+2, by positivity, by linarith⟩
-  let f := fun x : Phys => b (‖x‖^2)
-  have hf : ContDiff ℝ ∞ f := b.contDiff.comp (contDiff_norm_sq ℝ)
-  have hn (x : Phys) : 0 ≤ f x := b.nonneg
-  have hone (x : Phys) (hx : ‖x‖ ≤ r) : f x = 1 := by
-    apply b.one_of_mem_closedBall
-    rw [mem_closedBall, dist_zero_right, Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)]
-    change ‖x‖^2 ≤ r^2+1
-    nlinarith [sq_nonneg (r-‖x‖), mul_self_le_mul_self (norm_nonneg _) hx]
-  have hc : HasCompactSupport f := HasCompactSupport.of_support_subset_isCompact
-    (isCompact_closedBall (0:Phys) (r^2+3)) (by
-      intro x hx
-      have hx' : ‖x‖^2 ∈ Function.support b := hx
-      rw [b.support_eq, mem_ball, dist_zero_right, Real.norm_eq_abs, abs_of_nonneg (sq_nonneg _)] at hx'
-      change ‖x‖^2 < r^2+2 at hx'
-      rw [mem_closedBall, dist_zero_right]
-      nlinarith [sq_nonneg (‖x‖-1)])
-  let J := ∫ x, f x
-  have hj : 0 < J := by
-    apply (integral_pos_iff_support_of_nonneg hn (hf.continuous.integrable_of_hasCompactSupport hc)).2
-    apply (measure_ball_pos volume (0:Phys) hr).trans_le (measure_mono ?_)
-    intro x hx
-    exact Function.mem_support.mpr (by rw [hone x (by simpa using (mem_ball.mp hx).le)]; norm_num)
-  let B : NeutralSmear := {
-    profile := fun x => f x / J, smooth := hf.div_const _, nonneg := fun x => div_nonneg (hn x) hj.le,
-    compact := hc.comp_left (g := fun t => t / J) (zero_div _)
-    radial := fun x y h => by simp [f,h]
-    mass := by rw [integral_div, show (∫ x, f x) = J from rfl, div_self hj.ne'] }
-  exact ⟨B,J,hj,fun x hx => by change J*(f x/J)=1; rw [hone x hx]; field_simp⟩
+  obtain ⟨η, b, hη, hb, flat⟩ := exists_flat_smear hr.le (lt_add_one r)
+  exact ⟨hη.toNeutral, b⁻¹, inv_pos.2 hb, fun x hx => by
+    change b⁻¹ * η x = 1
+    rw [flat x hx, inv_mul_cancel₀ hb.ne']⟩
 
-
-/-- A single primitive-cell bound covers all replicated charges, including
-sites on the seam of any choice of fundamental region. -/
-theorem nuclear_cutoff_budget {Λ : Lattice} (M : NeutralMotif Λ) (B : NeutralSmear) :
+/-- The periodized weights at all nuclei of the supercell, multiplied by the charges, have a sum
+bounded independently of the supercell. -/
+theorem nuclear_cutoff_bound {Λ : Lattice} (M : NeutralMotif Λ) (B : NeutralSmear) :
     ∃ C ≥ (0 : ℝ), ∀ l (hl : 1 ≤ l) θ,
       shortNuclearPotential M hl (periodizedSmear (Λ.supercell l hl) B.profile) θ ≤ C := by
   classical
@@ -68,8 +48,9 @@ private theorem gradient_weight_arithmetic {a b c z J B G : ℝ} (hz : 0 ≤ z) 
   linarith only [mul_le_mul_of_nonneg_right ha hz, mul_le_mul_of_nonneg_left hb hc]
 
 open ShortPoleHardy in
-theorem real_short_localization (η : NeutralSmear) {a : ℝ} (hη : GreenSmear a η.profile)
-    (hN : NewtonEnclosedMassLaw) :
+/-- For a real function `u`, the integral of the short-range kernel times `u²` is at most `ε ∫ B
+|∇u|² + D ∫ B u²` with a fixed weight `B` of compact support. -/
+theorem real_short_localization (η : NeutralSmear) {a : ℝ} (hη : GreenSmear a η.profile) :
     ∃ B : NeutralSmear, ∀ ε > (0 : ℝ), ∃ D ≥ (0 : ℝ), ∀ u : Phys → ℝ, ContDiff ℝ ∞ u →
       Integrable (fun x => shortKernel η.profile x * u x ^ 2) ∧
       (∫ x, shortKernel η.profile x * u x ^ 2) ≤
@@ -77,10 +58,10 @@ theorem real_short_localization (η : NeutralSmear) {a : ℝ} (hη : GreenSmear 
   let ha := hη.radius_pos
   let w := shortKernel η.profile
   have hw : Profile a w := by
-    refine ⟨(shortKernel_integrable hN hη).1, ?_⟩
+    refine ⟨(shortKernel_integrable hη).1, ?_⟩
     filter_upwards [compl_mem_ae_iff.mpr (measure_singleton (μ := (volume : Measure Phys)) (0 : Phys))] with x hx
-    obtain ⟨h₁,h₂⟩ := shortKernel_bounds hN hη hx
-    exact ⟨h₁, by simpa only [one_div, greenBareCoulomb] using h₂, shortKernel_zero_outside hN hη⟩
+    obtain ⟨h₁,h₂⟩ := shortKernel_bounds hη hx
+    exact ⟨h₁, by simpa only [one_div, greenBareCoulomb] using h₂, shortKernel_zero_outside hη⟩
   obtain ⟨B,J,hJ,hB⟩ := exists_radial_plateau (r := 3*a) (by positivity)
   obtain ⟨G,hG0,hG⟩ := exists_gradient_bound ha
   have hcut (x : Phys) : cut ha x ^ 2 ≤ J*B.profile x ∧
@@ -115,16 +96,16 @@ theorem real_short_localization (η : NeutralSmear) {a : ℝ} (hη : GreenSmear 
     funext x
     by_cases h : ‖x‖ ≤ 2*a
     · simp [v,cut_eq_one ha h]
-    · simp [w,shortKernel_zero_outside hN hη (le_of_lt (lt_of_not_ge h))]
+    · simp [w,shortKernel_zero_outside hη (le_of_lt (lt_of_not_ge h))]
   rw [heq] at hi he
   refine ⟨hi, ?_⟩
   let A := fun x => B.profile x * ‖gradient u x‖ ^ 2
   let U := fun x => B.profile x * u x ^ 2
-  have hA : Integrable A := compact_weight ((continuous_gradient hu).norm.pow 2)
+  have hA : Integrable A := compact_weight ((CoulombSystems.LocalH1.continuous_gradient hu).norm.pow 2)
   have hU : Integrable U := compact_weight (hu.continuous.pow 2)
   have hV : Integrable (fun x => v x ^ 2) volume := (show Continuous (fun x => v x ^ 2) from hv.continuous.pow 2).integrable_of_hasCompactSupport (hvc.comp_left (g := fun z : ℝ => z^2) (by norm_num))
-  have hgrad : Integrable (fun x => ‖gradient v x‖ ^ 2) volume := (show Continuous (fun x => ‖gradient v x‖ ^ 2) from (continuous_gradient hv).norm.pow 2).integrable_of_hasCompactSupport
-    ((hcs_gradient hvc).norm.comp_left (g := fun z : ℝ => z^2) (by norm_num))
+  have hgrad : Integrable (fun x => ‖gradient v x‖ ^ 2) volume := (show Continuous (fun x => ‖gradient v x‖ ^ 2) from (CoulombSystems.LocalH1.continuous_gradient hv).norm.pow 2).integrable_of_hasCompactSupport
+    ((CoulombSystems.LocalH1.hasCompactSupport_gradient hvc).norm.comp_left (g := fun z : ℝ => z^2) (by norm_num))
   have deriv_point (x : Phys) : ‖gradient v x‖^2 ≤ (2*J)*A x + (2*G^2*J)*U x :=
     (norm_gradient_mul_sq_le (cut_contDiff ha) hu x).trans
       (gradient_weight_arithmetic (sq_nonneg ‖gradient u x‖) (sq_nonneg (u x)) (hcut x).1 (hcut x).2)
@@ -149,27 +130,23 @@ theorem real_short_localization (η : NeutralSmear) {a : ℝ} (hη : GreenSmear 
   dsimp only [c] at h2 ⊢
   linarith only [he,h1,h2,h3]
 
-
-private instance : μcell.IsAddHaarMeasure := by unfold μcell; infer_instance
-private abbrev reducePosition (S : Lattice) (x : Phys) := toCell (toCoord S x)
-
-private theorem defect_compact (η : NeutralSmear) {a : ℝ} (hη : GreenSmear a η.profile)
-    (hN : NewtonEnclosedMassLaw) : HasCompactSupport (shortKernel η.profile) := by
+private theorem defect_compact (η : NeutralSmear) {a : ℝ} (hη : GreenSmear a η.profile) :
+    HasCompactSupport (shortKernel η.profile) := by
   apply HasCompactSupport.of_support_subset_isCompact (isCompact_closedBall (0 : Phys) (2*a))
   intro x hx
   rw [mem_closedBall_zero_iff]
   by_contra! h
-  exact hx (shortKernel_zero_outside hN hη h.le)
+  exact hx (shortKernel_zero_outside hη h.le)
 
-private theorem positiveShort_integrable (S : Lattice) (η : NeutralSmear) {a : ℝ}
-    (hη : GreenSmear a η.profile) (hN : NewtonEnclosedMassLaw) :
+theorem positiveShort_integrable (S : Lattice) (η : NeutralSmear) {a : ℝ}
+    (hη : GreenSmear a η.profile) :
     Integrable (positiveShort S η) (cellMeasure S) := by
   let w := shortKernel η.profile
-  have hi := shortKernel_integrable hN hη
+  have hi := shortKernel_integrable hη
   have null := measure_singleton (μ := (volume : Measure Phys)) (0 : Phys)
   have hn : 0 ≤ᵐ[volume] w := by
     filter_upwards [compl_mem_ae_iff.mpr null] with x hx
-    exact (shortKernel_bounds hN hη hx).1
+    exact (shortKernel_bounds hη hx).1
   obtain ⟨r,hr,hpos⟩ := shortKernel_positive_near_origin hη
   have hmass : 0 < ∫ x, w x := by
     apply (integral_pos_iff_support_of_nonneg_ae hn hi).2
@@ -177,11 +154,11 @@ private theorem positiveShort_integrable (S : Lattice) (η : NeutralSmear) {a : 
     rw [← measure_sdiff_null null] at hball
     exact hball.trans_le (measure_mono (fun x hx =>
       (hpos x (norm_pos_iff.mpr hx.2) (by simpa using mem_ball.mp hx.1)).ne'))
-  have pairing := greenPeriodize_pairing S (g := fun _ => (1 : ℝ)) (defect_compact η hη hN)
+  have pairing := greenPeriodize_pairing S (g := fun _ => (1 : ℝ)) (defect_compact η hη)
     (by simpa [Lattice.lift, smul_eq_mul] using hi)
   simp only [smul_eq_mul, mul_one, Lattice.lift] at pairing
   have he : positiveShort S η =ᵐ[cellMeasure S] greenPeriodize S w :=
-    (Measure.ae_ennreal_smul_measure_iff (ENNReal.ofReal_ne_zero_iff.mpr (abs_pos.mpr S.det_ne_zero))).mpr (positiveShort_eq_ae S η hη hN)
+    (Measure.ae_ennreal_smul_measure_iff (ENNReal.ofReal_ne_zero_iff.mpr (abs_pos.mpr S.det_ne_zero))).mpr (positiveShort_eq_ae S η hη)
   apply Integrable.of_integral_ne_zero
   exact (integral_congr_ae he).trans pairing |>.symm ▸ hmass.ne'
 
@@ -192,38 +169,36 @@ private theorem translate_kernel_test (S : Lattice) (W F : Cell → ℝ) (q : Ce
     simp only [cellMeasure, integral_smul_measure, integral_add_right_eq_self]
   simpa only [g, add_sub_cancel_right] using h.symm
 
-private theorem fold_probe (S : Lattice) (B : NeutralSmear) (F : C(Cell, ℝ)) (q : Cell) :
+theorem fold_probe (S : Lattice) (B : NeutralSmear) (F : C(Cell, ℝ)) (q : Cell) :
     (∫ x, B.profile x * F (reducePosition S x+q)) =
       ∫ θ, periodizedSmear S B.profile (θ-q) * F θ ∂cellMeasure S := by
   rw [translate_kernel_test]
   have hc : Continuous (fun θ : Cell => F (θ+q)) := F.continuous.comp (continuous_id.add continuous_const)
   exact periodized_probe_pair S B (F := fun θ => F (θ+q)) (hc.integrable_of_hasCompactSupport (.of_compactSpace _))
 
-private theorem fold_short (S : Lattice) (η : NeutralSmear) {a : ℝ} (hη : GreenSmear a η.profile)
-    (hN : NewtonEnclosedMassLaw) (F : C(Cell, ℝ)) (q : Cell)
+theorem fold_short (S : Lattice) (η : NeutralSmear) {a : ℝ} (hη : GreenSmear a η.profile)
+    (F : C(Cell, ℝ)) (q : Cell)
     (hi : Integrable fun x => shortKernel η.profile x * F (reducePosition S x+q)) :
     (∫ θ, positiveShort S η (θ-q) * F θ ∂cellMeasure S) =
       ∫ x, shortKernel η.profile x * F (reducePosition S x+q) := by
   rw [translate_kernel_test]
   have he : positiveShort S η =ᵐ[cellMeasure S] greenPeriodize S (shortKernel η.profile) :=
-    (Measure.ae_ennreal_smul_measure_iff (ENNReal.ofReal_ne_zero_iff.mpr (abs_pos.mpr S.det_ne_zero))).mpr (positiveShort_eq_ae S η hη hN)
+    (Measure.ae_ennreal_smul_measure_iff (ENNReal.ofReal_ne_zero_iff.mpr (abs_pos.mpr S.det_ne_zero))).mpr (positiveShort_eq_ae S η hη)
   exact (integral_congr_ae (he.mono fun θ h => congrArg (· * F (θ+q)) h)).trans
-    (greenPeriodize_pairing S (g := fun θ => F (θ+q)) (defect_compact η hη hN) hi)
+    (greenPeriodize_pairing S (g := fun θ => F (θ+q)) (defect_compact η hη) hi)
 
 private theorem complex_norm_square (z : ℂ) : ‖z‖ ^ 2 = z.re^2+z.im^2 := by
   rw [Complex.sq_norm, Complex.normSq_apply]
   ring
 
-/-- The Euclidean derivative cost is measured only by the smooth compact
-profile which folds with the exact replicated nuclear charges. -/
-theorem complex_short_localization (η : NeutralSmear) {a : ℝ} (hη : GreenSmear a η.profile)
-    (hN : NewtonEnclosedMassLaw) :
+/-- The same bound for complex functions. -/
+theorem complex_short_localization (η : NeutralSmear) {a : ℝ} (hη : GreenSmear a η.profile) :
     ∃ B : NeutralSmear, ∀ ε > (0 : ℝ), ∃ D ≥ (0 : ℝ), ∀ f : Phys → ℂ, ContDiff ℝ ∞ f →
       Integrable (fun x => shortKernel η.profile x * ‖f x‖ ^ 2) ∧
       (∫ x, shortKernel η.profile x * ‖f x‖ ^ 2) ≤
         ε * (∫ x, B.profile x * (‖gradient (Complex.re ∘ f) x‖ ^ 2 + ‖gradient (Complex.im ∘ f) x‖ ^ 2)) +
         D * ∫ x, B.profile x * ‖f x‖ ^ 2 := by
-  obtain ⟨B,hB⟩ := real_short_localization η hη hN
+  obtain ⟨B,hB⟩ := real_short_localization η hη
   refine ⟨B, fun ε hε => ?_⟩
   obtain ⟨D,hD,h⟩ := hB ε hε
   refine ⟨D,hD, fun f hf => ?_⟩
@@ -235,11 +210,10 @@ theorem complex_short_localization (η : NeutralSmear) {a : ℝ} (hη : GreenSme
   simp_rw [complex_norm_square, mul_add]
   refine ⟨hri.add hmi, ?_⟩
   rw [integral_add hri hmi,
-    integral_add (compact_weight (B := B) (f := fun x => ‖gradient (Complex.re ∘ f) x‖^2) ((ShortPoleHardy.continuous_gradient hr).norm.pow 2))
-      (compact_weight (B := B) (f := fun x => ‖gradient (Complex.im ∘ f) x‖^2) ((ShortPoleHardy.continuous_gradient hm).norm.pow 2)),
+    integral_add (compact_weight (B := B) (f := fun x => ‖gradient (Complex.re ∘ f) x‖^2) ((CoulombSystems.LocalH1.continuous_gradient hr).norm.pow 2))
+      (compact_weight (B := B) (f := fun x => ‖gradient (Complex.im ∘ f) x‖^2) ((CoulombSystems.LocalH1.continuous_gradient hm).norm.pow 2)),
     integral_add (compact_weight (B := B) (f := fun x => (f x).re^2) (hr.continuous.pow 2)) (compact_weight (B := B) (f := fun x => (f x).im^2) (hm.continuous.pow 2))]
   linarith only [hrg,hmg]
-
 
 private theorem finite_nuclear_tests {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l)
     (W : Cell → ℝ) (hW : Integrable W (cellMeasure (Λ.supercell l hl))) (F : C(Cell, ℝ)) :
@@ -272,10 +246,10 @@ private theorem finite_nuclear_tests {Λ : Lattice} (M : NeutralMotif Λ) {l : �
   rw [integral_finsetSum _ fun b _ => (hi j b).const_mul (M.charge b)]
   exact Finset.sum_congr rfl fun b _ => integral_const_mul _ _
 
-/-- Every translated physical lift may meet a seam. The cost of all
-replicated nuclear sites is one quarter of the integrated gradient density. -/
+/-- The short-range attraction of all nuclei of the supercell is at most a quarter of the integral
+of the squared gradient plus `D ∫ |u|²`, with `D` independent of the supercell. -/
 theorem supercell_short_hardy {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSmear) {a : ℝ}
-    (hη : GreenSmear a η.profile) (hN : NewtonEnclosedMassLaw) :
+    (hη : GreenSmear a η.profile) :
     ∃ D ≥ (0 : ℝ), ∀ l (hl : 1 ≤ l) (u : C(Cell, ℂ)) (E : C(Cell, ℝ)),
       let S := Λ.supercell l hl
       let W := shortNuclearPotential M hl (positiveShort S η)
@@ -287,8 +261,8 @@ theorem supercell_short_hardy {Λ : Lattice} (M : NeutralMotif Λ) (η : Neutral
         (∫ θ, E θ ∂cellMeasure S)/4 + D * ∫ θ, ‖u θ‖^2 ∂cellMeasure S := by
   classical
   let _ := M.fintypeSite
-  obtain ⟨B,hB⟩ := complex_short_localization η hη hN
-  obtain ⟨C,hC,hbudget⟩ := nuclear_cutoff_budget M B
+  obtain ⟨B,hB⟩ := complex_short_localization η hη
+  obtain ⟨C,hC,hcutoff⟩ := nuclear_cutoff_bound M B
   let ε := 1/(4*(C+1))
   have hε : 0 < ε := by dsimp [ε]; positivity
   obtain ⟨d,hd,hlocal⟩ := hB ε hε
@@ -299,7 +273,7 @@ theorem supercell_short_hardy {Λ : Lattice} (M : NeutralMotif Λ) (η : Neutral
   let H := shortNuclearPotential M hl P
   let μ := cellMeasure S
   have hiP : Integrable P μ := (continuous_of_isSmoothCell (periodizedSmear_smooth S B.smooth B.compact)).integrable_of_hasCompactSupport (.of_compactSpace _)
-  have wdata := finite_nuclear_tests M hl _ (positiveShort_integrable S η hη hN) F
+  have wdata := finite_nuclear_tests M hl _ (positiveShort_integrable S η hη) F
   have edata := finite_nuclear_tests M hl P hiP E
   have fdata := finite_nuclear_tests M hl P hiP F
   refine ⟨wdata.1, ?_⟩
@@ -307,7 +281,7 @@ theorem supercell_short_hardy {Λ : Lattice} (M : NeutralMotif Λ) (η : Neutral
       ε*(∫ θ, P (θ-q)*E θ ∂μ) + d*(∫ θ, P (θ-q)*F θ ∂μ) := by
     let f := fun x => u (reducePosition S x+q)
     obtain ⟨hi,he⟩ := hlocal f (hgrad q).1
-    rw [fold_short S η hη hN F q hi, ← fold_probe S B E q, ← fold_probe S B F q]
+    rw [fold_short S η hη F q hi, ← fold_probe S B E q, ← fold_probe S B F q]
     simpa only [f, F, ContinuousMap.coe_mk, (hgrad q).2] using he
   have he : (∫ θ, W θ * F θ ∂μ) ≤ ε*(∫ θ, H θ*E θ ∂μ)+d*(∫ θ, H θ*F θ ∂μ) := by
     rw [wdata.2,edata.2,fdata.2]
@@ -321,7 +295,7 @@ theorem supercell_short_hardy {Λ : Lattice} (M : NeutralMotif Λ) (η : Neutral
       (hI : Integrable (fun θ => H θ*T θ) μ) : (∫ θ, H θ*T θ ∂μ) ≤ C*∫ θ, T θ ∂μ := by
     rw [← integral_const_mul]
     apply integral_mono hI ((T.continuous.integrable_of_hasCompactSupport (.of_compactSpace _)).const_mul _)
-    exact fun θ => mul_le_mul_of_nonneg_right (hbudget l hl θ) (hT θ)
+    exact fun θ => mul_le_mul_of_nonneg_right (hcutoff l hl θ) (hT θ)
   have hE (θ : Cell) : 0 ≤ E θ := by
     have hz : reducePosition S 0 = 0 := by change toCell (S.A⁻¹.mulVec 0) = 0; rw [Matrix.mulVec_zero]; rfl
     have h := (hgrad θ).2 (0 : Phys)
@@ -337,37 +311,36 @@ theorem supercell_short_hardy {Λ : Lattice} (M : NeutralMotif Λ) (η : Neutral
   change (∫ θ, W θ * F θ ∂μ) ≤ (∫ θ, E θ ∂μ)/4 + d*C * ∫ θ, F θ ∂μ
   linarith only [bound,cost]
 
-
 private theorem one_displacement (S : Lattice) {n : ℕ} (i : Fin (n+1)) (y : SectorConfig n)
     (θ : Cell) (s : Fin 2) (x : Phys) :
-    sectorDisplace S (Pi.single i x) (frozenTag i y (θ,s)) =
-      frozenTag i y (reducePosition S x + θ,s) := by
+    sectorDisplace S (Pi.single i x) (placeTag i y (θ,s)) =
+      placeTag i y (reducePosition S x + θ,s) := by
   classical
   have hz : reducePosition S 0 = 0 := by change toCell (S.A⁻¹.mulVec 0) = 0; rw [Matrix.mulVec_zero]; rfl
   funext k
   rcases i.eq_self_or_eq_succAbove k with rfl | ⟨k,rfl⟩
-  · simp [frozenTag, MeasurableEquiv.piFinSuccAbove_symm_apply, sectorDisplace, reducePosition]
-  · simp [frozenTag, MeasurableEquiv.piFinSuccAbove_symm_apply, sectorDisplace,
+  · simp [placeTag, MeasurableEquiv.piFinSuccAbove_symm_apply, sectorDisplace, reducePosition]
+  · simp [placeTag, MeasurableEquiv.piFinSuccAbove_symm_apply, sectorDisplace,
       show toCell (toCoord S (0:Phys)) = 0 from hz]
 
-private theorem frozen_gradient_lift (S : Lattice) {n : ℕ} (i : Fin (n+1)) (y : SectorConfig n)
+theorem fibre_gradient_lift (S : Lattice) {n : ℕ} (i : Fin (n+1)) (y : SectorConfig n)
     (s : Fin 2) (p : C(SectorConfig (n+1),ℂ)) (g : Fin (n+1) → Fin 3 → C(SectorConfig (n+1),ℂ))
-    (hg : HasSectorPhysicalGradient S p g) (hs : ∀ q, ContDiff ℝ ∞ (fun h => p (sectorDisplace S h q)))
+    (hg : HasSectorGradient S p g) (hs : ∀ q, ContDiff ℝ ∞ (fun h => p (sectorDisplace S h q)))
     (q : Cell) :
-    let f := fun x => p (frozenTag i y (reducePosition S x+q,s))
+    let f := fun x => p (placeTag i y (reducePosition S x+q,s))
     ContDiff ℝ ∞ f ∧ ∀ x, ‖gradient (Complex.re ∘ f) x‖^2 + ‖gradient (Complex.im ∘ f) x‖^2 =
-      ∑ j, ‖g i j (frozenTag i y (reducePosition S x+q,s))‖^2 := by
+      ∑ j, ‖g i j (placeTag i y (reducePosition S x+q,s))‖^2 := by
   intro f
   have hf : ContDiff ℝ ∞ f := by
-    have h := (hs (frozenTag i y (q,s))).comp (ContinuousLinearMap.single ℝ (fun _ : Fin (n+1) => Phys) i).contDiff
-    change ContDiff ℝ ∞ (fun x => p (sectorDisplace S (Pi.single i x) (frozenTag i y (q,s)))) at h
+    have h := (hs (placeTag i y (q,s))).comp (ContinuousLinearMap.single ℝ (fun _ : Fin (n+1) => Phys) i).contDiff
+    change ContDiff ℝ ∞ (fun x => p (sectorDisplace S (Pi.single i x) (placeTag i y (q,s)))) at h
     simpa only [one_displacement] using h
   refine ⟨hf, fun x => ?_⟩
-  let X := frozenTag i y (reducePosition S x+q,s)
+  let X := placeTag i y (reducePosition S x+q,s)
   have ha (j : Fin 3) : HasDerivAt (fun t : ℝ => f (x+t • EuclideanSpace.single j 1)) (g i j X) 0 := by
     have zero : sectorDisplace S (sectorAxis i j 0) X = X := by
       rw [show sectorAxis i j 0 = Pi.single i (0:Phys) by simp [sectorAxis]]
-      change sectorDisplace S (Pi.single i 0) (frozenTag i y _) = _
+      change sectorDisplace S (Pi.single i 0) (placeTag i y _) = _
       rw [one_displacement, show reducePosition S 0 = 0 by change toCell (S.A⁻¹.mulVec 0) = 0; rw [Matrix.mulVec_zero]; rfl, zero_add]
     have ident (t : ℝ) : f (x+t • EuclideanSpace.single j 1) = p (sectorDisplace S (sectorAxis i j t) X) := by
       dsimp only [X, sectorAxis]
@@ -397,12 +370,12 @@ private theorem frozen_gradient_lift (S : Lattice) {n : ℕ} (i : Fin (n+1)) (y 
   rw [axis,axis,complex_norm_square]
   rfl
 
-private theorem frozen_continuous {n : ℕ} (i : Fin (n+1)) (y : SectorConfig n) :
-    Continuous (frozenTag i y) := by
+theorem fibre_continuous {n : ℕ} (i : Fin (n+1)) (y : SectorConfig n) :
+    Continuous (placeTag i y) := by
   change Continuous fun t : Cell × Fin 2 => i.insertNth (α := fun _ => Cell × Fin 2) t y
   exact Continuous.finInsertNth (A := fun _ => Cell × Fin 2) i continuous_id continuous_const
 
-private theorem integrate_spins (S : Lattice) (A R : Cell × Fin 2 → ℝ)
+theorem integrate_spins (S : Lattice) (A R : Cell × Fin 2 → ℝ)
     (hA : Measurable A) (hR : Continuous R)
     (h : ∀ s, Integrable (fun θ => A (θ,s)) (cellMeasure S) ∧
       (∫ θ, A (θ,s) ∂cellMeasure S) ≤ ∫ θ, R (θ,s) ∂cellMeasure S) :
@@ -414,10 +387,9 @@ private theorem integrate_spins (S : Lattice) (A R : Cell × Fin 2 → ℝ)
   rw [integral_prod_symm A hi, integral_prod_symm R hr]
   exact integral_mono Integrable.of_finite Integrable.of_finite fun s => (h s).2
 
-/-- The actual finite Fourier cutoff and its three physical gradients at
-one frozen tag, with one mass cost for all cell sizes and spectators. -/
+/-- The same bound for one electron of an `N`-electron Fourier truncation. -/
 theorem short_nuclear_tag_cutoffs {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSmear)
-    {a : ℝ} (hη : GreenSmear a η.profile) (hN : NewtonEnclosedMassLaw) :
+    {a : ℝ} (hη : GreenSmear a η.profile) :
     ∃ D ≥ (0 : ℝ), ∀ l (hl : 1 ≤ l) (N k : ℕ) (u : SpaceSpinL2 (Λ.supercell l hl) N) (i : Fin N),
       let S := Λ.supercell l hl
       let v := sectorTruncate S k u
@@ -426,18 +398,18 @@ theorem short_nuclear_tag_cutoffs {Λ : Lattice} (M : NeutralMotif Λ) (η : Neu
       Integrable U (fermionConfigMeasure S N) ∧ (∫ x, U x ∂fermionConfigMeasure S N) ≤
         (∑ j, ‖sectorGradient S v i j‖^2)/4 + D*‖v‖^2 := by
   classical
-  obtain ⟨D,hD,H⟩ := supercell_short_hardy M η hη hN
+  obtain ⟨D,hD,H⟩ := supercell_short_hardy M η hη
   refine ⟨D,hD,?_⟩
   intro l hl N k u i S v W U
   cases N with
   | zero => exact Fin.elim0 i
   | succ n =>
     obtain ⟨hm,hn⟩ := shortNuclearPotential_data M hl η hη
-    apply tag_gradient_bound_of_frozen S i v W hn hm D
-    obtain ⟨p,g,hg,hs,hae⟩ := cutoff_frozen_gradient S k u i
+    apply tag_gradient_bound_of_fibres S i v W hn hm D
+    obtain ⟨p,g,hg,hs,hae⟩ := cutoff_fibre_gradient S k u i
     filter_upwards [hae] with y hy
-    let Q := frozenTag i y
-    have hQ := frozen_continuous i y
+    let Q := placeTag i y
+    have hQ := fibre_continuous i y
     let F := fun t => ‖p (Q t)‖^2
     let E := fun t => ∑ j, ‖g i j (Q t)‖^2
     have hF : Continuous F := (p.continuous.comp hQ).norm.pow 2
@@ -450,33 +422,31 @@ theorem short_nuclear_tag_cutoffs {Λ : Lattice} (M : NeutralMotif Λ) (η : Neu
         have hT : Continuous T := continuous_id.prodMk continuous_const
         let u' : C(Cell,ℂ) := ⟨fun θ => p (Q (T θ)), p.continuous.comp (hQ.comp hT)⟩
         let E' : C(Cell,ℝ) := ⟨fun θ => E (T θ), hE.comp hT⟩
-        obtain ⟨hi,he⟩ := H l hl u' E' (frozen_gradient_lift S i y s p g hg hs)
+        obtain ⟨hi,he⟩ := H l hl u' E' (fibre_gradient_lift S i y s p g hg hs)
         refine ⟨hi, he.trans_eq ?_⟩
         have fi : Integrable (fun θ => F (T θ)) (cellMeasure S) := (hF.comp hT).integrable_of_hasCompactSupport (.of_compactSpace _)
         have ei : Integrable (fun θ => E (T θ)) (cellMeasure S) := (hE.comp hT).integrable_of_hasCompactSupport (.of_compactSpace _)
         symm
         exact (integral_add (ei.div_const 4) (fi.const_mul D)).trans
           (congrArg₂ (·+·) (integral_div _ _) (integral_const_mul D _)))
-    have same (t) : (Q t i) = t := by simp [Q,frozenTag,MeasurableEquiv.piFinSuccAbove_symm_apply]
+    have same (t) : (Q t i) = t := by simp [Q,placeTag,MeasurableEquiv.piFinSuccAbove_symm_apply]
     have aeA : (fun t => W (Q t i).1 * ‖v (Q t)‖^2) =ᵐ[spaceSpinMeasure S] A :=
       hy.mono fun t ht => by simp only [A,F,same,show v (Q t) = p (Q t) from ht.1]
     have aeR : (fun t => (∑ j, ‖sectorGradient S v i j (Q t)‖^2)/4 + D*‖v (Q t)‖^2) =ᵐ[spaceSpinMeasure S] R :=
       hy.mono fun t ht => by simp only [R,E,F,show v (Q t) = p (Q t) from ht.1, show ∀ j, sectorGradient S v i j (Q t) = g i j (Q t) from ht.2]
     exact ⟨hspin.1.congr aeA.symm, (integral_congr_ae aeA).le.trans (hspin.2.trans_eq (integral_congr_ae aeR).symm)⟩
 
-/-- The canonical level lower bound with the same scalar clamped shift on
-both sides, the full Dirichlet field energy and half the kinetic energy. -/
+/-- Every eigenvalue is at least half the kinetic energy plus the field energy minus `A ℓ³`, with
+`A` independent of the supercell. -/
 theorem short_stability_of_green {Λ : Lattice} (M : NeutralMotif Λ)
     (η : NeutralSmear) {G₁ : Cell → ℝ} (h₁ : IsPeriodicGreen Λ G₁)
-    {δ a d : ℝ} (hη : GreenSmear a η.profile) (hδ : 0 < δ)
+    {δ a : ℝ} (hη : GreenSmear a η.profile) (hδ : 0 < δ)
     (hsep : ∀ n : Fin 3 → ℤ, n ≠ 0 → 8*δ < ‖fromCoord Λ (fun i => (n i : ℝ))‖)
-    (haδ : 2*a ≤ δ) (had : 4*a < d) (hN : NewtonEnclosedMassLaw)
-    (hP : NewtonPotentialPoisson) (hLocal : GreenOffPoleLocalLaw) :
-    ∃ A : ℝ, ∀ l (hl : 1 ≤ l) β (B : GibbsCell M β l hl) c j,
-      c + (1/2:ℝ)*B.levelKineticEnergy j + B.levelDirichletEnergy η j - A*(l:ℝ)^3 ≤
-        B.levels.energy j + c := by
-  obtain ⟨D,_,htag⟩ := short_nuclear_tag_cutoffs M η hη hN
-  obtain ⟨A,hA⟩ := short_stability_of_green_and_tag_hardy M η h₁ hη hδ hsep haδ had hN hP hLocal D
-  exact ⟨A,fun l hl β B c j => hA l hl β B c j (fun k i => htag l hl _ k (B.ψ j) i)⟩
+    (haδ : 2*a ≤ δ) :
+    ∃ A : ℝ, ∀ l (hl : 1 ≤ l) β (B : GibbsCell M β l hl) j,
+      (1/2:ℝ)*B.levelKineticEnergy j + B.levelDirichletEnergy η j - A*(l:ℝ)^3 ≤ B.levels.energy j := by
+  obtain ⟨D,_,htag⟩ := short_nuclear_tag_cutoffs M η hη
+  obtain ⟨A,hA⟩ := short_stability_of_green_and_tag_hardy M η h₁ hη hδ hsep haδ D
+  exact ⟨A,fun l hl β B j => hA l hl β B j (fun k i => htag l hl _ k (B.ψ j) i)⟩
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

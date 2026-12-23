@@ -1,34 +1,33 @@
-import ThermalCrystals.Ground.SobolevTraceFourier
-import ThermalCrystals.Ground.CriticalFourierSobolev
+module
+
+public import ThermalCrystals.Ground.SobolevTraceFourier
+public import ThermalCrystals.Ground.EvenFourierSobolev
 
 /-!
 # Sobolev embeddings of Hilbert-valued jets
 
 For a complex Hilbert space `H` whose real structure is the restriction of the complex one, and
-a jet `J` of order `p` on `ℝⁿ` (`IsHilbertSobolevJet p J`), this file proves:
+a jet `J` of order `p` on `ℝⁿ` (`IsHilbertSobolevJet p J`):
 
-* A1 `jet_embedding` (`n < 2p`): `hilbertRep (J [])` is continuous, equals `J []` almost
+* `jet_embedding` (`n < 2p`): `hilbertRep (J [])` is continuous, equals `J []` almost
   everywhere, and `‖hilbertRep (J []) x‖² ≤ C (Rⁿ E₀ + E_p / R^{2p-n})` for every `R > 0`, where
   `E_k = hardyJetIntegral J k []`.
 * `jet_represents` (dimension `m + 1`, `m + 1 < 2p`): the representative represents
-  `l2Distribution (J [])` in the sense of TN's `CriticalFourier.Represents`.
-* C4 `jet_two_norm` (`n < 2p`): if `fK = ι ∘ JQ []` almost everywhere for a bounded real-linear
+  `l2Distribution (J [])` in the sense of `EvenFourier.Represents`.
+* `jet_two_norm` (`n < 2p`): if `fK = ι ∘ JQ []` almost everywhere for a bounded real-linear
   `ι`, then `hilbertRep fK = ι ∘ hilbertRep (JQ [])` everywhere.
-* A2 `jet_holder` (`2p = n + 1`): `‖rep x - rep y‖² ≤ C ‖x - y‖ E_p`.
+* `jet_holder` (`2p = n + 1`): `‖rep x - rep y‖² ≤ C ‖x - y‖ E_p`.
 
 The representative is the inverse Fourier transform of `l2Fourier (J [])`
 (`sobolevEmbed_hilbertRep_eq_fourierInv`), which is integrable for `n < 2p` by a weighted
-Cauchy–Schwarz bound with the weight `(1 + ‖ξ / R‖²)^p` and the Plancherel identities of `SobolevTraceFourier`.
-`sobolevEmbed_apply_eq_integral` generalizes TN's private `inverse_represents` from the critical
-weight to any tempered distribution whose Fourier transform is an integrable `L²` class, in every
-dimension. The Hölder bound uses `‖e^{ia} - e^{ib}‖ ≤ min 2 |a - b|` and the kernel
+Cauchy–Schwarz bound with the weight `(1 + ‖ξ / R‖²)^p` and the Plancherel identities of
+`SobolevTraceFourier`. `sobolevEmbed_apply_eq_integral` represents every tempered distribution whose
+Fourier transform is an integrable `L²` class. The Hölder bound uses
+`‖e^{ia} - e^{ib}‖ ≤ min 2 |a - b|` and the kernel
 `∫ min ((h ‖ξ‖)², 1) / ‖ξ‖^{n+1} dξ = h ∫ min (‖ξ‖², 1) / ‖ξ‖^{n+1} dξ`, computed in polar
-coordinates as in TN's `CriticalFourierKernel`.
+coordinates as in `CriticalFourierKernel`. -/
 
-A3 (`C¹` and Taylor at `2p = n + 3`) is not in this file.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Filter Topology FourierTransform TemperedDistribution Set
 open scoped ContDiff FourierTransform SchwartzMap LineDeriv ENNReal
 
@@ -177,10 +176,10 @@ section Kernel
 private def holderProfile (N : ℕ) (s : ℝ) : ℝ := min (s ^ 2) 1 / s ^ (N + 2)
 
 /-- The Hölder kernel `min ((r ‖ξ‖)², 1) / ‖ξ‖^{N+2}` at scale `r` in dimension `N + 1`. -/
-private def holderKernel (N : ℕ) (r : ℝ) (ξ : Euc (N + 1)) : ℝ :=
+def holderKernel (N : ℕ) (r : ℝ) (ξ : Euc (N + 1)) : ℝ :=
   min ((r * ‖ξ‖) ^ 2) 1 / ‖ξ‖ ^ (N + 2)
 
-private theorem holderKernel_nonneg (N : ℕ) (r : ℝ) (ξ : Euc (N + 1)) : 0 ≤ holderKernel N r ξ :=
+theorem holderKernel_nonneg (N : ℕ) (r : ℝ) (ξ : Euc (N + 1)) : 0 ≤ holderKernel N r ξ :=
   div_nonneg (le_min (by positivity) zero_le_one) (by positivity)
 
 private theorem holderProfile_integrable (N : ℕ) :
@@ -244,7 +243,7 @@ private theorem holderKernel_integral (N : ℕ) {r : ℝ} (hr : 0 < r) :
 /-- For `2p = N + 2` (dimension `N + 1`) and `h > 0`:
 `(∫ min 2 (2π h ‖ξ‖) ‖g ξ‖)² ≤ 4π² κ h ∫ ‖ξ‖^{2p} ‖g ξ‖²`, with `κ` the unit Hölder kernel
 integral. -/
-private theorem holder_integral_sq_le {E : Type*} [NormedAddCommGroup E] {N p : ℕ}
+theorem sq_integral_phase_le {E : Type*} [NormedAddCommGroup E] {N p : ℕ}
     (hpN : 2 * p = N + 2) {g : Euc (N + 1) → E}
     (hg : AEStronglyMeasurable g (volume : Measure (Euc (N + 1))))
     (hp : Integrable (fun ξ => ‖ξ‖ ^ (2 * p) * ‖g ξ‖ ^ 2) (volume : Measure (Euc (N + 1))))
@@ -338,8 +337,7 @@ section Complex
 
 variable {n : ℕ} {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
 
-/-- The inverse Fourier transform is self-adjoint against Schwartz tests (TN's private
-`inverse_pairing`, in every dimension). -/
+/-- The inverse Fourier transform is self-adjoint against Schwartz tests. -/
 private theorem sobolevEmbed_inverse_pairing (φ : 𝓢(Euc n, ℂ)) {h : Euc n → H}
     (hh : Integrable h (volume : Measure (Euc n))) :
     ∫ ξ, (𝓕⁻ φ) ξ • h ξ ∂(volume : Measure (Euc n)) =
@@ -449,7 +447,7 @@ theorem sobolevEmbed_norm_fourierInv_sub_le {g : Euc n → H}
 
 end Complex
 
-/-! ## The representative of a jet (the jet owner's real structure) -/
+/-! ## The representative of a jet -/
 
 section Jet
 
@@ -506,10 +504,10 @@ theorem sobolevEmbed_continuous_ae {J : List (Fin n) → Euc n → H}
 
 end Jet
 
-/-! ## The exported statements -/
+/-! ## The embedding and the Hölder bound -/
 
-/-- A1. For `n < 2p`: the representative is a continuous version, with a sup bound split at a
-free frequency radius `R` (the `R`-free form `R = 1` bounds by the norm of order `0` and `p`). -/
+/-- **Sobolev embedding.** For `n < 2p` the representative is a continuous version, with a bound of
+its supremum by the seminorms of order `0` and `p` for every `R > 0`. -/
 theorem jet_embedding (n p : ℕ) (hnp : n < 2 * p) : ∃ C : ℝ, 0 ≤ C ∧
     ∀ (H : Type u) [NormedAddCommGroup H] [InnerProductSpace ℂ H] [InnerProductSpace ℝ H]
       [IsScalarTower ℝ ℂ H] [CompleteSpace H] (J : List (Fin n) → Euc n → H),
@@ -525,20 +523,19 @@ theorem jet_embedding (n p : ℕ) (hnp : n < 2 * p) : ∃ C : ℝ, 0 ≤ C ∧
   exact (pow_le_pow_left₀ (norm_nonneg _) (sobolevEmbed_norm_fourierInv_le _ x) 2).trans
     (jet_l1_bound hJ hnp hR).2
 
-/-- Export to TN's `CriticalFourier`: the representative represents the jet's distribution on all
-Schwartz tests. Stated in dimension `m + 1` because `CriticalFourier.Space m` is
-`EuclideanSpace ℝ (Fin (m + 1))`. -/
+/-- The representative represents the distribution of the jet on all Schwartz tests, in dimension
+`m + 1`. -/
 theorem jet_represents (m p : ℕ) (hmp : m + 1 < 2 * p) (H : Type u) [NormedAddCommGroup H]
     [InnerProductSpace ℂ H] [InnerProductSpace ℝ H] [IsScalarTower ℝ ℂ H] [CompleteSpace H]
-    (J : List (Fin (m + 1)) → CriticalFourier.Space m → H) (hJ : IsHilbertSobolevJet p J) :
-    CriticalFourier.Represents (l2Distribution (J [])) (hilbertRep (J [])) := by
+    (J : List (Fin (m + 1)) → EvenFourier.Space m → H) (hJ : IsHilbertSobolevJet p J) :
+    EvenFourier.Represents (l2Distribution (J [])) (hilbertRep (J [])) := by
   rw [sobolevEmbed_hilbertRep_eq_fourierInv hJ hmp]
   exact sobolevEmbed_apply_eq_integral (fourier_l2Distribution (J []))
     (sobolevEmbed_l2Fourier_integrable hJ hmp)
 
-/-- C4. Two norms, one trace: if a `K`-valued function is a.e. the image under a bounded
+/-- The values in two norms agree: if a `K`-valued function is a.e. the image under a bounded
 real-linear `ι : Q → K` of the base of a `Q`-valued jet with `n < 2p`, its representative is the
-image of the `Q`-representative at every point. The `K` side needs no jet hypothesis. -/
+image of the `Q`-representative at every point. -/
 theorem jet_two_norm (n p : ℕ) (hnp : n < 2 * p) (K : Type u) (Q : Type v)
     [NormedAddCommGroup K] [NormedSpace ℝ K] [CompleteSpace K]
     [NormedAddCommGroup Q] [InnerProductSpace ℂ Q] [InnerProductSpace ℝ Q] [IsScalarTower ℝ ℂ Q]
@@ -551,7 +548,8 @@ theorem jet_two_norm (n p : ℕ) (hnp : n < 2 * p) (K : Type u) (Q : Type v)
   filter_upwards [hf, hae] with x h1 h2
   rw [h1, h2]
 
-/-- A2. At `2p = n + 1`: Hölder-1/2 with the top-order seminorm only. -/
+/-- **Hölder bound.** For `2p = n + 1` the representative is Hölder continuous of exponent `1 / 2`,
+with a constant given by the seminorm of order `p`. -/
 theorem jet_holder (n p : ℕ) (hnp : 2 * p = n + 1) : ∃ C : ℝ, 0 ≤ C ∧
     ∀ (H : Type u) [NormedAddCommGroup H] [InnerProductSpace ℂ H] [InnerProductSpace ℝ H]
       [IsScalarTower ℝ ℂ H] [CompleteSpace H] (J : List (Fin n) → Euc n → H),
@@ -569,7 +567,7 @@ theorem jet_holder (n p : ℕ) (hnp : 2 * p = n + 1) : ∃ C : ℝ, 0 ≤ C ∧
   rcases eq_or_ne x y with rfl | hxy
   · simp
   have hh : 0 < ‖x - y‖ := norm_pos_iff.mpr (sub_ne_zero.mpr hxy)
-  have hb := holder_integral_sq_le hpN (Lp.aestronglyMeasurable (l2Fourier (J [])))
+  have hb := sq_integral_phase_le hpN (Lp.aestronglyMeasurable (l2Fourier (J [])))
     (jet_fourier_integrable J hJ le_rfl) hh
   have ep := jet_fourier_energy J hJ p le_rfl
   have h1 : (1 : ℝ) ≤ (2 * Real.pi) ^ (2 * p) :=

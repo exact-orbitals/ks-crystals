@@ -1,13 +1,16 @@
-import ThermalCrystals.Uniqueness.Series
-import ThermalCrystals.Uniqueness.GibbsFormBounds
-import ThermalCrystals.Uniqueness.Cross
+module
+
+public import ThermalCrystals.Uniqueness.GibbsFormBounds
+public import ThermalCrystals.Uniqueness.Cross
+
+/-! The energy of the Fermi–Dirac state of one potential in the form of another. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- Integrating a potential against an actual fibre density commutes with its
-orbital series. Absolute density integrability is used before scalar summation. -/
+/-- The integral of a potential against the density of a fibre is a sum over the eigenfunctions. -/
 theorem fibre_density_potential_hasSum {L : Lattice} {v V : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (β μ : ℝ) (hV : AEStronglyMeasurable V μcell)
     (hs : ∀ x, Summable fun i => fd β μ (E.ε i)*‖E.φ i x‖^2)
@@ -38,7 +41,8 @@ theorem fibre_density_potential_hasSum {L : Lattice} {v V : Cell → ℝ} {κ : 
     (fun x => fd β μ (E.ε i)*(V x*‖E.φ i x‖^2)) by funext x; ring,
     integral_const_mul]
 
-/-- Exact cross-form energy reconstruction in a common form domain. -/
+/-- The energy of the Fermi–Dirac state of `w` in the form of `v` is its energy for `w` plus the
+integral of `v - w` against its density. -/
 theorem fibre_cross_form_hasSum {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
     (F : Eigenbasis L w κ) (β μ : ℝ)
     (hv : AEStronglyMeasurable v μcell) (hw : AEStronglyMeasurable w μcell)
@@ -62,59 +66,5 @@ theorem fibre_cross_form_hasSum {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 �
   rw [hvf]
   rw [hwf] at he
   linear_combination (fd β μ (F.ε i))*he
-
-/-- Actual Kato fibre Gibbs comparison, with cross energy reconstructed from
-the integrable density. All spectral scalar summability is proved internally. -/
-theorem fibre_gibbs_gap_of_bounds {L : Lattice}
-    {v w : Cell → ℝ} (hv : GibbsFormBounds L v) (hw : GibbsFormBounds L w)
-    {κ : Fin 3 → ℝ} (hκ : κ ∈ BZ) (E : Eigenbasis L v κ) (F : Eigenbasis L w κ)
-    {β : ℝ} (hβ : 0 < β) (μ μ' : ℝ)
-    (hs : ∀ x, Summable fun i => fd β μ' (F.ε i)*‖F.φ i x‖^2)
-    (hIv : Integrable (fun x => |v x| * fibreDensity β μ' F x) μcell)
-    (hIw : Integrable (fun x => |w x| * fibreDensity β μ' F x) μcell) :
-    (∑' i, ((E.ε i-μ)*fd β μ (E.ε i)-fdEntropy (fd β μ (E.ε i))/β)) ≤
-      (∑' i, ((F.ε i-μ')*fd β μ' (F.ε i)-fdEntropy (fd β μ' (F.ε i))/β)) +
-        (∫ x, v x*fibreDensity β μ' F x ∂μcell) -
-        (∫ x, w x*fibreDensity β μ' F x ∂μcell) +
-        (μ'-μ)*(∑' i, fd β μ' (F.ε i)) := by
-  obtain ⟨htE,hEE,hSE,hGE⟩ := hv.occupation hκ E hβ μ
-  obtain ⟨htF,hEF,hSF,hGF⟩ := hw.occupation hκ F hβ μ'
-  obtain ⟨C,hC,hb⟩ := hv.lower
-  have hQ := fibre_cross_form_hasSum F β μ' hv.kato.1 hw.kato.1 hs hIv hIw hEF
-  have hh := canonical_gibbs_form_le hv.kato.1 E F hβ C μ (hb κ hκ)
-    (fun i => fibre_density_formDom F β μ' hv.kato.1 hs hIv i)
-    (fun i => fd β μ' (F.ε i)) (fun i => ⟨(fd_pos _ _ _).le,(fd_lt_two _ _ _).le⟩)
-    htF hQ.summable hSF hGE
-  rw [hQ.tsum_eq] at hh
-  rw [grand_potential_expansion β μ' F.ε _ hEF htF hSF]
-  linarith
-
-/-- The same comparison is strict for distinct whole occupation operators. -/
-theorem fibre_gibbs_gap_strict_of_bounds {L : Lattice}
-    {v w : Cell → ℝ} (hv : GibbsFormBounds L v) (hw : GibbsFormBounds L w)
-    {κ : Fin 3 → ℝ} (hκ : κ ∈ BZ) (E : Eigenbasis L v κ) (F : Eigenbasis L w κ)
-    {β : ℝ} (hβ : 0 < β) (μ μ' : ℝ)
-    (hs : ∀ x, Summable fun i => fd β μ' (F.ε i)*‖F.φ i x‖^2)
-    (hIv : Integrable (fun x => |v x| * fibreDensity β μ' F x) μcell)
-    (hIw : Integrable (fun x => |w x| * fibreDensity β μ' F x) μcell)
-    (htE : Summable fun i => fd β μ (E.ε i)) (htF : Summable fun i => fd β μ' (F.ε i))
-    (hne : occupationOperator (hilbertBasis E) (fun i => fd β μ (E.ε i)) htE ≠
-      occupationOperator (hilbertBasis F) (fun i => fd β μ' (F.ε i)) htF) :
-    (∑' i, ((E.ε i-μ)*fd β μ (E.ε i)-fdEntropy (fd β μ (E.ε i))/β)) <
-      (∑' i, ((F.ε i-μ')*fd β μ' (F.ε i)-fdEntropy (fd β μ' (F.ε i))/β)) +
-        (∫ x, v x*fibreDensity β μ' F x ∂μcell) -
-        (∫ x, w x*fibreDensity β μ' F x ∂μcell) +
-        (μ'-μ)*(∑' i, fd β μ' (F.ε i)) := by
-  obtain ⟨_,hEE,hSE,hGE⟩ := hv.occupation hκ E hβ μ
-  obtain ⟨_,hEF,hSF,hGF⟩ := hw.occupation hκ F hβ μ'
-  obtain ⟨C,hC,hb⟩ := hv.lower
-  have hQ := fibre_cross_form_hasSum F β μ' hv.kato.1 hw.kato.1 hs hIv hIw hEF
-  have hh := canonical_gibbs_form_lt hv.kato.1 E F hβ C μ (hb κ hκ)
-    (fun i => fibre_density_formDom F β μ' hv.kato.1 hs hIv i)
-    (fun i => fd β μ' (F.ε i)) (fun i => ⟨(fd_pos _ _ _).le,(fd_lt_two _ _ _).le⟩)
-    htF htE hQ.summable hSF hGE hne
-  rw [hQ.tsum_eq] at hh
-  rw [grand_potential_expansion β μ' F.ε _ hEF htF hSF]
-  linarith
 
 end ThermalCrystals.Uniqueness

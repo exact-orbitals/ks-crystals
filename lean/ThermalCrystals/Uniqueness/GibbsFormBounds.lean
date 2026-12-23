@@ -1,13 +1,16 @@
-import ThermalCrystals.Uniqueness.Tails
+module
 
-/-! Periodic form control for the two potentials actually compared in Bloch gauge uniqueness. -/
-noncomputable section
+public import ThermalCrystals.Uniqueness.Tails
+
+/-! # Form bounds that are uniform in the quasi-momentum -/
+
+@[expose] public noncomputable section
 open MeasureTheory Filter Set
 open scoped ENNReal
 namespace ThermalCrystals.Uniqueness
 
-/-- A uniform lower bound for the forms and the four convergent spectral sums used by
-the finite-temperature Gibbs comparison. -/
+/-- A periodic Kato potential whose Bloch forms are bounded below uniformly in the quasi-momentum
+and for which the sums of the Fermi–Dirac occupations, the energies and the entropies converge. -/
 structure GibbsFormBounds (L : Lattice) (v : Cell → ℝ) : Prop where
   kato : ThermalCrystals.Kato L v
   lower : ∃ C ≥ (0:ℝ), ∀ κ ∈ BZ, ∀ f : Cell → ℂ, FormDom v f →
@@ -17,10 +20,5 @@ structure GibbsFormBounds (L : Lattice) (v : Cell → ℝ) : Prop where
     Summable (fun i => E.ε i * fd β μ (E.ε i)) ∧
     Summable (fun i => fdEntropy (fd β μ (E.ε i))) ∧
     Summable (fun i => (E.ε i-μ)*fd β μ (E.ε i)-fdEntropy (fd β μ (E.ε i))/β)
-
-theorem GibbsFormBounds.of_kato {L : Lattice}
-    (input : ∀ U : Phys → ℝ, Inputs.KatoFormBound 3 U) {v : Cell → ℝ} (hv : ThermalCrystals.Kato L v) :
-    GibbsFormBounds L v := ⟨hv, kato_uniform_semibounded L input hv,
-      fun {_} hκ E {_} hβ μ => kato_fd_summability L input hv hκ E hβ μ⟩
 
 end ThermalCrystals.Uniqueness

@@ -1,17 +1,18 @@
-import ThermalCrystals.Ground.NormingPhysicalTaylorSymbol
-import ThermalCrystals.Ground.TwoHoleFieldMark
+module
+
+public import ThermalCrystals.Ground.NormingCartesianTaylorSymbol
+public import ThermalCrystals.Ground.TwoHoleFieldMark
+public import ThermalCrystals.EuclideanCalculus
 
 /-! # The signed field is the physical derivative of the one-tag Taylor potential -/
 
-noncomputable section
+@[expose] public noncomputable section
 open Set MeasureTheory Filter Metric
 open scoped ContDiff Topology Convolution
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private singleton_smearPotential from ThermalCrystals.Ground.TwoHoleAmplitudeEwald
-open private greenProjection_add from ThermalCrystals.GreenLocalRepresentative
+open Interacting
 
-/-- Differentiating the physical spectator potential gives the electric field with
+/-- Differentiating the spectator potential gives the electric field with
 the own-nuclear restoration and exactly the two inserted charges removed. -/
 theorem normingRegularTag_gradient {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1≤l)
     {G : Cell → ℝ} (hG : IsPeriodicGreen (Λ.supercell l hl) G)
@@ -31,7 +32,7 @@ theorem normingRegularTag_gradient {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ
   let P := smearPotential S G η.profile
   let F := greenBareCoulomb ⋆[ContinuousLinearMap.mul ℝ ℝ,volume] η.profile
   have even (s : Cell) : P (-s)=P s := by
-    simp only [P,←PhysicalBoundary.smearPotential_congr_ae S (evenGreen_ae hG)]
+    simp only [P,←smearPotential_congr_ae S (evenGreen_ae hG)]
     exact smearPotential_even S (evenGreen_neg hG) (fun x => hη.radial _ _ (norm_neg x)) _
   have ee (y : Cell) : smearedPotential S G η E y= -∑ i, P (q i-y) := by
     rw [smearedPotential_sources S hG]

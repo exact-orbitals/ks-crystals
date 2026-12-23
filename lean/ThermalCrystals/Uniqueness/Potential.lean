@@ -1,13 +1,18 @@
-import ThermalCrystals.Uniqueness.Recovery
-import ThermalCrystals.Uniqueness.Fourier
-import ThermalCrystals.Uniqueness.KatoLocal
+module
+
+public import ThermalCrystals.Uniqueness.Recovery
+public import ThermalCrystals.Uniqueness.Fourier
+public import ThermalCrystals.Uniqueness.KatoLocal
+
+/-! The Fermi–Dirac operator of one Bloch fibre determines the potential up to the chemical
+potential. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal InnerProductSpace ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- Completeness recovers a scalar multiplier from its products with all basis
-orbitals. The proof uses an L² indicator, not unsupported pointwise completeness. -/
+/-- A function whose products with all eigenfunctions vanish is zero almost everywhere. -/
 theorem scalar_zero_of_basis_products {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) {δ : Cell → ℝ} (hδ : AEStronglyMeasurable δ μcell)
     (hann : ∀ i, (fun x => (δ x : ℂ) * conj (E.φ i x)) =ᵐ[μcell] 0) :
@@ -41,9 +46,8 @@ theorem scalar_zero_of_basis_products {L : Lattice} {v : Cell → ℝ} {κ : Fin
     exact one_ne_zero this
   exact heq.trans hz
 
-/-- In a single fibre, equal FD density operators determine the scalar potential
-up to the chemical-potential shift. Integrable potentials suffice here; all
-Kato-specific energy and zone facts are outside this spectral inversion lemma. -/
+/-- If the Fermi–Dirac operators of two integrable potentials agree in one fibre, then the
+potentials agree up to the chemical potentials. -/
 theorem potential_eq_of_fd_operator_eq {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (F : Eigenbasis L w κ)
     (hv : Integrable v μcell) (hw : Integrable w μcell) {β μ μ' : ℝ} (hβ : 0 < β)
@@ -102,8 +106,7 @@ theorem potential_eq_of_fd_operator_eq {L : Lattice} {v w : Cell → ℝ} {κ : 
   change v x - μ - w x + μ' = 0 at hx
   linarith
 
-/-- The fibre inversion applies to the exact periodic Kato class without any
-additional integrability input: cell integrability was proved directly above. -/
+/-- The same statement for periodic Kato potentials, which are integrable. -/
 theorem kato_potential_eq_of_fd_operator_eq {L : Lattice} {v w : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (F : Eigenbasis L w κ)
     (hv : ThermalCrystals.Kato L v) (hw : ThermalCrystals.Kato L w) {β μ μ' : ℝ} (hβ : 0 < β)

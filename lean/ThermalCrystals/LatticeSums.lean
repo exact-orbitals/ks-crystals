@@ -1,16 +1,14 @@
-import ThermalCrystals.ProbeFree
+module
 
-/-!
-# Uniform lattice sums and kinetic-mode counting
+public import ThermalCrystals.FreeElectrons
 
-The matrix upper bound is valid for every reduced quasi-momentum.  On `BZ`, the
-coercive lower bound from `ProbeFree` gives majorants independent of the fibre.
--/
+/-! Sums over the frequencies of functions of the kinetic energy, and the number of frequencies
+with kinetic energy below a given value, uniformly on the Brillouin zone. -/
 
 open MeasureTheory Set Filter Topology Real Complex
 open scoped ENNReal ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
@@ -55,7 +53,8 @@ theorem kin_le (L : Lattice) :
       rw [← Finset.sum_mul]
       ring
 
-/-- The Gaussian product majorant associated with `t > 0`. -/
+/-- A product of Gaussians that bounds `exp(-t |n + κ|²)`, in kinetic normalization, on the whole
+Brillouin zone. -/
 def expKinMajorant (L : Lattice) (t : ℝ) (n : Fin 3 → ℤ) : ℝ :=
   Real.exp (6 * t * kinCoercConst L) *
     ∏ i : Fin 3, Real.exp (-(t * kinCoercConst L * (n i : ℝ) ^ 2))
@@ -79,7 +78,7 @@ lemma exp_neg_kin_le_expKinMajorant (L : Lattice) {t : ℝ} (ht : 0 < t)
   apply Real.exp_le_exp.mpr
   nlinarith
 
-/-- Gaussian kinetic sums are summable and uniformly bounded over the zone. -/
+/-- The heat sums `Σₙ exp(-t T_κ(n))` converge and are bounded uniformly on the Brillouin zone. -/
 theorem tsum_exp_neg_kin_le (L : Lattice) {t : ℝ} (ht : 0 < t) :
     ∃ C : ℝ, ∀ κ ∈ BZ,
       Summable (fun n => Real.exp (-(t * L.kin κ n))) ∧
@@ -126,7 +125,7 @@ lemma summable_prod_fin3_int {f : ℤ → ℝ} (hf : Summable f) (hfn : ∀ k, 0
   refine hsum.congr fun n => ?_
   rw [Fin.prod_univ_three, mul_assoc]
 
-/-- The product power majorant associated with `s > 3/2`. -/
+/-- A product of powers that bounds `(1 + T_κ(n))^(-s)` on the whole Brillouin zone. -/
 def powKinMajorant (L : Lattice) (s : ℝ) (n : Fin 3 → ℤ) : ℝ :=
   (kinCoercConst L / (1 + 7 * kinCoercConst L)) ^ (-s) *
     ∏ i : Fin 3, (1 + (n i : ℝ) ^ 2) ^ (-s / 3)
@@ -183,18 +182,12 @@ lemma rpow_kin_le_powKinMajorant (L : Lattice) {s : ℝ} (hs : 3 / 2 < s)
       mul_le_mul_of_nonneg_left hpow (Real.rpow_nonneg hd.le _)
     _ = powKinMajorant L s n := rfl
 
-/-- Power kinetic sums are summable and uniformly bounded over the zone for `s > 3/2`. -/
-theorem tsum_rpow_kin_le (L : Lattice) {s : ℝ} (hs : 3 / 2 < s) :
-    ∃ C : ℝ, ∀ κ ∈ BZ,
-      Summable (fun n => (1 + L.kin κ n) ^ (-s)) ∧
-      ∑' n, (1 + L.kin κ n) ^ (-s) ≤ C := by
-  refine ⟨∑' n, powKinMajorant L s n, fun κ hκ => ?_⟩
-  have hsummable : Summable (fun n => (1 + L.kin κ n) ^ (-s)) :=
-    Summable.of_nonneg_of_le
-      (fun n => Real.rpow_nonneg (add_nonneg zero_le_one (kin_nonneg L κ n)) _)
-      (fun n => rpow_kin_le_powKinMajorant L hs hκ n) (powKinMajorant_summable L hs)
-  exact ⟨hsummable, hsummable.tsum_le_tsum
-    (fun n => rpow_kin_le_powKinMajorant L hs hκ n) (powKinMajorant_summable L hs)⟩
+/-- For `s > 3/2` and `κ` in the Brillouin zone the sum `Σₙ (1 + T_κ(n))^(-s)` converges. -/
+theorem summable_rpow_kin (L : Lattice) {s : ℝ} (hs : 3 / 2 < s) {κ : Fin 3 → ℝ} (hκ : κ ∈ BZ) :
+    Summable (fun n => (1 + L.kin κ n) ^ (-s)) :=
+  Summable.of_nonneg_of_le
+    (fun n => Real.rpow_nonneg (add_nonneg zero_le_one (kin_nonneg L κ n)) _)
+    (fun n => rpow_kin_le_powKinMajorant L hs hκ n) (powKinMajorant_summable L hs)
 
 /-- The number of modes below `E` grows at most like `(1 + E)^(3/2)`, uniformly on `BZ`. -/
 theorem card_kin_le (L : Lattice) :

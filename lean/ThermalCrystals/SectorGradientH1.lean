@@ -1,27 +1,20 @@
-import ThermalCrystals.GibbsLocalKinetic
+module
+
+public import ThermalCrystals.GibbsLocalKinetic
 
 /-!
-# The strong translation derivative on the physical H¹ domain
+# The weak gradient of an H¹ function is its derivative under translations
 
-`sectorGradient` is the L² derivative at zero of the physical translations of
-one Cartesian coordinate of one electron (a `deriv`, hence zero when the
-translation curve is not differentiable). `hardySectorGradient` is the Fourier
-gradient with multiplier `i p`. On smooth vectors the two agree
-(`WardPilot.first_eq_sectorGradient`). This file proves that they agree on
-the whole H¹ domain: the translation curve of an H¹ vector is differentiable
-at zero, with the Fourier gradient as derivative.
+The function `sectorGradient` is the derivative in `L²` of the translations of one coordinate of
+one electron, and `hardySectorGradient` is defined by the Fourier multiplier `i p`. They agree on
+H¹. The Fourier coefficient of `(T_t f - f)/t - ∂f` is `((e^{iωt} - 1)/t - iω) f̂`, which tends to
+zero and is bounded by the square-summable `2|ω| |f̂|`. -/
 
-The proof is the Fourier one. The coefficient of the remainder
-`T_t f - f - t ∂f` is `(e^{iωt} - 1 - iωt) f̂`; divided by `t` it is bounded by
-`2|ω| |f̂|`, which is square summable on H¹, and it tends to zero pointwise.
-Dominated convergence for series closes the argument.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Filter Topology
 open scoped ComplexConjugate InnerProductSpace
 
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
 variable {N : ℕ}
 
@@ -36,7 +29,6 @@ private theorem axisPhase_eq (S : Lattice) (n : SectorFreq N) (i : Fin N) (j : F
     simp [hk]
   · simp
 
-/-- The scalar remainder of the phase. -/
 private theorem phase_remainder_bound (ω t : ℝ) :
     ‖Complex.exp (Complex.I * ((ω * t : ℝ) : ℂ)) - 1 - (t : ℂ) * (Complex.I * (ω : ℂ))‖ ≤
       2 * |ω| * |t| := by
@@ -60,8 +52,8 @@ private theorem phase_remainder_small (ω t : ℝ) (h : |ω * t| ≤ 1) :
   refine (Complex.norm_exp_sub_one_sub_id_le hx).trans (le_of_eq ?_)
   rw [norm_mul, Complex.norm_I, one_mul, Complex.norm_real, Real.norm_eq_abs, sq_abs]
 
-/-- **The translation curve of an H¹ vector is differentiable**, with the
-Fourier gradient as derivative at zero. -/
+/-- The translations of an H¹ function are differentiable at zero in `L²`, and the derivative is
+the weak gradient. -/
 theorem hasDerivAt_sectorTranslate (S : Lattice) (f : SpaceSpinL2 S N) (hf : sectorMemH1 S f)
     (i : Fin N) (j : Fin 3) :
     HasDerivAt (fun t => sectorTranslate S (sectorAxis i j t) f) (hardySectorGradient S f i j) 0 := by
@@ -92,7 +84,7 @@ theorem hasDerivAt_sectorTranslate (S : Lattice) (f : SpaceSpinL2 S N) (hf : sec
   let g := fun (t : ℝ) (s : SectorSpin N) (n : SectorFreq N) =>
     (|t|⁻¹) ^ 2 * (‖e t n‖ ^ 2 * ‖sectorCoeff S f s n‖ ^ 2)
   have sq_eq (t : ℝ) : (|t|⁻¹ * ‖F t - F 0 - t • D‖) ^ 2 = ∑ s, ∑' n, g t s n := by
-    have h := PhysicalBoundary.sector_norm_sq_hasSum S (F t - F 0 - t • D)
+    have h := hasSum_norm_sectorCoeff_sq S (F t - F 0 - t • D)
     simp only [coeff, norm_mul, mul_pow] at h
     have hs := h.summable
     rw [mul_pow, ← h.tsum_eq, hs.tsum_prod' (fun s => hs.prod_factor s), tsum_fintype,
@@ -162,10 +154,10 @@ theorem hasDerivAt_sectorTranslate (S : Lattice) (f : SpaceSpinL2 S N) (hf : sec
   rw [hasDerivAt_iff_tendsto]
   simpa only [sub_zero, Real.norm_eq_abs] using lim
 
-/-- **On H¹ the strong translation derivative is the Fourier gradient.** -/
+/-- On H¹ the derivative under translations is the weak gradient. -/
 theorem sectorGradient_eq_hardySectorGradient (S : Lattice) (f : SpaceSpinL2 S N)
     (hf : sectorMemH1 S f) (i : Fin N) (j : Fin 3) :
     sectorGradient S f i j = hardySectorGradient S f i j :=
   (hasDerivAt_sectorTranslate S f hf i j).deriv
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

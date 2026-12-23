@@ -1,20 +1,19 @@
-import ThermalCrystals.Ground.TwoHoleRadialMean
+module
 
-/-! # Integration of moving physical Green poles against a two-tag column -/
+public import ThermalCrystals.Ground.TwoHoleRadialMean
 
-noncomputable section
+/-! # Integration of moving Green poles against a two-tag column -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ENNReal
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private radial_integrable green_mean_plus green_mean_minus pole_correction_mean from ThermalCrystals.Ground.TwoHoleRadialMean
-open private greenProjection_openQuotient from ThermalCrystals.GreenLocalRepresentative
-open private exterior_shift from ThermalCrystals.Ground.TwoHoleEwaldShift
+open Interacting
 
-/-- The finite probability weight of a two-hole vector retains both spins and every level.
+/-- The finite measure of a two-hole vector retains both spins and every level.
 Its total mass is the squared norm of the vector. -/
-def twoHoleColumnMeasure {S : Lattice} {n : ℕ} (v : ColumnSpace' S n) : Measure (ColumnIndex' n) :=
-  (columnMeasure' S n).withDensity (fun p => ENNReal.ofReal (‖v p‖^2))
+def twoHoleColumnMeasure {S : Lattice} {n : ℕ} (v : ColumnSpace' S n) : Measure (TwoColumnIndex n) :=
+  (twoTagColumnMeasure S n).withDensity (fun p => ENNReal.ofReal (‖v p‖^2))
 
 theorem twoHoleColumnMeasure_univ {S : Lattice} {n : ℕ} (v : ColumnSpace' S n) :
     twoHoleColumnMeasure v univ = ENNReal.ofReal (‖v‖^2) := by
@@ -27,15 +26,15 @@ theorem twoHoleColumnMeasure_univ {S : Lattice} {n : ℕ} (v : ColumnSpace' S n)
 instance {S : Lattice} {n : ℕ} (v : ColumnSpace' S n) : IsFiniteMeasure (twoHoleColumnMeasure v) :=
   ⟨(twoHoleColumnMeasure_univ v).trans_lt ENNReal.ofReal_lt_top⟩
 
-theorem integrable_twoHoleColumnMeasure_iff {S : Lattice} {n : ℕ} (v : ColumnSpace' S n) (F : ColumnIndex' n → ℝ) :
-    Integrable F (twoHoleColumnMeasure v) ↔ Integrable (fun p => F p*‖v p‖^2) (columnMeasure' S n) := by
+theorem integrable_twoHoleColumnMeasure_iff {S : Lattice} {n : ℕ} (v : ColumnSpace' S n) (F : TwoColumnIndex n → ℝ) :
+    Integrable F (twoHoleColumnMeasure v) ↔ Integrable (fun p => F p*‖v p‖^2) (twoTagColumnMeasure S n) := by
   rw [twoHoleColumnMeasure, integrable_withDensity_iff
     (((Lp.stronglyMeasurable v).measurable.norm.pow_const 2).ennreal_ofReal)
     (ae_of_all _ fun _ => ENNReal.ofReal_lt_top)]
   simp only [ENNReal.toReal_ofReal (sq_nonneg _)]
 
-theorem integral_twoHoleColumnMeasure {S : Lattice} {n : ℕ} (v : ColumnSpace' S n) (F : ColumnIndex' n → ℝ) :
-    (∫ p, F p ∂twoHoleColumnMeasure v) = ∫ p, F p*‖v p‖^2 ∂columnMeasure' S n := by
+theorem integral_twoHoleColumnMeasure {S : Lattice} {n : ℕ} (v : ColumnSpace' S n) (F : TwoColumnIndex n → ℝ) :
+    (∫ p, F p ∂twoHoleColumnMeasure v) = ∫ p, F p*‖v p‖^2 ∂twoTagColumnMeasure S n := by
   rw [twoHoleColumnMeasure, integral_withDensity_eq_integral_toReal_smul
     (((Lp.stronglyMeasurable v).measurable.norm.pow_const 2).ennreal_ofReal)
     (ae_of_all _ fun _ => ENNReal.ofReal_lt_top)]
@@ -50,7 +49,7 @@ theorem TwoHoleFormDomain.ae_column_exterior {S : Lattice} {n : ℕ} {c R : Cell
 
 private theorem continuous_smear {S : Lattice} {G : Cell → ℝ} (iG : Integrable G μcell)
     {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) : Continuous (smearPotential S G ρ) :=
-  greenPhysicalConvolution_continuous S iG (greenPeriodize_continuous S hρ.smooth hρ.hasCompactSupport')
+  greenConvolution_continuous S iG (greenPeriodize_continuous S hρ.smooth hρ.hasCompactSupport)
 
 private theorem integrable_radial_moving_green {X : Type*} [MeasurableSpace X] (μ : Measure X) [IsFiniteMeasure μ]
     {S : Lattice} {G : Cell → ℝ} (g : GreenLocalRepresentative S G) (hG : IsPeriodicGreen S G)
@@ -95,7 +94,7 @@ private theorem integrable_fixed_exterior_green {X : Type*} [MeasurableSpace X] 
 /-- Moving one tag against an arbitrary finite spectator distribution is absolutely
 integrable jointly. No independence of electrons is used. The analogous fixed energy is
 integrable whenever the distribution is supported off its electron poles. -/
-private theorem integrable_moving_tag {X : Type*} [MeasurableSpace X] (μ : Measure X) [IsFiniteMeasure μ]
+theorem integrable_moving_tag {X : Type*} [MeasurableSpace X] (μ : Measure X) [IsFiniteMeasure μ]
     {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) {n : ℕ}
     {G : Cell → ℝ} (g : GreenLocalRepresentative (Λ.supercell l hl) G) (hG : IsPeriodicGreen (Λ.supercell l hl) G)
     {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (z : Cell) {Q : X → SectorConfig n} (hQ : Measurable Q)

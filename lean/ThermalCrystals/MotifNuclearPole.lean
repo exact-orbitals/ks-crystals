@@ -1,18 +1,18 @@
-import ThermalCrystals.GreenLocalRepresentative
-import ThermalCrystals.NuclearCriticalPole
+module
 
-/-! # The actual primitive Ewald potential of a positive motif fails strong L³ -/
-noncomputable section
+public import ThermalCrystals.GreenLocalRepresentative
+public import ThermalCrystals.NuclearCriticalPole
+
+/-! The nuclear potential of a crystal is not in `L³` of the cell. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-private instance : μcell.IsAddHaarMeasure := by unfold μcell; infer_instance
-
-/-- The same primitive Green function is bounded below almost everywhere
-and fails the strong cubic test at its actual pole. -/
+/-- The periodic Green function is bounded below and is not in `L³`. -/
 theorem primitive_green_pole {Λ : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen Λ G)
-    (reg : GreenEuclideanRegularity) : (∃ K : ℝ, ∀ᵐ θ ∂μcell, 0 ≤ G θ + K) ∧ ¬ MemLp G 3 μcell := by
-  obtain ⟨g⟩ := green_local_regular reg hG
+    : (∃ K : ℝ, ∀ᵐ θ ∂μcell, 0 ≤ G θ + K) ∧ ¬ MemLp G 3 μcell := by
+  obtain ⟨g⟩ := green_local_regular hG
   let r := min 1 (greenInjectivityRadius Λ/2)
   have hrad := (greenInjectivityRadius_spec Λ).1
   have hr : 0 < r := lt_min zero_lt_one (by positivity)
@@ -28,7 +28,7 @@ theorem primitive_green_pole {Λ : Lattice} {G : Cell → ℝ} (hG : IsPeriodicG
     · linarith [lower θ hθ, le_max_left C (-g.value 0)]
   · intro cubic
     let μ := volume.restrict (ball (0 : Phys) r)
-    letI : IsFiniteMeasure μ := isFiniteMeasure_restrict.mpr measure_ball_lt_top.ne
+    let : IsFiniteMeasure μ := isFiniteMeasure_restrict.mpr measure_ball_lt_top.ne
     have lifted := lift_cubic_on_ball Λ cubic 0 hr₁
     have rem : MemLp (fun x => Λ.lift G x - 1/‖x‖) 3 μ := by
       apply MemLp.of_bound (lifted.aestronglyMeasurable.sub
@@ -41,14 +41,13 @@ theorem primitive_green_pole {Λ : Lattice} {G : Cell → ℝ} (hG : IsPeriodicG
       exact near x (norm_pos_iff.mpr hx₀) (mem_ball_zero_iff.mp hx).le
     exact cell_not_cubic_of_coulomb_expansion Λ one_ne_zero hr hr₁ rem cubic
 
-/-- Adding a lower bound makes every translated nuclear summand nonnegative.
-Membership of their finite sum in strong L³ would force membership of
-each translated positive charge times the primitive Green function. -/
+/-- The sum of the potentials of the nuclei is not in `L³`, since it is bounded below by one of
+its terms minus a constant. -/
 theorem motif_nuclear_not_cubic {Λ : Lattice} (M : NeutralMotif Λ) {G : Cell → ℝ}
-    (hG : IsPeriodicGreen Λ G) (reg : GreenEuclideanRegularity) : ¬ MemLp (nuclear Λ M G) 3 μcell := by
+    (hG : IsPeriodicGreen Λ G) : ¬ MemLp (nuclear Λ M G) 3 μcell := by
   classical
-  letI := M.fintypeSite
-  obtain ⟨⟨K,hK⟩,pole⟩ := primitive_green_pole hG reg
+  let := M.fintypeSite
+  obtain ⟨⟨K,hK⟩,pole⟩ := primitive_green_pole hG
   let s (i : M.Site) := toCell (toCoord Λ (M.site i))
   let F (i : M.Site) (x : Cell) := M.charge i * (G (x-s i) + K)
   have nonneg (i : M.Site) : ∀ᵐ x ∂μcell, 0 ≤ F i x := by
@@ -79,4 +78,4 @@ theorem motif_nuclear_not_cubic {Λ : Lattice} (M : NeutralMotif Λ) {G : Cell �
   simpa only [Function.comp_def,add_sub_cancel_right] using
     translated.comp_measurePreserving (measurePreserving_add_right μcell (s i))
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

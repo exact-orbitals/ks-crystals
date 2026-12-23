@@ -1,23 +1,26 @@
-import ThermalCrystals.WeightedShellAnchors
-import ThermalCrystals.WeightedShellMoment
+module
 
-/-! # The adaptive anchor kinetic residual
+public import ThermalCrystals.WeightedShellAnchors
+public import ThermalCrystals.WeightedShellMoment
 
-Choose one physical bank for both short-range and kinetic estimates. Sum
-the actual Fourier-mode replacements by Parseval, average over the
-disjoint anchors and sum over cubes. The remaining dyadic price is paid
-by a pure moment of the original Gibbs column.
--/
+/-!
+# The kinetic energy of the orbitals that replace an electron
 
-noncomputable section
+On each shell of the electron count, an electron near the point `y` is replaced by an electron in
+one of several orbitals with disjoint supports in a small cube. The sum over the Fourier modes is
+evaluated by Parseval's identity and averaged over the orbitals. The sum over the cubes and shells
+is bounded by a moment of the electron count. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
-namespace ThermalCrystals.PhysicalBoundary
-open WardShell TaggedHessian PhysicalSpectator RadialCountGate GateKinetic
+namespace ThermalCrystals.Interacting
+open CubePartition TaggedHessian Spectator RadialCountCutoff SmoothMultiplier
 
-/-- An integer power paying both the packed-anchor kinetic and density
-prices, including cube multiplicity and the Kᵐ weight. At m = 1 it is 13. -/
+/-- The power of the electron count that bounds the kinetic and density terms of the orbitals,
+with the weight `K^m`. -/
 def weightedShellDegree (m : ℕ) := max (4*m+9) (5*m+8)
 
+/-- The bound of the electron count on the shell `j`. -/
 def weightedShellCap (j : ℕ) : ℝ := 4*2^j
 
 theorem weightedShellCap_one_le (j : ℕ) : 1 ≤ weightedShellCap j := by
@@ -32,28 +35,28 @@ theorem weightedShellSpacing_bounds {K h₀ : ℝ} (hK : 1 ≤ K) (hh₀ : 0 < h
   exact ⟨div_pos pos (zero_lt_one.trans_le hK),
     (div_le_self pos.le hK).trans (div_le_self hh₀.le hr)⟩
 
-/-- The same normalized bank supplies the replacement modes, their kinetic
-prices and the averaged spatial density. -/
+/-- Orbitals for every shell, cube and spin, with bounds of their kinetic energy and their
+averaged density. -/
 structure WeightedShellBanks (S : Lattice) (y : Phys) (R h₀ A : ℝ) (m : ℕ) where
-  cube : ∀ (j : ℕ) (c : Index) (s : Fin 2),
+  cube : ∀ (j : ℕ) (c : FourierMode) (s : Fin 2),
     let h := weightedShellSpacing h₀ (weightedShellCap j) m
     WeightedCubeAnchors S s (y+center h c) h (8*2^j)
   kinetic : ∀ j c s i,
     let K := weightedShellCap j
     let h := weightedShellSpacing h₀ K m
     let Q := cube j c s
-    K^m * ((labels R h).card : ℝ) * ‖probeKinOp S (Q.g i) (Q.domain i)‖^2 ≤ A*K^(weightedShellDegree m)
+    K^m * ((labels R h).card : ℝ) * ‖kineticOrbital S (Q.g i) (Q.domain i)‖^2 ≤ A*K^(weightedShellDegree m)
   density : ∀ j c s, ∀ᵐ t ∂spaceSpinMeasure S,
     let K := weightedShellCap j
     let h := weightedShellSpacing h₀ K m
     K^m * ((labels R h).card : ℝ) * K^3 *
       (((8*2^j:ℕ):ℝ)⁻¹ * ∑ i, ‖(cube j c s).g i t‖^2) ≤ A*K^(weightedShellDegree m)
 
-/-- One price constant works for every centre, cell, shell and exponent. -/
+/-- Such orbitals exist, with one constant for every centre, lattice and exponent. -/
 theorem weighted_shell_banks_exist {R h₀ : ℝ} (hR : 0 ≤ R) (hh₀ : 0 < h₀) :
     ∃ A ≥ (0:ℝ), ∀ (S : Lattice) (y : Phys) (m : ℕ), 4*h₀ < greenInjectivityRadius S →
       Nonempty (WeightedShellBanks S y R h₀ A m) := by
-  obtain ⟨A,hA,family⟩ := weighted_shell_anchor_prices hR hh₀
+  obtain ⟨A,hA,family⟩ := weighted_shell_anchor_costs hR hh₀
   refine ⟨A,hA,?_⟩
   intro S y m fit
   choose bank kin dens using fun j c s => family S s y j m c fit
@@ -73,18 +76,17 @@ theorem weighted_shell_banks_exist {R h₀ : ℝ} (hR : 0 ≤ R) (hh₀ : 0 < h�
   exact ⟨⟨bank, fun j c s i => (kin j c s i).trans (bd j ek),
     fun j c s => (dens j c s).mono fun _ ht => ht.trans (bd j ed)⟩⟩
 
-/-- On one shell, the anchor kinetic work of a Gibbs column is the
-anchor-average of the squared replacement kets, summed over Fourier
-modes and cubes. The Kᵐ price is already included. -/
+/-- The kinetic energy of the replacing orbitals on one shell, averaged over the orbitals and
+summed over the Fourier modes and the cubes, with the weight `K^m`. -/
 def WeightedShellBanks.kineticWork {S : Lattice} {y : Phys} {R h₀ A : ℝ} {m N : ℕ}
     (Q : WeightedShellBanks S y R h₀ A m) (j : ℕ) (v : FermionSpace S N) : ℝ :=
   let K := weightedShellCap j
   let h := weightedShellSpacing h₀ K m
   ∑ c ∈ labels R h, K^m * ((((8*2^j : ℕ)) : ℝ)⁻¹ * ∑ k, ∑' e : Fin 2 × (Fin 3 → ℤ),
     ‖taggedReplacement S (cutoffPlaneWave S (shellCubeCutoff S (toCell (toCoord S y)) h c) e.1 e.2)
-      (probeKinOp S ((Q.cube j c e.1).g k) ((Q.cube j c e.1).domain k)) N v‖^2)
+      (kineticOrbital S ((Q.cube j c e.1).g k) ((Q.cube j c e.1).domain k)) N v‖^2)
 
-private theorem sum_le_of_card_mul {ι : Type*} (F : Finset ι) (f : ι → ℝ) {T : ℝ}
+theorem sum_le_of_card_mul {ι : Type*} (F : Finset ι) (f : ι → ℝ) {T : ℝ}
     (hT : 0 ≤ T) (bd : ∀ c ∈ F, (F.card : ℝ)*f c ≤ T) : ∑ c ∈ F, f c ≤ T := by
   by_cases empty : F = ∅
   · simpa [empty] using hT
@@ -93,19 +95,19 @@ private theorem sum_le_of_card_mul {ι : Type*} (F : Finset ι) (f : ι → ℝ)
   rw [← Finset.mul_sum, Finset.sum_const, nsmul_eq_mul] at le
   exact (mul_le_mul_iff_right₀ pos).mp le
 
-/-- Parseval and the fixed macroscopic patch bound all modes in one
-adaptive bank. This estimate applies to the shell-gated column itself. -/
+/-- This kinetic energy is bounded by a power of the electron count times the first moment of the
+count. -/
 theorem WeightedShellBanks.kineticWork_le {S : Lattice} {y : Phys} {R h₀ A : ℝ} {m N : ℕ}
     (Q : WeightedShellBanks S y R h₀ A m) (hh₀ : 0 < h₀) (hA : 0 ≤ A) (hN : 1 ≤ N)
     {a : ℝ} (ha : 0 < a) (cover : 3*(R+3*h₀) ≤ a) (fit : 2*a < greenInjectivityRadius S)
     (j : ℕ) (v : FermionSpace S N) :
     Q.kineticWork j v ≤ A*(weightedShellCap j)^(weightedShellDegree m) *
-      WardPilot.moment S (countWindow S y a) 1 v.val := by
+      WeightedDerivatives.moment S (countWindow S y a) 1 v.val := by
   let K := weightedShellCap j
   let h := weightedShellSpacing h₀ K m
   let L := labels R h
   let T := A*K^(weightedShellDegree m)
-  let mass := WardPilot.moment S (countWindow S y a) 1 v.val
+  let mass := WeightedDerivatives.moment S (countWindow S y a) 1 v.val
   have hmass : 0 ≤ mass := moment_nonneg _ _ _
   have hk := weightedShellCap_one_le j
   have pk : 0 < K := zero_lt_one.trans_le hk
@@ -115,7 +117,7 @@ theorem WeightedShellBanks.kineticWork_le {S : Lattice} {y : Phys} {R h₀ A : �
   let w := K^m * (L.card : ℝ)
   have pw : 0 < w := mul_pos (pow_pos pk _) (Nat.cast_pos.mpr (Finset.card_pos.mpr ⟨c,hc⟩))
   let θ := shellCubeCutoff S (toCell (toCoord S y)) h c
-  let g := fun (k : Fin (8*2^j)) (s : Fin 2) => probeKinOp S ((Q.cube j c s).g k) ((Q.cube j c s).domain k)
+  let g := fun (k : Fin (8*2^j)) (s : Fin 2) => kineticOrbital S ((Q.cube j c s).g k) ((Q.cube j c s).domain k)
   have hd (k s) : ‖g k s‖^2 ≤ T/w := (le_div_iff₀ pw).mpr (by
     rw [mul_comm _ w]; exact Q.kinetic j c s k)
   have hs := weightedShellSpacing_bounds hk hh₀ m
@@ -131,34 +133,34 @@ theorem WeightedShellBanks.kineticWork_le {S : Lattice} {y : Phys} {R h₀ A : �
     _ ≤ w*(T/w*mass) := mul_le_mul_of_nonneg_left avg pw.le
     _ = _ := by field_simp [pw.ne']
 
-/-- Finite Gibbs truncations of the full anchor kinetic residual are paid
-by the pure count moment on the fixed physical window. -/
-theorem weighted_gibbs_anchor_kinetic {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ} {l : ℕ} {hl : 1 ≤ l}
-    (B : GibbsCell M β l hl) (y : Phys) {R h₀ A a : ℝ} (hh₀ : 0 < h₀) (hA : 0 ≤ A) (ha : 0 < a)
+/-- The sum over the shells and over finitely many levels of the mixture is bounded by a
+moment of the electron count near `y`. -/
+theorem weighted_anchor_kinetic {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ} {l : ℕ} {hl : 1 ≤ l}
+    (B : StateMixture M β l hl) (y : Phys) {R h₀ A a : ℝ} (hh₀ : 0 < h₀) (hA : 0 ≤ A) (ha : 0 < a)
     (cover : 3*(R+3*h₀) ≤ a) (fit : 2*a < greenInjectivityRadius (Λ.supercell l hl))
     (m J : ℕ) (F : Finset ℕ) (Q : WeightedShellBanks (Λ.supercell l hl) y R h₀ A m) :
     let S := Λ.supercell l hl
-    let χ := physicalCountProfile S y ha
+    let χ := countProfile_cartesian S y ha
     let d := weightedShellDegree m
-    ∑ t ∈ Finset.range J, canonicalGibbs B.levels t *
-      ∑ j ∈ F, Q.kineticWork j (physicalShell S (M.q*l^3) χ.val j (B.fermionKet t)) ≤
-      (A*(5*8^d)) * ∑ t ∈ Finset.range J, canonicalGibbs B.levels t *
-        WardPilot.moment S (countWindow S y a) (d+1) (B.ψ t) := by
+    ∑ t ∈ Finset.range J, B.weight t *
+      ∑ j ∈ F, Q.kineticWork j (countShell S (M.q*l^3) χ.val j (B.fermionKet t)) ≤
+      (A*(5*8^d)) * ∑ t ∈ Finset.range J, B.weight t *
+        WeightedDerivatives.moment S (countWindow S y a) (d+1) (B.ψ t) := by
   intro S χ d
   have hN : 1 ≤ M.q*l^3 := Nat.one_le_iff_ne_zero.mpr (Nat.mul_ne_zero M.q_pos.ne' (by positivity))
   rw [Finset.mul_sum]
   refine Finset.sum_le_sum fun t _ => ?_
-  let v := fun j => physicalShell S (M.q*l^3) χ.val j (B.fermionKet t)
+  let v := fun j => countShell S (M.q*l^3) χ.val j (B.fermionKet t)
   have per := Finset.sum_le_sum (s := F) fun j _ => Q.kineticWork_le hh₀ hA hN ha cover fit j (v j)
   have sum : ∑ j ∈ F, Q.kineticWork j (v j) ≤
-      A * ∑ j ∈ F, (weightedShellCap j)^d * WardPilot.moment S (countWindow S y a) 1 (v j).val := by
+      A * ∑ j ∈ F, (weightedShellCap j)^d * WeightedDerivatives.moment S (countWindow S y a) 1 (v j).val := by
     rw [Finset.mul_sum]
     simpa only [mul_assoc] using per
-  have price := shell_moment_price_sum S y ha fit d F (B.fermionKet t)
-  have total := sum.trans (mul_le_mul_of_nonneg_left price hA)
-  exact (mul_le_mul_of_nonneg_left total (canonicalGibbs_pos B.levels t).le).trans_eq (by
-    let P := WardPilot.moment S (countWindow S y a) (d+1) (B.ψ t)
-    change canonicalGibbs B.levels t * (A * (5*8^d * P)) = (A*(5*8^d)) * (canonicalGibbs B.levels t * P)
+  have moment := shell_moment_weight_sum S y ha fit d F (B.fermionKet t)
+  have total := sum.trans (mul_le_mul_of_nonneg_left moment hA)
+  exact (mul_le_mul_of_nonneg_left total (B.weight_nonneg t)).trans_eq (by
+    let P := WeightedDerivatives.moment S (countWindow S y a) (d+1) (B.ψ t)
+    change B.weight t * (A * (5*8^d * P)) = (A*(5*8^d)) * (B.weight t * P)
     ring)
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

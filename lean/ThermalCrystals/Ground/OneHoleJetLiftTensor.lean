@@ -1,25 +1,19 @@
-import ThermalCrystals.Ground.LiftPhysicalModeEnergyEquation
-import ThermalCrystals.Ground.PhysicalLiftedCuspSourceTest
-import ThermalCrystals.Ground.OneHoleJetRowHolds
-import ThermalCrystals.Ground.PhysicalEulerScalarKinetic
-import ThermalCrystals.Ground.PhysicalParentPoleTensor
+module
 
-/-! # Read the single-tag Coulomb equation as a real physical tensor law
+public import ThermalCrystals.Ground.LiftModeEnergyEquation
+public import ThermalCrystals.Ground.LiftedCuspSourceTest
+public import ThermalCrystals.Ground.OneTagRowExists
+public import ThermalCrystals.Ground.EulerScalarKinetic
+public import ThermalCrystals.Ground.ParentPoleTensor
 
-Work before the one-tag chart's multiplication of evaluation by √2. The
-kinetic coefficient is then 1/2. The right side contains the positive pole
-and the regular forcing (shift times the value minus the displacement).
--/
+/-! In the one-tag Coulomb equation the real kinetic coefficient is 1/2 and the forcing is the pole
+plus the shift and regular increment. -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter
 open scoped ContDiff InnerProductSpace
 namespace ThermalCrystals.Ground
-open LiftRegularity ColumnEngine
-open private weakGradient_comp from ThermalCrystals.Ground.GenericConormalTagFormEquation
-open private integral_inner_test from ThermalCrystals.Ground.PhysicalEulerScalarKinetic
-open private readKinetic from ThermalCrystals.Ground.LiftPhysicalModeEnergyEquation
-open private test_smul_int from ThermalCrystals.Ground.PhysicalLiftedCuspSourceTest
+open LiftRegularity ColumnRegularity
 attribute [local instance] InnerProductSpace.complexToReal
 
 variable {F H : Type*} [NormedAddCommGroup F] [InnerProductSpace ℂ F] [CompleteSpace F]
@@ -55,19 +49,19 @@ private theorem oneHole_tag_action (Z : ℝ) (P : Column 3 H) (g : Fin 3 → Col
   rw [pole] at raw
   simp only [Complex.sub_re, Complex.smul_re, smul_eq_mul, Complex.re_sum, term,
     integral_inner_test v (parentPrimaryPole Z P) sm.continuous cp] at raw
-  rw [readKinetic φ sm cp g v]
+  rw [kinetic_eq φ sm cp g v]
   exact raw
 
 omit [TopologicalSpace.SeparableSpace H] in
+omit [CompleteSpace H] in
 private theorem oneHole_pair_integrable (u : Column 3 H) (v : H) {φ : Phys → ℝ}
     (sm : ContDiff ℝ ∞ φ) (cp : HasCompactSupport φ) :
     Integrable (fun x => φ x • inner ℂ v (u x)) := by
   have h := (innerSL ℂ v).integrable_comp (test_smul_int (Lp.memLp u) sm.continuous cp)
   exact h.congr (ae_of_all _ fun x => (innerSL ℂ v).map_smul_of_tower (φ x) (u x))
 
-/-- The original tested equation suffices once the displacement has been
-identified on the test support. No equation for the cut column outside the
-plateau, or second derivative of that column, is required. -/
+/-- On the test support the one-hole tested equation gives the real tensor identity once the
+displacement multiplier is identified. -/
 theorem oneHole_tensor_of_tested (Z : ℝ) (u : Column 3 F) (P A : Column 3 H)
     (g : Fin 3 → Column 3 H) (weak : HasHilbertWeakGradientN P (fun i => g i))
     (z : F) (v : H) (y : Phys → H) (R : Phys → ℂ) {φ : Phys → ℝ}

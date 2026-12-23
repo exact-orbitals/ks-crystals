@@ -1,14 +1,14 @@
-import ThermalCrystals.Ground.TwoHoleExteriorMultiplier
+module
 
-/-! # The regularized physical increment as a smooth compact-exterior multiplier -/
+public import ThermalCrystals.Ground.TwoHoleExteriorMultiplier
 
-noncomputable section
+/-! # The regularized increment as a smooth compact-exterior multiplier -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ContDiff Topology
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private greenProjection_openQuotient greenProjection_add greenProjection_zero from ThermalCrystals.GreenLocalRepresentative
-open private moving_green from ThermalCrystals.Ground.TwoHoleExteriorMultiplier
+open Interacting
 
 private theorem lifted_green {D : Type*} [NormedAddCommGroup D] [NormedSpace ℝ D]
     {S : Lattice} {G : Cell → ℝ} (g : GreenLocalRepresentative S G) (θ : Cell)
@@ -30,6 +30,7 @@ section
 variable {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l)
 local notation "S" => Λ.supercell l hl
 
+/-- The regular nuclear contribution to the one-tag increment. -/
 private def nuclearPart {G : Cell → ℝ} (g : GreenLocalRepresentative S G) (c : Cell) (x : Phys) : ℝ :=
   letI := M.fintypeSite
   ∑ j : Fin 3 → Fin l, ∑ t : M.Site, M.charge t *
@@ -74,7 +75,7 @@ private theorem nuclearPart_smooth {G : Cell → ℝ} (g : GreenLocalRepresentat
     simp_rw [eq]
     exact lifted_green g _ contDiff_id (fun x hx => eq x ▸ clear x (mem_ball_zero_iff.mp hx) j t h)
 
-private theorem oneTag_model {n : ℕ} {G : Cell → ℝ} (hG : IsPeriodicGreen S G) (g : GreenLocalRepresentative S G)
+theorem oneTag_model {n : ℕ} {G : Cell → ℝ} (hG : IsPeriodicGreen S G) (g : GreenLocalRepresentative S G)
     (X Y c : Cell) (δ : ℝ) {a : ℝ} (ha : 0<a) (inj : a ≤ greenInjectivityRadius S)
     (clear : ∀ x : Phys, ‖x‖<a → ∀ q : twoHoleExteriorSet n X Y δ, ∀ i, TorusDistGe S a ((q.val i).1-(c+greenProjection S x)))
     (hn : ∀ x : Phys, ‖x‖<a → ∀ j t, nucleusCell M l hl j t ≠ c → (c+greenProjection S x)-nucleusCell M l hl j t ≠ 0) :
@@ -105,24 +106,10 @@ private theorem oneTag_model {n : ℕ} {G : Cell → ℝ} (hG : IsPeriodicGreen 
   simp only [greenProjection_zero,add_zero,twoHoleOneTagIncrement]
   ring
 
-
 end
 
-open private packet_pair_clearance from ThermalCrystals.Ground.TwoHoleFormLower
-open private torusDist_of_notMem_packet from ThermalCrystals.Ground.TwoHoleExteriorEnergy
 
-private theorem separated_coordinate_zero (P : (Phys × Phys) →L[ℝ] Phys) {f : Phys → ℝ}
-    {a : ℝ} (hf : ContDiffOn ℝ ∞ f (ball 0 a)) {z : Phys × Phys} (hz : P z ∈ ball 0 a)
-    {d : ℕ} (t : Fin d → Phys × Phys) (j : Fin d) (zero : P (t j) = 0) :
-    iteratedFDeriv ℝ d (f ∘ P) z t = 0 := by
-  have open' : IsOpen (P ⁻¹' ball 0 a) := isOpen_ball.preimage P.continuous
-  have smooth := hf.comp_continuousLinearMap P
-  have eq := P.iteratedFDerivWithin_comp_right hf isOpen_ball.uniqueDiffOn open'.uniqueDiffOn hz (i := d) (by simp)
-  rw [iteratedFDerivWithin_eq_iteratedFDeriv open'.uniqueDiffOn ((smooth.contDiffAt (open'.mem_nhds hz)).of_le (by simp)) hz] at eq
-  rw [eq,ContinuousMultilinearMap.compContinuousLinearMap_apply]
-  exact ContinuousMultilinearMap.map_coord_zero _ j zero
-
-/-- On a physical patch fixed before the cell size and ensemble, the actual Coulomb increment
+/-- On a physical patch fixed before the cell size and ensemble, the Coulomb increment
 is smooth in the supremum norm on all remaining configurations outside the two holes. -/
 theorem exists_twoHole_compact_multiplier {Λ : Lattice} (M : NeutralMotif Λ) {c R : Phys} (hne : c ≠ R) :
     ∃ δ₀ : ℝ, 0<δ₀ ∧ ∀ δ : ℝ, 0<δ → δ≤δ₀ → ∃ a : ℝ, 0<a ∧ ∃ L₀ : ℕ, ∀ l hl, L₀≤l →
@@ -132,11 +119,7 @@ theorem exists_twoHole_compact_multiplier {Λ : Lattice} (M : NeutralMotif Λ) {
     let X := greenProjection S c
     let Y := greenProjection S R
     ∃ F : Phys × Phys → C(twoHoleExteriorSet n X Y (δ/(l:ℝ)),ℝ), ContDiffOn ℝ ∞ F (ball 0 a) ∧
-      (∀ z ∈ ball 0 a, ∀ q : twoHoleExteriorSet n X Y (δ/(l:ℝ)), F z q = E.twoHolePotentialIncrement hN g X Y z q.val) ∧
-      ∀ z ∈ ball 0 a, ∀ q : twoHoleExteriorSet n X Y (δ/(l:ℝ)), ∀ d (t : Fin d → Phys × Phys),
-        (∃ i, (t i).1=0) → (∃ j, (t j).2=0) →
-        iteratedFDeriv ℝ d (fun w => E.twoHolePotentialIncrement hN g X Y w q.val) z t =
-          iteratedFDeriv ℝ d (fun w : Phys × Phys => twoHoleSelectedPairIncrement g X Y w.1 w.2) z t := by
+      (∀ z ∈ ball 0 a, ∀ q : twoHoleExteriorSet n X Y (δ/(l:ℝ)), F z q = E.twoHolePotentialIncrement hN g X Y z q.val) := by
   obtain ⟨d,hd,L₁,gap⟩ := eventually_dist_twoHoleProjection_ge Λ hne
   obtain ⟨dc,hdc,sc⟩ := exists_crystalNucleus_clearance M c
   obtain ⟨dR,hdR,sR⟩ := exists_crystalNucleus_clearance M R
@@ -161,9 +144,9 @@ theorem exists_twoHole_compact_multiplier {Λ : Lattice} (M : NeutralMotif Λ) {
       TorusDistGe S a ((q.val i).1-(X+greenProjection S x)) ∧ TorusDistGe S a ((q.val i).1-(Y+greenProjection S y)) := by
     have ex : dist (c+x) c ≤ a := by simpa [dist_eq_norm] using hx.le
     have ey : dist (R+y) R ≤ a := by simpa [dist_eq_norm] using hy.le
-    have h := twoHoleSupport_excludes_packets (p := (0,0,0,q.val)) hl ex ey fit fit q.property i
+    have h := twoHoleSupport_excludes_orbitals (p := (0,0,0,q.val)) hl ex ey fit fit q.property i
     simpa only [greenProjection_add] using And.intro
-      (torusDist_of_notMem_packet (p := q.val i) h.1) (torusDist_of_notMem_packet (p := q.val i) h.2)
+      (torusDist_of_notMem_orbital (p := q.val i) h.1) (torusDist_of_notMem_orbital (p := q.val i) h.2)
   have zero : ‖(0:Phys)‖<a := by simpa
   obtain ⟨A,hA,eA⟩ := oneTag_model M l hl E.cell.green_eq g X Y X (δ/(l:ℝ)) ha hi
     (fun x hx q i => (geom x 0 hx zero q i).1) (fun x hx j t h => by
@@ -177,7 +160,7 @@ theorem exists_twoHole_compact_multiplier {Λ : Lattice} (M : NeutralMotif Λ) {
   have coords (z : Phys × Phys) (hz : z ∈ U) : ‖z.1‖<a/4 ∧ ‖z.2‖<a/4 :=
     max_lt_iff.mp (mem_ball_zero_iff.mp hz)
   have eq (z : Phys × Phys) : (Y+greenProjection S z.2)-(X+greenProjection S z.1) =
-      Y-X+greenProjection S (z.2-z.1) := by rw [PhysicalBoundary.greenProjection_sub];abel
+      Y-X+greenProjection S (z.2-z.1) := by rw [greenProjection_sub];abel
   have hP : ContDiffOn ℝ ∞ (fun z : Phys × Phys => twoHoleSelectedPairIncrement g X Y z.1 z.2) U := by
     have eq' : (fun z : Phys × Phys => twoHoleSelectedPairIncrement g X Y z.1 z.2) =
         fun z => g.value (Y-X+greenProjection S (z.2-z.1))-g.value (Y-X) := by
@@ -196,39 +179,14 @@ theorem exists_twoHole_compact_multiplier {Λ : Lattice} (M : NeutralMotif Λ) {
            _ ≤ dist X Y := gap l hl ((le_max_left ..).trans large)
     have ex : dist (c+z.1) c ≤ a := by simpa [dist_eq_norm] using (show ‖z.1‖≤a by linarith [xy.1])
     have ey : dist (R+z.2) R ≤ a := by simpa [dist_eq_norm] using (show ‖z.2‖≤a by linarith [xy.2])
-    have hc := packet_pair_clearance (disjoint_twoHolePacketSet ex ey fit fit sep)
+    have hc := orbital_pair_clearance (disjoint_twoHoleOrbitalSupport ex ey fit fit sep)
     simpa only [greenProjection_add] using hc.ne_zero (show 0 < a+a by positivity)
-  refine ⟨fun z => A z.1+B z.2+twoHoleSelectedPairIncrement g X Y z.1 z.2 • (1:C(K,ℝ)),?_,?_,?_⟩
+  refine ⟨fun z => A z.1+B z.2+twoHoleSelectedPairIncrement g X Y z.1 z.2 • (1:C(K,ℝ)),?_,?_⟩
   · exact ((hA.comp contDiff_fst.contDiffOn (fun z hz => mem_ball_zero_iff.mpr (coords z hz).1)).add
       (hB.comp contDiff_snd.contDiffOn (fun z hz => mem_ball_zero_iff.mpr (coords z hz).2))).add (hP.smul contDiffOn_const)
   · intro z hz q
     rw [E.twoHolePotentialIncrement_split]
     change A z.1 q+B z.2 q+_*1=_
     rw [eA _ (coords z hz).1,eB _ (coords z hz).2,mul_one]
-
-  · intro z hz q d t ⟨i,hi⟩ ⟨j,hj⟩
-    let f (x : Phys) := A x q
-    let h (y : Phys) := B y q
-    let P (w : Phys × Phys) := twoHoleSelectedPairIncrement g X Y w.1 w.2
-    let π₁ := ContinuousLinearMap.fst ℝ Phys Phys
-    let π₂ := ContinuousLinearMap.snd ℝ Phys Phys
-    let ev : C(K,ℝ) →L[ℝ] ℝ := ContinuousMap.evalCLM ℝ q
-    have sf : ContDiffOn ℝ ∞ f (ball 0 (a/4)) := ev.contDiff.comp_contDiffOn hA
-    have sh : ContDiffOn ℝ ∞ h (ball 0 (a/4)) := ev.contDiff.comp_contDiffOn hB
-    have near : (fun w => E.twoHolePotentialIncrement hN g X Y w q.val) =ᶠ[𝓝 z] (f ∘ π₁ + h ∘ π₂) + P := by
-      filter_upwards [isOpen_ball.mem_nhds hz] with w hw
-      rw [E.twoHolePotentialIncrement_split]
-      change _ = A w.1 q+B w.2 q+_
-      rw [eA _ (coords w hw).1,eB _ (coords w hw).2]
-    have h₁ : π₁ z ∈ ball 0 (a/4) := mem_ball_zero_iff.mpr (coords z hz).1
-    have h₂ : π₂ z ∈ ball 0 (a/4) := mem_ball_zero_iff.mpr (coords z hz).2
-    have d₁ : ContDiffAt ℝ d (f ∘ π₁) z := ((sf.contDiffAt (isOpen_ball.mem_nhds h₁)).comp z π₁.contDiff.contDiffAt).of_le (by simp)
-    have d₂ : ContDiffAt ℝ d (h ∘ π₂) z := ((sh.contDiffAt (isOpen_ball.mem_nhds h₂)).comp z π₂.contDiff.contDiffAt).of_le (by simp)
-    have dP : ContDiffAt ℝ d P z := (hP.contDiffAt (isOpen_ball.mem_nhds hz)).of_le (by simp)
-    have d₁₂ : ContDiffAt ℝ d (f ∘ π₁ + h ∘ π₂) z := d₁.add d₂
-    rw [(near.iteratedFDeriv ℝ d).eq_of_nhds,iteratedFDeriv_add_apply d₁₂ dP,iteratedFDeriv_add_apply d₁ d₂]
-    simp only [add_apply,separated_coordinate_zero π₁ sf h₁ t i hi,
-      separated_coordinate_zero π₂ sh h₂ t j hj,zero_add]
-    rfl
 
 end ThermalCrystals.Ground

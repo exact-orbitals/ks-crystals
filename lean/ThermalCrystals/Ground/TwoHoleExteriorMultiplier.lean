@@ -1,21 +1,21 @@
-import ThermalCrystals.Ground.TwoHolePotentialIncrement
+module
+
+public import ThermalCrystals.Ground.TwoHolePotentialIncrement
 
 /-! # Smooth electronic multiplication on the common compact exterior -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ContDiff Convolution Topology
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private greenProjection_openQuotient greenProjection_add from ThermalCrystals.GreenLocalRepresentative
-open private green_mean_minus from ThermalCrystals.Ground.TwoHoleRadialMean
-open private exterior_shift from ThermalCrystals.Ground.TwoHoleEwaldShift
+open Interacting
 
 /-- Remaining configurations in the common two-hole exterior. The compact topology is for
 the spectator positions and spins, without the independent ensemble summation index. -/
 def twoHoleExteriorSet (n : ℕ) (c R : Cell) (δ : ℝ) : Set (SectorConfig n) :=
   {q | ∀ i, 2*δ ≤ dist c (q i).1 ∧ 2*δ ≤ dist R (q i).1}
 
+/-- The common two-hole exterior is a closed set of spectator configurations. -/
 theorem isClosed_twoHoleExteriorSet (n : ℕ) (c R : Cell) (δ : ℝ) : IsClosed (twoHoleExteriorSet n c R δ) := by
   change IsClosed {q : SectorConfig n | ∀ i, 2*δ ≤ dist c (q i).1 ∧ 2*δ ≤ dist R (q i).1}
   simp only [ofPred_forall,ofPred_and]
@@ -25,7 +25,7 @@ theorem isClosed_twoHoleExteriorSet (n : ℕ) (c R : Cell) (δ : ℝ) : IsClosed
 instance (n : ℕ) (c R : Cell) (δ : ℝ) : CompactSpace (twoHoleExteriorSet n c R δ) :=
   isCompact_iff_compactSpace.mp (isClosed_twoHoleExteriorSet n c R δ).isCompact
 
-private theorem moving_green {K : Type*} [TopologicalSpace K] [CompactSpace K]
+theorem moving_green {K : Type*} [TopologicalSpace K] [CompactSpace K]
     {Λ : Lattice} (l : ℕ) (hl : 1 ≤ l) {G : Cell → ℝ} (hG : IsPeriodicGreen (Λ.supercell l hl) G)
     (g : GreenLocalRepresentative (Λ.supercell l hl) G) (θ : K → Cell) (hθ : Continuous θ) {a : ℝ} (ha : 0<a)
     (clear : ∀ x : Phys, ‖x‖<a → ∀ q, TorusDistGe (Λ.supercell l hl) a (θ q-greenProjection (Λ.supercell l hl) x)) :
@@ -54,7 +54,7 @@ private theorem moving_green {K : Type*} [TopologicalSpace K] [CompactSpace K]
   let B := f ⋆[L,volume] ρ
   let m := pointShortMass ρ/S.vol
   refine ⟨fun x => B x - ContinuousMap.const K m,
-    (hρ.hasCompactSupport'.contDiff_convolution_right L iF.locallyIntegrable hρ.smooth).sub contDiff_const,?_⟩
+    (hρ.hasCompactSupport.contDiff_convolution_right L iF.locallyIntegrable hρ.smooth).sub contDiff_const,?_⟩
   intro x hx q
   have eq (t : Phys) : L (f t) (ρ (x-t)) q = ρ (t-x)*P t q := by
     have even : ρ (x-t) = ρ (t-x) := hρ.radial _ _ (norm_sub_rev ..)
@@ -69,7 +69,7 @@ private theorem moving_green {K : Type*} [TopologicalSpace K] [CompactSpace K]
       rw [show f t = H t from indicator_of_mem (mem_closedBall_zero_iff.mpr ht.le) _, heval t (by linarith)]
   have hb : B x q = ∫ t, ρ (t-x)*P t q := by
     change (∫ t, L (f t) (ρ (x-t))) q = _
-    rw [ContinuousMap.integral_apply (hρ.hasCompactSupport'.convolutionExists_right L iF.locallyIntegrable hρ.smooth.continuous x)]
+    rw [ContinuousMap.integral_apply (hρ.hasCompactSupport.convolutionExists_right L iF.locallyIntegrable hρ.smooth.continuous x)]
     exact integral_congr_ae (ae_of_all _ eq)
   have em := (green_mean_minus g hG hρ (θ q-greenProjection S x)).2
   rw [integral_twoHoleRadialLaw hρ] at em

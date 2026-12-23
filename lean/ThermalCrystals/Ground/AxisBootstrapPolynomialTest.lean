@@ -1,13 +1,16 @@
-import ThermalCrystals.Ground.AxisBootstrapSourceTest
-import ThermalCrystals.Ground.AxisBootstrapHomogeneous
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapSourceTest
+public import ThermalCrystals.Ground.AxisBootstrapHomogeneous
 
 /-! # Testing the individual homogeneous terms of the reconstructed solution -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff Asymptotics
 namespace ThermalCrystals.Ground.AxisBootstrap
 
+/-- The scaled integral of a little-o remainder has the same order in the scale. -/
 theorem remainder_test {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {F : Chart d → E} {β : ℝ} (hβ : 0≤β) (hF : F =o[𝓝 0] fun w => radius w^β)
     (η : Chart d → ℝ) {C : ℝ} (hC : 0≤C) (hη : ∀ z, ‖η z‖≤C) :
@@ -52,6 +55,7 @@ theorem polynomial_continuous {d : ℕ} {E : Type*} [NormedAddCommGroup E] [Norm
     (P : FormalMultilinearSeries ℝ (Chart d) E) (m : ℕ) : Continuous (polynomial P m) :=
   continuous_finsetSum _ fun k _ => (homogeneousTerm_smooth P k).continuous
 
+/-- Testing a scaled polynomial separates its homogeneous coefficients. -/
 theorem polynomial_test {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (P : FormalMultilinearSeries ℝ (Chart d) E) (m : ℕ) {η : Chart d → ℝ} (hη : Continuous η) (t : ℝ) :
     (∫ z in ball 0 2, η z • polynomial P m (t•z)) =

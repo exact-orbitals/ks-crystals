@@ -1,13 +1,16 @@
-import ThermalCrystals.Ground.AxisBootstrapLaplacian
-import Mathlib.Analysis.Calculus.ParametricIntegral
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapLaplacian
+public import Mathlib.Analysis.Calculus.ParametricIntegral
 
 /-! # Differentiating compact parameter averages in the physical chart coordinates -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
 
+/-- The directional derivative with respect to the chart coordinates at a fixed scalar parameter. -/
 private def parameterD {d : ℕ} (F : Chart d × ℝ → ℝ) (v : Chart d) (p : Chart d × ℝ) :=
   fderiv ℝ F p (v,0)
 

@@ -1,68 +1,82 @@
-import ThermalCrystals.Ground.OneHoleJetLiftModeGain
+module
 
-/-! # Order-indexed gain for one projected resolvent
+public import ThermalCrystals.Ground.LiftDriftSource
+public import ThermalCrystals.Ground.OneHoleJetLiftPoleStep
 
-All norms are on individual ordered words. Differentiating the equation
-before using the last two graph estimates makes the factor independent
-of the number of source derivatives.
--/
+/-! # Bounded ordered derivatives and inverse powers of the radius
 
-noncomputable section
+`OneHoleModeOrder s u B` bounds every ordered weak derivative of `u` through order `s` by `B`,
+and `OneHoleLocalPole k u B` bounds the column `|x|⁻ᵏ u` by `B`. Hardy's inequality gives the
+first inverse power from one derivative. -/
+
+@[expose] public noncomputable section
 open MeasureTheory
 open scoped InnerProductSpace
 namespace ThermalCrystals.Ground.LiftRegularity
-open private mode_gain_step mode_gain_law mode_gain_norm mode_gain_grad mode_gain_value from
-  ThermalCrystals.Ground.OneHoleJetLiftModeGain
 
-variable {n : ℕ} {F H : Type*}
-    [NormedAddCommGroup F] [InnerProductSpace ℝ F] [CompleteSpace F]
-    [NormedAddCommGroup H] [InnerProductSpace ℝ H] [CompleteSpace H]
+section Order
 
-/-- Every ordered weak column, including the empty word, has the same
-bound. The witnesses are L² classes and so require no pointwise choice. -/
+variable {n : ℕ} {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H] [CompleteSpace H]
+
+/-- All ordered weak derivatives, including the empty derivative, have L² norm at most B. -/
 def OneHoleModeOrder : ℕ → Column n H → ℝ → Prop
   | 0, f, B => ‖f‖ ≤ B
   | s+1, f, B => ‖f‖ ≤ B ∧ ∃ g : Fin n → Column n H,
       HasHilbertWeakGradientN f (fun i => g i) ∧ ∀ i, OneHoleModeOrder s (g i) B
 
-/-- Gain exactly two orders at a cost of four per resolvent, independent
-of the input order, cell and dimension. -/
-theorem oneHole_mode_resolvent_order (I : F →L[ℝ] H) (inj : Function.Injective I)
-    (hI : ∀ y, ‖I y‖ ≤ ‖y‖) (s : ℕ) (w : energyGraph n I) (G : Column n H)
-    (law : ∀ θ, inner ℝ w θ = inner ℝ G (energyValue I θ))
-    {B : ℝ} (src : OneHoleModeOrder s G B) :
-    OneHoleModeOrder (s+2) (energyValue I w) (4*B) := by
-  induction s generalizing w G with
-  | zero =>
-    change ‖G‖ ≤ B at src
-    have pos := (norm_nonneg _).trans src
-    have bw := (mode_gain_norm I hI w G law).trans src
-    change OneHoleModeOrder (1+1) (energyValue I w) (4*B)
-    rw [OneHoleModeOrder]
-    refine ⟨by linarith [mode_gain_value I hI w],fun i => energyGradient I i w,
-      energyValue_gradient I w,?_⟩
-    intro i
-    obtain ⟨z,eq,bd⟩ := mode_gain_step I w G law i
-    rw [OneHoleModeOrder]
-    refine ⟨by linarith [mode_gain_grad I w i],fun j => energyGradient I j z,?_,?_⟩
-    · exact Eq.subst (motive := fun f : Column n H =>
-        HasHilbertWeakGradientN f (fun j => energyGradient I j z)) eq (energyValue_gradient I z)
-    · intro j
-      change ‖energyGradient I j z‖ ≤ 4*B
-      linarith [mode_gain_grad I z j]
+omit [CompleteSpace H] in
+theorem oneHole_order_of_jet {p : ℕ} {J : List (Fin n) → Euclid n → H}
+    (jet : IsHilbertSobolevJet p J) {B : ℝ}
+    (bound : ∀ w : List (Fin n), w.length ≤ p → ‖jetColumn (J w)‖ ≤ B)
+    (s : ℕ) (w : List (Fin n)) (le : s + w.length ≤ p) :
+    OneHoleModeOrder s (jetColumn (J w)) B := by
+  induction s generalizing w with
+  | zero => exact bound w (by omega)
   | succ s ih =>
-    rw [OneHoleModeOrder] at src
-    obtain ⟨cap,dG,g,lower⟩ := src
-    have pos := (norm_nonneg _).trans cap
-    have bw := (mode_gain_norm I hI w G law).trans cap
-    choose z eq _bd using mode_gain_step I w G law
-    have nextLaw := mode_gain_law I inj w z eq G dG g law
-    change OneHoleModeOrder ((s+2)+1) (energyValue I w) (4*B)
     rw [OneHoleModeOrder]
-    refine ⟨by linarith [mode_gain_value I hI w],fun i => energyGradient I i w,
-      energyValue_gradient I w,?_⟩
-    intro i
-    exact Eq.subst (motive := fun f : Column n H => OneHoleModeOrder (s+2) f (4*B))
-      (eq i) (ih (z i) (dG i) (nextLaw i) (lower i))
+    refine ⟨bound w (by omega),fun i => jetColumn (J (i::w)),
+      jetColumn_gradient jet w (by omega),fun i => ih _ ?_⟩
+    rw [List.length_cons]
+    omega
+
+variable {s : ℕ} {u v : Column n H} {B C : ℝ}
+
+omit [CompleteSpace H] in
+theorem oneHole_order_down (h : OneHoleModeOrder (s+1) u B) :
+    OneHoleModeOrder s u B := by
+  induction s generalizing u with
+  | zero =>
+    rw [OneHoleModeOrder] at h
+    exact h.1
+  | succ s ih =>
+    rw [OneHoleModeOrder] at h ⊢
+    obtain ⟨b,g,w,d⟩ := h
+    exact ⟨b,g,w,fun i => ih (d i)⟩
+
+omit [CompleteSpace H] in
+theorem oneHole_order_mass (o : OneHoleModeOrder s u B) : ‖u‖ ≤ B := by
+  cases s with
+  | zero => exact o
+  | succ s => rw [OneHoleModeOrder] at o; exact o.1
+
+end Order
+
+attribute [local instance] InnerProductSpace.complexToReal
+
+variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
+    [TopologicalSpace.SeparableSpace H]
+variable {B : ℝ} {u : Column 3 H}
+
+/-- The column `|x|⁻ᵏ u` is square integrable with norm at most `B`. -/
+def OneHoleLocalPole (k : ℕ) (u : Column 3 H) (B : ℝ) : Prop :=
+  ∃ y : Column 3 H, ‖y‖ ≤ B ∧ ∀ᵐ x ∂volume, y x = (‖x‖⁻¹ ^ k) • u x
+
+theorem localPole_one (o : OneHoleModeOrder 1 u B) :
+    OneHoleLocalPole 1 u (oneHoleHardyBound 1 B) := by
+  rw [OneHoleModeOrder] at o
+  refine ⟨_,oneHole_primary_hardy 1 u o.2,?_⟩
+  obtain ⟨_,g,w,_⟩ := o
+  filter_upwards [parentPrimaryPole_ae 1 u g w] with x h
+  rw [h,one_smul,pow_one]
 
 end ThermalCrystals.Ground.LiftRegularity

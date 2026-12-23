@@ -1,13 +1,21 @@
-import ThermalCrystals.PhysicalBoundary
-import ThermalCrystals.BoxSlaterDeterminant
+module
 
-/-! # Localized spatial rows in the physical fermion spin trace -/
-noncomputable section
+public import ThermalCrystals.PeriodicGreenSymbol
+public import ThermalCrystals.SectorKinetic
+public import ThermalCrystals.CanonicalGibbsWeights
+public import ThermalCrystals.BoxSlaterDeterminant
+
+/-! Slater determinants of real orbitals with a spin for each orbital, as functions in the
+`N`-electron space. They are normalized, lie in the spin sector of their number of up spins, and
+are in `H²` for smooth orbitals, with the sum of the orbital kinetic energies as kinetic energy.
+-/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ENNReal
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-/-- Attach a spin to each spatial row of a real Slater determinant. -/
+/-- The `i`-th orbital with spin `sᵢ`. -/
 def spinRow {N : ℕ} (f : Fin N → C(Cell,ℝ)) (s : Fin N → Fin 2)
     (i : Fin N) (z : Cell × Fin 2) : ℝ := if z.2 = s i then f i z.1 else 0
 
@@ -32,6 +40,7 @@ theorem spinRow_inner (S : Lattice) {N : ℕ} (f : Fin N → C(Cell,ℝ))
   · subst j; simp [w,integral_fintype]
   · simp [hij]
 
+/-- The normalized Slater determinant of the orbitals `f` with spins `s`. -/
 def localizedSlater {N : ℕ} (f : Fin N → C(Cell,ℝ)) (s : Fin N → Fin 2) :
     C(SectorConfig N, ℂ) where
   toFun x := (boxSlater (spinRow f s) x : ℂ)
@@ -61,6 +70,7 @@ private theorem count_on_support {N : ℕ} (f : Fin N → C(Cell,ℝ)) (s : Fin 
   simp_rw [e]
   exact Equiv.sum_comp σ (fun i => if s i = 0 then (1:ℕ) else 0)
 
+/-- The determinant lies in the sector with as many up spins as there are in `s`. -/
 theorem localizedSlater_spinSector (S : Lattice) {N : ℕ} (f : Fin N → C(Cell,ℝ))
     (s : Fin N → Fin 2) :
     continuousSectorLp S (localizedSlater f s) ∈
@@ -92,6 +102,7 @@ theorem localizedSlater_spinSector (S : Lattice) {N : ℕ} (f : Fin N → C(Cell
     exact_mod_cast (by_contra (fun h => hn (count_on_support f s x h)) :
       boxSlater (spinRow f s) x = 0)
 
+/-- For orthonormal orbitals the determinant is normalized. -/
 theorem localizedSlater_unit (S : Lattice) {N : ℕ} (f : Fin N → C(Cell,ℝ))
     (s : Fin N → Fin 2)
     (horth : ∀ i j, (∫ x, f i x * f j x ∂cellMeasure S) = if i=j then 1 else 0) :
@@ -117,6 +128,7 @@ theorem localizedSlater_unit (S : Lattice) {N : ℕ} (f : Fin N → C(Cell,ℝ))
   change ‖v‖ = 1
   nlinarith [norm_nonneg v]
 
+/-- The determinant is bounded. -/
 theorem localizedSlater_bounded (S : Lattice) {N : ℕ} (f : Fin N → C(Cell,ℝ))
     (s : Fin N → Fin 2) :
     MemLp (⇑(continuousSectorLp S (localizedSlater f s))) ∞ (fermionConfigMeasure S N) := by
@@ -125,7 +137,8 @@ theorem localizedSlater_bounded (S : Lattice) {N : ℕ} (f : Fin N → C(Cell,�
   exact (memLp_top_of_bound u.continuous.aestronglyMeasurable ‖u‖
     (ae_of_all μ u.norm_coe_le_norm)).ae_eq (ContinuousMap.coeFn_toLp (p:=2) (𝕜:=ℂ) μ u).symm
 
-/-- Spatial occupation can be kept fixed for every prescribed spin count. -/
+/-- For every spin sector there is a choice of spins for which the determinant lies in the sector.
+-/
 theorem localizedSlater_trace (S : Lattice) {N : ℕ} (f : Fin N → C(Cell,ℝ)) (t : SpinTrace N) :
     ∃ s : Fin N → Fin 2, continuousSectorLp S (localizedSlater f s) ∈ t.space S := by
   classical
@@ -139,25 +152,28 @@ theorem localizedSlater_trace (S : Lattice) {N : ℕ} (f : Fin N → C(Cell,ℝ)
     have eqn : (Finset.univ.filter fun i => s i = 0) = T := by ext i; simp [s]
     exact ⟨s, by simpa only [SpinTrace.space, eqn, hT] using localizedSlater_spinSector S f s⟩
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting
 
-/-! # The physical Fourier graph of a smooth periodic Slater determinant -/
+/-! # Regularity and kinetic energy of the determinant -/
 noncomputable section
 open MeasureTheory Complex
 open scoped ComplexConjugate
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 variable {N : ℕ}
 
-private def mask (a b : Fin 2) : ℂ := if a=b then 1 else 0
+/-- The value one for equal spins and zero otherwise. -/
+private def spinDelta (a b : Fin 2) : ℂ := if a=b then 1 else 0
 
+/-- The product of the orbitals `fᵢ` with spins `sᵢ`. -/
 private def tensor (s : Fin N → Fin 2) (f : Fin N → C(Cell,ℂ)) : C(SectorConfig N,ℂ) where
-  toFun x := ∏ i, f i (x i).1 * mask (x i).2 (s i)
+  toFun x := ∏ i, f i (x i).1 * spinDelta (x i).2 (s i)
   continuous_toFun := continuous_finsetProd Finset.univ fun i _ =>
     ((f i).continuous.comp (continuous_fst.comp (continuous_apply i))).mul
-      ((continuous_of_discreteTopology (f := fun t => mask t (s i))).comp (continuous_snd.comp (continuous_apply i)))
+      ((continuous_of_discreteTopology (f := fun t => spinDelta t (s i))).comp (continuous_snd.comp (continuous_apply i)))
 
+/-- The Fourier coefficient of one orbital with spin. -/
 private def oneCoeff (S : Lattice) (s t : Fin 2) (f : C(Cell,ℂ)) (n : Fin 3 → ℤ) : ℂ :=
-  ((constantOrbitalValue S : ℂ)*(S.vol:ℂ)*mask s t) * coeff f n
+  ((constantOrbitalValue S : ℂ)*(S.vol:ℂ)*spinDelta s t) * coeff f n
 
 private theorem tensor_coeff (S : Lattice) (s t : SectorSpin N) (f : Fin N → C(Cell,ℂ))
     (n : SectorFreq N) : sectorCoeff S (continuousSectorLp S (tensor t f)) s n =
@@ -165,20 +181,20 @@ private theorem tensor_coeff (S : Lattice) (s t : SectorSpin N) (f : Fin N → C
   classical
   let μ := fermionConfigMeasure S N
   let v (i : Fin N) (z : Cell × Fin 2) := conj ((constantOrbitalValue S : ℂ) * UnitAddTorus.mFourier (n i) z.1 *
-    mask z.2 (s i)) * (f i z.1 * mask z.2 (t i))
+    spinDelta z.2 (s i)) * (f i z.1 * spinDelta z.2 (t i))
   have scalar (i : Fin N) : (∫ z, v i z ∂spaceSpinMeasure S) = oneCoeff S (s i) (t i) (f i) (n i) := by
     let F := fun θ : Cell => UnitAddTorus.mFourier (-(n i)) θ * f i θ
     have eqn (z : Cell × Fin 2) : v i z = ((constantOrbitalValue S:ℂ)*F z.1) *
-        (mask z.2 (s i)*mask z.2 (t i)) := by
+        (spinDelta z.2 (s i)*spinDelta z.2 (t i)) := by
       by_cases hs : z.2 = s i <;> by_cases ht : z.2 = t i <;>
-        simp_all [v,F,mask,UnitAddTorus.mFourier_neg,constantOrbitalValue,mul_assoc]
+        simp_all [v,F,spinDelta,UnitAddTorus.mFourier_neg,constantOrbitalValue,mul_assoc]
     simp_rw [eqn]
     rw [integral_prod_mul (fun θ : Cell => (constantOrbitalValue S:ℂ)*F θ)
-      (fun z : Fin 2 => mask z (s i)*mask z (t i)),integral_const_mul,cellMeasure,integral_smul_measure,
+      (fun z : Fin 2 => spinDelta z (s i)*spinDelta z (t i)),integral_const_mul,cellMeasure,integral_smul_measure,
       ENNReal.toReal_ofReal (vol_pos S).le,Complex.real_smul,integral_count]
     change _ = _ * coeff (f i) (n i)
-    have spin : (∑ z, mask z (s i)*mask z (t i)) = mask (s i) (t i) := by
-      simp [mask,eq_comm]
+    have spin : (∑ z, spinDelta z (s i)*spinDelta z (t i)) = spinDelta (s i) (t i) := by
+      simp [spinDelta,eq_comm]
     rw [spin]
     change _ * ((S.vol:ℂ)*coeff (f i) (n i)) * _ = _
     ring
@@ -189,12 +205,12 @@ private theorem tensor_coeff (S : Lattice) (s t : SectorSpin N) (f : Fin N → C
       filter_upwards [sectorMode_apply_ae S s n,ContinuousMap.coeFn_toLp (p:=2) (𝕜:=ℂ) μ (tensor t f)]
         with x hx hy
       rw [RCLike.inner_apply,hx,hy]
-      change (∏ i, f i (x i).1 * mask (x i).2 (t i)) * conj (∏ i,
-        (constantOrbitalValue S:ℂ) * UnitAddTorus.mFourier (n i) (x i).1 * mask (x i).2 (s i)) = _
+      change (∏ i, f i (x i).1 * spinDelta (x i).2 (t i)) * conj (∏ i,
+        (constantOrbitalValue S:ℂ) * UnitAddTorus.mFourier (n i) (x i).1 * spinDelta (x i).2 (s i)) = _
       rw [map_prod,mul_comm,← Finset.prod_mul_distrib]
     _ = _ := by rw [integral_fintype_prod_eq_prod v]; simp only [scalar]
 
-/-- The two vectors are the wave and its negative physical Laplacian. -/
+/-- The function `w` is `-Δu`, expressed in Fourier coefficients. -/
 private def LapGraph (S : Lattice) (u w : SpaceSpinL2 S N) : Prop :=
   ∀ s n, sectorCoeff S w s n = ((2*sectorSymbol S n : ℝ):ℂ) * sectorCoeff S u s n
 
@@ -230,8 +246,10 @@ private theorem tensor_graph (S : Lattice) (t : SectorSpin N) (f g : Fin N → C
   congr 1
   simp [sectorSymbol,Finset.mul_sum]
 
+/-- A real function as a complex one. -/
 private def realRow (f : C(Cell,ℝ)) : C(Cell,ℂ) := ⟨_, Complex.continuous_ofReal.comp f.continuous⟩
 
+/-- The coefficient of a permutation in the determinant. -/
 private def permWeight (σ : Equiv.Perm (Fin N)) : ℂ :=
   ((Real.sqrt (N.factorial:ℝ))⁻¹ : ℝ) * ((Equiv.Perm.sign σ : ℤ) : ℂ)
 
@@ -250,8 +268,8 @@ private theorem slater_expansion (S : Lattice) (f : Fin N → C(Cell,ℝ)) (s : 
     apply Finset.sum_congr rfl
     intro σ _
     have row (i) : ((spinRow f s (σ i) (x i):ℝ):ℂ) =
-        F (σ i) (x i).1 * mask (x i).2 (s (σ i)) := by
-      by_cases h : (x i).2=s (σ i) <;> simp [spinRow,mask,h,F,realRow]
+        F (σ i) (x i).1 * spinDelta (x i).2 (s (σ i)) := by
+      by_cases h : (x i).2=s (σ i) <;> simp [spinRow,spinDelta,h,F,realRow]
     simp only [row,c,permWeight,tensor,Function.comp_apply,ContinuousMap.coe_mk]
     ring
   rw [point]
@@ -259,6 +277,7 @@ private theorem slater_expansion (S : Lattice) (f : Fin N → C(Cell,ℝ)) (s : 
     simp only [map_smul]
     rfl)
 
+/-- The determinant expansion of the Laplacian, with one orbital replaced by `gᵢ` in each term. -/
 private def lapAction (S : Lattice) (f : Fin N → C(Cell,ℝ)) (s : SectorSpin N) (g : Fin N → C(Cell,ℂ)) :=
   ∑ σ : Equiv.Perm (Fin N), permWeight σ • ∑ j, continuousSectorLp S
     (tensor (s ∘ σ) (Function.update ((realRow ∘ f) ∘ σ) j (g (σ j))))
@@ -283,7 +302,7 @@ private theorem slater_graph (S : Lattice) (f : Fin N → C(Cell,ℝ)) (s : Sect
   rw [Finset.mul_sum]
   congr 1; ext σ; ring
 
-/-- The smooth determinant is in the physical many-body kinetic graph domain. -/
+/-- For smooth orbitals the determinant is in `H²`. -/
 theorem localizedSlater_memH2 (S : Lattice) (f : Fin N → C(Cell,ℝ)) (s : SectorSpin N)
     (hs : ∀ i, IsSmoothCell (⇑(f i))) : sectorMemH2 S (continuousSectorLp S (localizedSlater f s)) := by
   have hF (i) : IsSmoothCell (⇑(realRow (f i))) := Complex.ofRealCLM.contDiff.comp (hs i)
@@ -302,26 +321,25 @@ private theorem LapGraph.kinetic {S : Lattice} {u w : SpaceSpinL2 S N} (g : LapG
     rw [sectorCoeff_kinOp]
     push_cast
     ring
-  have trunc (k) : sectorTruncate S k w = sectorTruncate S k z := by simp only [sectorTruncate,same]
-  have eqn : w = z := tendsto_nhds_unique (sectorTruncate_tendsto_L2 S w)
-    ((funext trunc).symm ▸ sectorTruncate_tendsto_L2 S z)
+  have eqn : w = z := sector_ext_coeff S same
   rw [sectorKin_eq_inner_kinOp S u u dom.memH1 dom,eqn,inner_smul_right]
 
+/-- The inner product of two orbitals with spin. -/
 private def rowPair (S : Lattice) (s t : Fin 2) (f g : C(Cell,ℂ)) : ℂ :=
-  (∫ θ, (starRingEnd ℂ) (f θ)*g θ ∂cellMeasure S) * mask s t
+  (∫ θ, (starRingEnd ℂ) (f θ)*g θ ∂cellMeasure S) * spinDelta s t
 
 private theorem tensor_inner (S : Lattice) (s t : SectorSpin N) (f g : Fin N → C(Cell,ℂ)) :
     inner ℂ (continuousSectorLp S (tensor s f)) (continuousSectorLp S (tensor t g)) =
       ∏ i, rowPair S (s i) (t i) (f i) (g i) := by
   let μ := fermionConfigMeasure S N
   let v (i : Fin N) (z : Cell × Fin 2) := ((starRingEnd ℂ) (f i z.1) * g i z.1) *
-    (mask z.2 (s i)*mask z.2 (t i))
-  have spin (i) : (∑ z, mask z (s i)*mask z (t i)) = mask (s i) (t i) := by simp [mask,eq_comm]
+    (spinDelta z.2 (s i)*spinDelta z.2 (t i))
+  have spin (i) : (∑ z, spinDelta z (s i)*spinDelta z (t i)) = spinDelta (s i) (t i) := by simp [spinDelta,eq_comm]
   have single (i) : (∫ z, v i z ∂spaceSpinMeasure S) = rowPair S (s i) (t i) (f i) (g i) := by
     change (∫ z : Cell × Fin 2, _ ∂(cellMeasure S).prod Measure.count) = _
     rw [show v i = fun z => ((starRingEnd ℂ) (f i z.1)*g i z.1) *
-      (mask z.2 (s i)*mask z.2 (t i)) from rfl,integral_prod_mul (fun x => (starRingEnd ℂ) (f i x)*g i x)
-      (fun z => mask z (s i)*mask z (t i)), integral_count,spin]
+      (spinDelta z.2 (s i)*spinDelta z.2 (t i)) from rfl,integral_prod_mul (fun x => (starRingEnd ℂ) (f i x)*g i x)
+      (fun z => spinDelta z (s i)*spinDelta z (t i)), integral_count,spin]
     rfl
   rw [L2.inner_def]
   calc
@@ -330,13 +348,13 @@ private theorem tensor_inner (S : Lattice) (s t : SectorSpin N) (f g : Fin N →
       filter_upwards [ContinuousMap.coeFn_toLp (p:=2) (𝕜:=ℂ) μ (tensor s f),
         ContinuousMap.coeFn_toLp (p:=2) (𝕜:=ℂ) μ (tensor t g)] with x hx hy
       rw [RCLike.inner_apply,hx,hy]
-      change (∏ i, g i (x i).1 * mask (x i).2 (t i)) * (starRingEnd ℂ)
-        (∏ i, f i (x i).1 * mask (x i).2 (s i)) = _
+      change (∏ i, g i (x i).1 * spinDelta (x i).2 (t i)) * (starRingEnd ℂ)
+        (∏ i, f i (x i).1 * spinDelta (x i).2 (s i)) = _
       rw [map_prod,← Finset.prod_mul_distrib]
       apply Finset.prod_congr rfl
       intro i _
-      have cm (a b : Fin 2) : (starRingEnd ℂ) (mask a b) = mask a b := by
-        by_cases h : a=b <;> simp [mask,h]
+      have cm (a b : Fin 2) : (starRingEnd ℂ) (spinDelta a b) = spinDelta a b := by
+        by_cases h : a=b <;> simp [spinDelta,h]
       simp only [v,map_mul,cm]
       ring
     _ = _ := by rw [integral_fintype_prod_eq_prod v]; simp only [single]
@@ -350,10 +368,10 @@ private theorem rowPair_orth (S : Lattice) (f : Fin N → C(Cell,ℝ)) (s : Sect
     apply integral_congr_ae
     exact ae_of_all _ fun θ => by simp [realRow]
   rw [rowPair,val,orth i j]
-  by_cases h : i=j <;> simp [h,mask]
+  by_cases h : i=j <;> simp [h,spinDelta]
 
 /-- A permutation distinct from another one must differ outside every specified column. -/
-private theorem other_difference (σ τ : Equiv.Perm (Fin N)) (h : σ ≠ τ) (j : Fin N) :
+theorem other_difference (σ τ : Equiv.Perm (Fin N)) (h : σ ≠ τ) (j : Fin N) :
     ∃ i, i ≠ j ∧ σ i ≠ τ i := by
   by_contra! agree
   have last : σ j = τ j := by
@@ -365,8 +383,7 @@ private theorem other_difference (σ τ : Equiv.Perm (Fin N)) (h : σ ≠ τ) (j
   ext i
   by_cases e : i = j <;> simp [e,last,agree i]
 
-/-- Kinetic energy of the normalized spin determinant is the sum of its
-occupied one-body kinetic expectations, with the physical factor one half. -/
+/-- Twice the kinetic energy of the determinant is the sum over the orbitals of `∫ fᵢ (-Δfᵢ)`. -/
 theorem localizedSlater_kinetic_trace (S : Lattice) (f : Fin N → C(Cell,ℝ)) (s : SectorSpin N)
     (g : Fin N → C(Cell,ℂ))
     (hg : ∀ i n, coeff (g i) n = ((-S.lapSymbol n : ℝ):ℂ)*coeff (fun θ => (f i θ : ℂ)) n)
@@ -385,7 +402,7 @@ theorem localizedSlater_kinetic_trace (S : Lattice) (f : Fin N → C(Cell,ℝ)) 
     by_cases same : σ=τ
     · subst τ
       rw [ite_eq_left rfl,Finset.prod_eq_single j]
-      · simp [rowPair,mask,e,F,realRow]
+      · simp [rowPair,spinDelta,e,F,realRow]
       · intro i _ hi
         simpa [Function.update_of_ne hi, F] using rowPair_orth S f s orth (σ i) (σ i)
       · simp
@@ -416,4 +433,4 @@ theorem localizedSlater_kinetic_trace (S : Lattice) (f : Fin N → C(Cell,ℝ)) 
   simp only [innerτ,Finset.sum_const,Finset.card_univ,Fintype.card_perm,Fintype.card_fin,nsmul_eq_mul]
   rw [← mul_assoc,mul_inv_cancel₀ (by exact_mod_cast (Nat.factorial_pos N).ne'),one_mul]
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

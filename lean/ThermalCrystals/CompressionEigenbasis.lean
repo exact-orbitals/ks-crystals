@@ -1,40 +1,34 @@
-import Mathlib.Analysis.InnerProductSpace.l2Space
-import ThermalCrystals.GibbsCompactSpectralBasis
+module
 
-noncomputable section
+public import Mathlib.Analysis.InnerProductSpace.l2Space
+public import ThermalCrystals.GibbsCompactSpectralBasis
+public import ThermalCrystals.L2Norm
+
+/-! The compression of a compact resolvent to a closed subspace has an eigenbasis. -/
+
+@[expose] public noncomputable section
 open Set Filter Topology InnerProductSpace
 open scoped InnerProductSpace ComplexConjugate ENNReal
 
 namespace ThermalCrystals.Compression
 
-private theorem compression_memLp_mul {ι : Type*} (m : ι → ℂ) {C : ℝ}
-    (hm : ∀ i, ‖m i‖ ≤ C) (x : lp (fun _ : ι => ℂ) 2) :
-    Memℓp (fun i => m i * x i) 2 := by
-  refine Memℓp.mono ((lp.memℓp x).norm.const_mul C) fun i => ?_
-  rw [norm_mul]
-  exact mul_le_mul_of_nonneg_right (hm i) (norm_nonneg _)
-
-private theorem compression_l2_norm_sq {ι : Type*} (x : lp (fun _ : ι => ℂ) 2) :
-    HasSum (fun i => ‖x i‖ ^ 2) (‖x‖ ^ 2) := by
-  have h := lp.hasSum_norm (p := 2) (by norm_num) x
-  simpa only [ENNReal.toReal_ofNat, Real.rpow_two] using h
-
+/-- Multiplication of square-summable families by a bounded function. -/
 private def compression_l2Mul {ι : Type*} (m : ι → ℂ) (C : ℝ) (hC : 0 ≤ C)
     (hm : ∀ i, ‖m i‖ ≤ C) : lp (fun _ : ι => ℂ) 2 →L[ℂ] lp (fun _ : ι => ℂ) 2 :=
   LinearMap.mkContinuous
-    { toFun := fun x => ⟨fun i => m i * x i, compression_memLp_mul m hm x⟩
+    { toFun := fun x => ⟨fun i => m i * x i, memℓp_mul_of_bounded m hm x⟩
       map_add' := fun x y => by
         ext i
         change m i * (x + y) i = m i * x i + m i * y i
         simp [mul_add]
       map_smul' := fun c x => by ext i; simp [mul_left_comm] }
     C (fun x => by
-      change ‖(⟨fun i => m i * x i, compression_memLp_mul m hm x⟩ : lp (fun _ : ι => ℂ) 2)‖ ≤
+      change ‖(⟨fun i => m i * x i, memℓp_mul_of_bounded m hm x⟩ : lp (fun _ : ι => ℂ) 2)‖ ≤
         C * ‖x‖
       set y : lp (fun _ : ι => ℂ) 2 :=
-        ⟨fun i => m i * x i, compression_memLp_mul m hm x⟩
-      have hy := compression_l2_norm_sq y
-      have hx := compression_l2_norm_sq x
+        ⟨fun i => m i * x i, memℓp_mul_of_bounded m hm x⟩
+      have hy := hasSum_norm_sq_lp y
+      have hx := hasSum_norm_sq_lp x
       have hle : ‖y‖ ^ 2 ≤ (C * ‖x‖) ^ 2 := by
         rw [mul_pow, ← hy.tsum_eq, ← hx.tsum_eq, ← tsum_mul_left]
         refine hy.summable.tsum_le_tsum (fun i => ?_) (hx.summable.mul_left _)
@@ -45,6 +39,7 @@ private def compression_l2Mul {ι : Type*} (m : ι → ℂ) (C : ℝ) (hC : 0 �
       exact (pow_le_pow_iff_left₀ (norm_nonneg _) (mul_nonneg hC (norm_nonneg _))
         (by norm_num)).mp hle)
 
+/-- The operator that is diagonal in the basis `b` with bounded eigenvalues `m`. -/
 private def compression_diagOp {ι H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H]
     [CompleteSpace H] (b : HilbertBasis ι ℂ H) (m : ι → ℂ) (C : ℝ) (hC : 0 ≤ C)
     (hm : ∀ i, ‖m i‖ ≤ C) : H →L[ℂ] H :=
@@ -96,7 +91,7 @@ private theorem compression_diagOp_sub {ι H : Type*} [NormedAddCommGroup H]
   symm
   apply (compression_diagOp_eq_iff b _ _ _ _ f _).mpr
   intro i
-  simp only [ContinuousLinearMap.sub_apply, map_sub, lp.coeFn_sub, Pi.sub_apply,
+  simp only [sub_apply, map_sub, lp.coeFn_sub, Pi.sub_apply,
     compression_diagOp_repr]
   ring
 
@@ -116,13 +111,6 @@ private theorem compression_diagOp_isSymmetric {ι H : Type*} [NormedAddCommGrou
   rw [← inner_conj_symm (𝕜 := ℂ) f (b i)]
   ring
 
-private theorem compression_rankOne_compact {H : Type*} [NormedAddCommGroup H]
-    [InnerProductSpace ℂ H] (v w : H) :
-    IsCompactOperator ((ContinuousLinearMap.toSpanSingleton ℂ w) ∘L (innerSL ℂ v)) := by
-  have hid : IsCompactOperator (_root_.id : ℂ → ℂ) :=
-    (isCompactOperator_id_iff_finiteDimensional (𝕜 := ℂ) (E := ℂ)).mpr inferInstance
-  exact (hid.clm_comp (ContinuousLinearMap.toSpanSingleton ℂ w)).comp_clm (innerSL ℂ v)
-
 private theorem compression_diagOp_compact {ι H : Type*} [NormedAddCommGroup H]
     [InnerProductSpace ℂ H] [CompleteSpace H] (b : HilbertBasis ι ℂ H) (m : ι → ℂ)
     (C : ℝ) (hC : 0 ≤ C) (hm : ∀ i, ‖m i‖ ≤ C) (hzero : Tendsto m cofinite (𝓝 0)) :
@@ -138,26 +126,26 @@ private theorem compression_diagOp_compact {ι H : Type*} [NormedAddCommGroup H]
       ext f
       apply (compression_diagOp_eq_iff b _ _ _ _ f _).mpr
       intro j
-      simp only [ContinuousLinearMap.coe_sum', Finset.sum_apply, ContinuousLinearMap.coe_smul',
-        Pi.smul_apply, ContinuousLinearMap.coe_comp', Function.comp_apply, innerSL_apply_apply,
+      simp only [FunLike.coe_sum, Finset.sum_apply, FunLike.coe_smul,
+        Pi.smul_apply, ContinuousLinearMap.coe_comp, Function.comp_apply, innerSL_apply_apply,
         ContinuousLinearMap.toSpanSingleton_apply, map_sum, map_smul, b.repr_self,
         lp.coeFn_sum, Finset.sum_apply, mF]
       by_cases hj : j ∈ F
       · rw [Finset.sum_eq_single j]
-        · simp [hj, mF, HilbertBasis.repr_apply_apply, lp.single_apply]
+        · simp [hj, HilbertBasis.repr_apply_apply, lp.single_apply]
         · intro i _ hij
-          simp [lp.single_apply, Pi.single_apply, Ne.symm hij]
+          simp [lp.single_apply, Ne.symm hij]
         · intro h
           exact absurd hj h
       · rw [Finset.sum_eq_zero]
-        · simp [mF, hj]
+        · simp [hj]
         · intro i hi
           have hij : i ≠ j := fun h => hj (h ▸ hi)
-          simp [lp.single_apply, Pi.single_apply, Ne.symm hij]
+          simp [lp.single_apply, Ne.symm hij]
     change T F ∈ compactOperator (RingHom.id ℂ) H H
     rw [heq]
     exact Submodule.sum_mem _ fun i _ =>
-      Submodule.smul_mem _ _ (compression_rankOne_compact (b i) (b i))
+      Submodule.smul_mem _ _ (rankOne_compact (b i) (b i))
   apply isCompactOperator_of_tendsto (l := (atTop : Filter (Finset ι))) (F := T) _
     (Eventually.of_forall hTc)
   rw [Metric.tendsto_nhds]
@@ -173,7 +161,7 @@ private theorem compression_diagOp_compact {ι H : Type*} [NormedAddCommGroup H]
     · simpa [mF, hi] using (half_pos hε).le
     · have hnot : i ∉ {i | ε / 2 ≤ ‖m i‖} :=
         fun h => hi (hF (hfin.mem_toFinset.mpr h))
-      simp only [Set.mem_setOf_eq, not_le] at hnot
+      simp only [Set.mem_ofPred_eq, not_le] at hnot
       simp [mF, hi, hnot.le]
   rw [compression_diagOp_sub b _ _ C C (ε / 2) hC (hmF F) hC hm (half_pos hε).le hd]
   calc
@@ -248,7 +236,7 @@ theorem compression_eigenbasis (V : K →ₗᵢ[ℂ] H) (E : HilbertBasis ι ℂ
     simp only [Complex.ofReal_inv]
     ring
   obtain ⟨κ, φ, eig, hspec⟩ :=
-    PhysicalBoundary.compact_symmetric_eigenbasis R hRc hRs
+    Interacting.compact_symmetric_eigenbasis R hRc hRs
   let μ : κ → ℝ := fun k => (eig k).re
   have hdiag (k : κ) : inner ℂ (φ k) (R (φ k)) = eig k := by
     rw [hspec, inner_smul_right, inner_self_eq_norm_sq_to_K, φ.orthonormal.norm_eq_one]

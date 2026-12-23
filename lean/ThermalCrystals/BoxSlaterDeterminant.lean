@@ -1,20 +1,20 @@
-import ThermalCrystals.Defs
-import Mathlib.MeasureTheory.Integral.Pi
+module
 
-/-! Determinant infrastructure for the fixed-box Slater construction.
-Real orbitals suffice for the tensor sine modes, with spin included in the
-one-particle space. No determinant marginal or Sobolev identity is assumed. -/
+public import ThermalCrystals.Defs
+public import Mathlib.MeasureTheory.Integral.Pi
+
+/-! Slater determinants of real orbitals. The one-particle variable may contain the spin. -/
+
 open MeasureTheory
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals
 
-/-- Normalized real Slater determinant. In the fixed-box construction the
-one-particle argument consists of position and spin. The vacuum value is one. -/
+/-- The normalized real Slater determinant of `u₁, …, uₙ`. For `n = 0` it is one. -/
 def boxSlater {A : Type*} {n : ℕ} (u : Fin n → A → ℝ) (x : Fin n → A) : ℝ :=
   (Real.sqrt (n.factorial : ℝ))⁻¹ * (Matrix.of (fun i j => u i (x j))).det
 
-/-- The determinant vanishes when any particle is outside every orbital's
-support. This applies to zero-extended box orbitals without any boundary data. -/
+/-- The determinant vanishes when some particle lies outside a set that contains the supports of
+all orbitals. -/
 theorem boxSlater_eq_zero_outside {A : Type*} {n : ℕ} (u : Fin n → A → ℝ)
     (S : Set A) (hu : ∀ i x, x ∉ S → u i x = 0)
     (x : Fin n → A) (j : Fin n) (hj : x j ∉ S) : boxSlater u x = 0 := by
@@ -25,7 +25,7 @@ theorem boxSlater_eq_zero_outside {A : Type*} {n : ℕ} (u : Fin n → A → ℝ
     exact Finset.prod_eq_zero (Finset.mem_univ j) (hu (σ j) (x j) hj)
   simp [Matrix.of_apply, hh]
 
-/-- Explicit antisymmetry under particle permutation. -/
+/-- The determinant changes by the sign of a permutation of the particles. -/
 theorem boxSlater_permute {A : Type*} {n : ℕ} (u : Fin n → A → ℝ)
     (x : Fin n → A) (σ : Equiv.Perm (Fin n)) :
     boxSlater u (x ∘ σ) = (Equiv.Perm.sign σ : ℤ) * boxSlater u x := by
@@ -36,8 +36,7 @@ theorem boxSlater_permute {A : Type*} {n : ℕ} (u : Fin n → A → ℝ)
   rw [h]
   ring
 
-/-- Determinant normalization proved by the finite permutation expansion and
-Fubini. Every product is integrable by the `L²` assumptions. -/
+/-- The square of the determinant of orthonormal orbitals has integral `n!`. -/
 theorem integral_det_sq_of_orthonormal {A : Type*} [MeasurableSpace A]
     (μ : Measure A) [SigmaFinite μ] {n : ℕ} (u : Fin n → A → ℝ)
     (hu : ∀ i, MemLp (u i) 2 μ)
@@ -62,10 +61,10 @@ theorem integral_det_sq_of_orthonormal {A : Type*} [MeasurableSpace A]
       simp
     · obtain ⟨j, hj⟩ : ∃ j, σ j ≠ τ j := by
         by_contra hc
-        push_neg at hc
+        push Not at hc
         exact he (Equiv.ext hc)
-      rw [if_neg he]
-      exact Finset.prod_eq_zero (Finset.mem_univ j) (if_neg hj)
+      rw [ite_eq_right he]
+      exact Finset.prod_eq_zero (Finset.mem_univ j) (ite_eq_right hj)
   let c (σ : Equiv.Perm (Fin n)) : ℝ := (Equiv.Perm.sign σ : ℤ)
   have hc (σ : Equiv.Perm (Fin n)) : c σ * c σ = 1 := by
     obtain hs | hs := Int.units_eq_one_or (Equiv.Perm.sign σ) <;> simp [c, hs]
@@ -97,7 +96,7 @@ theorem integral_det_sq_of_orthonormal {A : Type*} [MeasurableSpace A]
       simp [hc]
     _ = _ := by simp [Fintype.card_perm]
 
-/-- The Slater wavefunction has norm one, including the vacuum. -/
+/-- The Slater determinant of orthonormal orbitals has norm one. -/
 theorem boxSlater_normalized {A : Type*} [MeasurableSpace A]
     (μ : Measure A) [SigmaFinite μ] {n : ℕ} (u : Fin n → A → ℝ)
     (hu : ∀ i, MemLp (u i) 2 μ)

@@ -1,27 +1,24 @@
-import ThermalCrystals.SharedTaggedHessianShortTagCost
+module
 
-/-! # Permutation invariance of the configuration field
+public import ThermalCrystals.TaggedHessianShortTagCost
 
-Relabelling the electrons permutes the physical charge list, so the smeared
-configuration field in every chart is unchanged.
--/
+/-! The smeared potential of a configuration does not depend on the labelling of the electrons. -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter
 open scoped ENNReal
 
-namespace ThermalCrystals.PhysicalBoundary
-open TaggedHessian PhysicalSpectator RadialCountGate GateKinetic SharedWard
+namespace ThermalCrystals.Interacting
+open TaggedHessian Spectator RadialCountCutoff SmoothMultiplier ForceBalance
 
-/-- Relabelling the electrons permutes the physical charge list. -/
+/-- Relabelling the electrons permutes the list of charges. -/
 theorem chargeList_perm {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l)
     (x : Fin (M.q*l^3) → Cell × Fin 2) (σ : Equiv.Perm (Fin (M.q*l^3))) :
     (chargeList M hl (x ∘ σ)).Perm (chargeList M hl x) := by
   unfold chargeList
   exact List.Perm.append_left _ (Equiv.Perm.ofFn_comp_perm σ (fun i => ((-1 : ℝ), (x i).1)))
 
-/-- The smeared configuration field in every chart is invariant under
-relabelling the electrons. -/
+/-- The smeared potential is invariant under relabelling the electrons. -/
 theorem fullSmearChart_perm {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} {β : ℝ}
     (B : GibbsCell M β l hl) (η : NeutralSmear) (x : Fin (M.q*l^3) → Cell × Fin 2)
     (σ : Equiv.Perm (Fin (M.q*l^3))) (c : Fin 3 → ℝ) :
@@ -35,4 +32,4 @@ theorem fullSmearChart_perm {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl :
   unfold fullSmearChart smearedPotential
   rw [h]
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

@@ -1,15 +1,17 @@
-import ThermalCrystals.Ground.OneHoleResidualAnnularJet
-import ThermalCrystals.Ground.OneHoleResidualAnnularStress
+module
 
-/-! # Kinetic readout of the literal annular test -/
+public import ThermalCrystals.Ground.OneHoleResidualAnnularJet
+public import ThermalCrystals.Ground.OneHoleResidualAnnularStress
 
-noncomputable section
+/-! The adjoint annular test pairs with the kinetic action of the lifted one-hole profile. -/
+
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Metric Set
 
 namespace ThermalCrystals.Ground.AnnularResidual
 
-open CuspRadialTests PhysicalBoundary Transport
+open CuspRadialTests Interacting Transport
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl)
@@ -17,16 +19,16 @@ variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 local notation "S" => Λ.supercell l hl
 local notation "n" => spectators M l
 
-/-- Only the zeroth entry of the explicit jet is identified with the chart.
-The adjoint test has the same annular support restriction as the test itself. -/
+/-- The zeroth jet level agrees with the chart, and the adjoint test has the same annular support as
+the original test. -/
 theorem tested_kinetic (c : Phys) (Z δ N : ℝ) (k : ℕ) (a : Fin (2*k+1))
-    (J : List (Fin (2*k+3)) → PartialWaveSpace k → ColumnSpace S n)
+    (J : List (Fin (2*k+3)) → MixedSobolev.PartialWaveSpace k → ColumnSpace S n)
     (hj : IsHilbertSobolevJet (k+4) J) {r s : ℝ} (hs : 0 < s) (sr : s ≤ r)
     (hu : ∀ᵐ X, X ∈ ball 0 r → J [] X = oneHoleMaskedLiftedProfile E c Z δ k a X)
     {bc : Fin 3 → ℝ} (chart : ball c s ⊆ hardyChartRegion S bc) :
-    let κ := oneHoleCuspRate Z k
-    ∃ f : ℝ → ℝ, Good s f ∧
-      (∀ X : PartialWaveSpace k, f ‖X‖ = oneHoleResidualAnnularTest k s X) ∧
+    let κ := twoHoleKappa Z k
+    ∃ f : ℝ → ℝ, IsRadialTest s f ∧
+      (∀ X : MixedSobolev.PartialWaveSpace k, f ‖X‖ = oneHoleResidualAnnularTest k s X) ∧
       Integrable (fun x => test k a Z f x • forcing E c Z δ N x) volume ∧
       (∫ X, oneHoleResidualAnnularTest k s X • oneHoleResidualJetBase κ (κ^2/2+N) J X) =
         (partialWaveArea k).toReal • ∫ x, test k a Z f x • forcing E c Z δ N x := by
@@ -35,7 +37,7 @@ theorem tested_kinetic (c : Phys) (Z δ N : ℝ) (k : ℕ) (a : Fin (2*k+1))
   obtain ⟨f, hf, eqf⟩ := profile k hs
   obtain ⟨hi, e⟩ := stress_test E c Z δ N k a hs chart hf
   refine ⟨f, hf, eqf, hi, ?_⟩
-  have hg := good_adjointRad k κ b hf
+  have hg := isRadialTest_adjointRad k κ b hf
   have hjet := jet_adjoint (k := k) hj κ b hf
   simp_rw [eqf] at hjet
   refine hjet.trans (Eq.trans ?_ (((polar_chart E c Z δ k a hs hg).2).trans

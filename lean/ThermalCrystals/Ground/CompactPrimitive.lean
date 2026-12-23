@@ -1,13 +1,21 @@
-import ThermalCrystals.Ground.AngularHardy
-import Mathlib.Analysis.Calculus.Deriv.ZPow
-import Mathlib.Analysis.Calculus.ParametricIntegral
-import Mathlib.Tactic
+module
+
+public import ThermalCrystals.Ground.PolarTestFunctions
+public import Mathlib.Analysis.Calculus.Deriv.ZPow
+public import Mathlib.Analysis.Calculus.ParametricIntegral
+public import Mathlib.Tactic
+public import ThermalCrystals.EuclideanCalculus
 
 /-!
 # Compact primitives of homogeneous harmonic polynomials
--/
 
-noncomputable section
+Let `P` be a harmonic polynomial, homogeneous of degree `m`, and let `η` be a smooth function with
+compact support in `(0, ∞)`. The function `χ(ξ) = P(ξ) ∫_{|ξ|}^∞ t^(1-m) η(t) dt` is smooth with
+compact support, and `-Δχ` is `(|ξ| η' + (m + 3) η) P(ξ) / |ξ|^m` (`compactPrimitive_laplacian`). So
+the derivative in `r` of the moment `r^(-m) ∫ η(|ξ|) P(ξ) |ξ|^(-m) F(r ξ) dξ` is an integral of `F`
+against `Δχ`. -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric Filter Topology
 open scoped ENNReal InnerProductSpace ContDiff Laplacian
@@ -62,8 +70,8 @@ private lemma weight_contDiff {m : ℕ} {η : ℝ → ℝ} {r₁ r₂ : ℝ}
   · have htpos : 0 < t := hr₁.trans_le (le_of_not_gt ht)
     exact ((analyticAt_id.zpow htpos.ne').contDiffAt).mul hη.contDiffAt
 
-private lemma weight_hasDerivAt {m : ℕ} {η : ℝ → ℝ} {r₁ r₂ t : ℝ}
-    (hη : ContDiff ℝ ∞ η) (hs : tsupport η ⊆ Icc r₁ r₂) (hr₁ : 0 < r₁)
+private lemma weight_hasDerivAt {m : ℕ} {η : ℝ → ℝ} {t : ℝ}
+    (hη : ContDiff ℝ ∞ η)
     (ht : 0 < t) :
     HasDerivAt (compactPrimitiveWeight m η)
       (((1 - (m : ℤ) : ℤ) : ℝ) * t ^ (1 - (m : ℤ) - 1) * η t +
@@ -89,8 +97,7 @@ private lemma radial_contDiff {m : ℕ} {η : ℝ → ℝ} {r₁ r₂ : ℝ}
   exact ⟨fun r => (radial_hasDerivAt hη hs hr₁ r).differentiableAt,
     (weight_contDiff hη hs hr₁).neg⟩
 
-private lemma integral_weight_eq_zero {m : ℕ} {η : ℝ → ℝ} {r₁ r₂ a b : ℝ}
-    (hs : tsupport η ⊆ Icc r₁ r₂)
+private lemma integral_weight_eq_zero {m : ℕ} {η : ℝ → ℝ} {a b : ℝ}
     (hz : ∀ t ∈ uIoc a b, compactPrimitiveWeight m η t = 0) :
     (∫ t in a..b, compactPrimitiveWeight m η t) = 0 := by
   rw [← intervalIntegral.integral_zero (a := a) (b := b) (μ := volume)]
@@ -102,14 +109,14 @@ private lemma integral_weight_eq_zero {m : ℕ} {η : ℝ → ℝ} {r₁ r₂ a 
 
 private lemma radial_eq_zero {m : ℕ} {η : ℝ → ℝ} {r₁ r₂ r : ℝ}
     (hs : tsupport η ⊆ Icc r₁ r₂) (hr : r₂ < r) : compactPrimitiveRadial m η r₂ r = 0 := by
-  apply integral_weight_eq_zero hs
+  apply integral_weight_eq_zero
   intro t ht
   apply weight_eq_zero_of_gt hs
   have ht' := ht.1
   rw [min_eq_right hr.le] at ht'
   exact ht'
 
-private lemma radial_eq_zero_of_mem {m : ℕ} {η : ℝ → ℝ} {r₁ r₂ r : ℝ}
+lemma radial_eq_zero_of_mem {m : ℕ} {η : ℝ → ℝ} {r₁ r₂ r : ℝ}
     (hs : tsupport η ⊆ Icc r₁ r₂) (hr : r₂ ≤ r) : compactPrimitiveRadial m η r₂ r = 0 := by
   rcases hr.eq_or_lt with heq | hlt
   · subst r
@@ -120,7 +127,7 @@ private lemma radial_eq_of_lt {m : ℕ} {η : ℝ → ℝ} {r₁ r₂ r : ℝ}
     (hη : ContDiff ℝ ∞ η) (hs : tsupport η ⊆ Icc r₁ r₂) (hr₁ : 0 < r₁)
     (hr : r < r₁) : compactPrimitiveRadial m η r₂ r = compactPrimitiveRadial m η r₂ 0 := by
   have hz : (∫ t in r..0, compactPrimitiveWeight m η t) = 0 := by
-    apply integral_weight_eq_zero hs
+    apply integral_weight_eq_zero
     intro t ht
     apply weight_eq_zero_of_lt hs
     exact lt_of_le_of_lt ht.2 (max_lt hr hr₁)
@@ -133,7 +140,7 @@ private lemma radial_eq_of_lt {m : ℕ} {η : ℝ → ℝ} {r₁ r₂ r : ℝ}
   rw [hz, zero_add] at ha
   exact ha.symm
 
-private lemma test_contDiff {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₁ r₂ : ℝ}
+lemma test_contDiff {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₁ r₂ : ℝ}
     (hP : ContDiff ℝ ∞ P) (hη : ContDiff ℝ ∞ η)
     (hs : tsupport η ⊆ Icc r₁ r₂) (hr₁ : 0 < r₁) :
     ContDiff ℝ ∞ (compactPrimitiveTest m P η) := by
@@ -149,13 +156,13 @@ private lemma test_contDiff {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r�
     have hnorm : ‖x‖ ^ m ≠ 0 := pow_ne_zero _ (norm_ne_zero_iff.mpr hx)
     exact (hη.contDiffAt.comp x hn).mul (hP.contDiffAt.div (hn.pow m) hnorm)
 
-private lemma test_hasCompactSupport {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₁ r₂ : ℝ}
+lemma test_hasCompactSupport {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₁ r₂ : ℝ}
     (hs : tsupport η ⊆ Icc r₁ r₂) : HasCompactSupport (compactPrimitiveTest m P η) := by
   refine HasCompactSupport.intro (isCompact_closedBall (0 : Phys) r₂) fun x hx => ?_
   have hx' : r₂ < ‖x‖ := by simpa using hx
   simp [compactPrimitiveTest, eta_eq_zero_of_gt hs hx']
 
-/-- **P1.** The compact primitive is smooth and compactly supported. -/
+/-- The compact primitive is smooth and compactly supported. -/
 theorem compactPrimitive_smooth {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₁ r₂ : ℝ}
     (hP : ContDiff ℝ ∞ P) (hη : ContDiff ℝ ∞ η)
     (hs : tsupport η ⊆ Icc r₁ r₂) (hr₁ : 0 < r₁) :
@@ -182,7 +189,7 @@ theorem compactPrimitive_smooth {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} 
 
 local notation "eb" => EuclideanSpace.basisFun (Fin 3) ℝ
 
-private lemma laplacian_eq_sum_dir {f : Phys → ℝ} (hf : ContDiff ℝ ∞ f) (x : Phys) :
+lemma laplacian_eq_sum_dir {f : Phys → ℝ} (hf : ContDiff ℝ ∞ f) (x : Phys) :
     Δ f x = ∑ i, fderiv ℝ (fun y => fderiv ℝ f y (eb i)) x (eb i) := by
   rw [InnerProductSpace.laplacian_eq_iteratedFDeriv_orthonormalBasis f eb]
   refine Finset.sum_congr rfl fun i _ => ?_
@@ -227,7 +234,7 @@ private lemma compactPrimitive_fderiv {m : ℕ} {P : Phys → ℝ} {η : ℝ →
   have hG : HasFDerivAt (fun y : Phys => g ‖y‖)
       (deriv g ‖x‖ • (‖x‖⁻¹ • innerSL ℝ x)) x :=
     ((hg.differentiable (by simp)) ‖x‖).hasDerivAt.comp_hasFDerivAt x
-      (hasFDerivAt_norm_of_ne hx)
+      (hasFDerivAt_euclidean_norm hx)
   have hfun : compactPrimitive m P η r₂ = fun y => P y * g ‖y‖ := by
     funext y
     simp [compactPrimitive, heq]
@@ -250,16 +257,16 @@ private lemma compactPrimitive_second {m : ℕ} {P : Phys → ℝ} {η : ℝ →
   have hG : HasFDerivAt (fun y : Phys => g ‖y‖)
       (deriv g ‖x‖ • (‖x‖⁻¹ • innerSL ℝ x)) x :=
     ((hg.differentiable (by simp)) ‖x‖).hasDerivAt.comp_hasFDerivAt x
-      (hasFDerivAt_norm_of_ne hx)
+      (hasFDerivAt_euclidean_norm hx)
   have hG' : ContDiff ℝ ∞ (deriv g) := (contDiff_infty_iff_deriv.mp hg).2
   have hD : HasFDerivAt (fun y : Phys => deriv g ‖y‖)
       (deriv (deriv g) ‖x‖ • (‖x‖⁻¹ • innerSL ℝ x)) x :=
     ((hG'.differentiable (by simp)) ‖x‖).hasDerivAt.comp_hasFDerivAt x
-      (hasFDerivAt_norm_of_ne hx)
+      (hasFDerivAt_euclidean_norm hx)
   have hI0 : HasFDerivAt (fun y : Phys => inner ℝ v y) (innerSL ℝ v) x :=
     (innerSL ℝ v).hasFDerivAt
   have hN : HasFDerivAt (fun y : Phys => ‖y‖⁻¹) _ x :=
-    (hasDerivAt_inv hn).comp_hasFDerivAt x (hasFDerivAt_norm_of_ne hx)
+    (hasDerivAt_inv hn).comp_hasFDerivAt x (hasFDerivAt_euclidean_norm hx)
   have hI := hI0.mul hN
   have hPv : ContDiff ℝ ∞ (fun y => fderiv ℝ P y v) :=
     (hP.fderiv_right (m := ∞) (by simp)).clm_apply contDiff_const
@@ -298,15 +305,13 @@ private lemma compactPrimitive_laplacian_of_ne {m : ℕ} {P : Phys → ℝ} {η 
           2 * (deriv g ‖x‖ / ‖x‖) * (∑ i, fderiv ℝ P x (eb i) * inner ℝ (eb i) x) +
           P x * (deriv (deriv g) ‖x‖ * ((∑ i, inner ℝ (eb i) x ^ 2) / ‖x‖ ^ 2) +
             deriv g ‖x‖ * (3 / ‖x‖ - (∑ i, inner ℝ (eb i) x ^ 2) / ‖x‖ ^ 3)) := by
-      simp only [Finset.mul_sum, Finset.sum_mul, Finset.sum_add_distrib,
-        Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
-        Fintype.card_fin, nsmul_eq_mul]
+      simp only [Finset.mul_sum, Finset.sum_mul, Finset.sum_add_distrib]
       ring_nf
       simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib]
       ring_nf
       simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
       ring_nf
-      simp only [Finset.sum_mul, Finset.mul_sum]
+      simp only [Finset.mul_sum]
       ring
     _ = _ := by
       rw [hPsum, hcross, hsq]
@@ -326,8 +331,7 @@ private lemma eta_deriv_eq_zero_of_lt {η : ℝ → ℝ} {r₁ r₂ t : ℝ}
   rw [he.deriv_eq]
   simp
 
-/-- **P2.** The Laplacian of the compact primitive is the negative radial
-transport defect of its angular test. -/
+/-- The Laplacian of the compact primitive. -/
 theorem compactPrimitive_laplacian {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₁ r₂ : ℝ}
     (hP : ContDiff ℝ ∞ P) (hΔ : Δ P = 0)
     (hhom : ∀ t > 0, ∀ x, P (t • x) = t ^ m * P x)
@@ -365,7 +369,7 @@ theorem compactPrimitive_laplacian {m : ℕ} {P : Phys → ℝ} {η : ℝ → �
         -((((1 - (m : ℤ) : ℤ) : ℝ) * ‖x‖ ^ (1 - (m : ℤ) - 1) * η ‖x‖ +
           ‖x‖ ^ (1 - (m : ℤ)) * deriv η ‖x‖)) := by
       rw [hd_fun]
-      exact (weight_hasDerivAt (m := m) hη hs hr₁ hr).neg.deriv
+      exact (weight_hasDerivAt (m := m) hη hr).neg.deriv
     rw [hder, hder2]
     simp only [compactPrimitiveWeight, compactPrimitiveY]
     have hz1 : ‖x‖ ^ (1 - (m : ℤ) - 1) = (‖x‖ ^ m)⁻¹ := by
@@ -389,15 +393,15 @@ private lemma test_fderiv_self {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {
       have hy' : ‖y‖ < r₁ := by simpa using hy
       simp [compactPrimitiveTest, eta_eq_zero_of_lt hs hy']
     rw [he.fderiv_eq]
-    simp [eta_eq_zero_of_lt hs hr₁]
+    simp
   · have hn : ‖x‖ ≠ 0 := norm_ne_zero_iff.mpr hx
     have hN : HasFDerivAt (fun y : Phys => (‖y‖ ^ m)⁻¹) _ x :=
       (hasDerivAt_inv (pow_ne_zero m hn)).comp_hasFDerivAt x
-        ((hasFDerivAt_norm_of_ne hx).pow m)
+        ((hasFDerivAt_euclidean_norm hx).pow m)
     have hE : HasFDerivAt (fun y : Phys => η ‖y‖)
         (deriv η ‖x‖ • (‖x‖⁻¹ • innerSL ℝ x)) x :=
       ((hη.differentiable (by simp)) ‖x‖).hasDerivAt.comp_hasFDerivAt x
-        (hasFDerivAt_norm_of_ne hx)
+        (hasFDerivAt_euclidean_norm hx)
     have H := hE.mul ((hP.differentiable (by simp) x).hasFDerivAt.mul hN)
     have hfun : compactPrimitiveTest m P η =
         fun y => η ‖y‖ * (P y * (‖y‖ ^ m)⁻¹) := by
@@ -411,7 +415,7 @@ private lemma test_fderiv_self {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {
     simp only [real_inner_self_eq_norm_sq]
     field_simp
     rcases m with _ | m
-    · simp [compactPrimitiveY, mul_comm, mul_left_comm]
+    · simp [compactPrimitiveY, mul_comm]
     · simp only [Nat.add_sub_cancel, pow_succ, Nat.cast_succ]
       unfold compactPrimitiveY
       field_simp
@@ -427,18 +431,12 @@ private lemma test_transport_defect {m : ℕ} {P : Phys → ℝ} {η : ℝ → �
   simp only [compactPrimitiveTest]
   ring
 
-/-- The weak Laplacian pairing for a vector-valued field. -/
-def WeakLap {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
-    (F G : Phys → H) : Prop :=
-  ∀ Φ : Phys → ℝ, ContDiff ℝ ∞ Φ → HasCompactSupport Φ →
-    (∫ x, Δ Φ x • F x) = ∫ x, Φ x • G x
-
 /-- The radial moment `r^(-m) ∫ ψ(ξ) • F(rξ) dξ`. -/
 def radialMoment {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
     (m : ℕ) (P : Phys → ℝ) (η : ℝ → ℝ) (F : Phys → H) (r : ℝ) : H :=
   (r ^ m)⁻¹ • ∫ x, compactPrimitiveTest m P η x • F (r • x)
 
-private lemma integral_dilate {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
+lemma integral_dilate {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
     (q : Phys → ℝ) (F : Phys → H) {r : ℝ} (hr : 0 < r) :
     (∫ x, q x • F (r • x)) = (r ^ 3)⁻¹ • ∫ x, q (r⁻¹ • x) • F x := by
   have h := Measure.integral_comp_smul (volume : Measure Phys)
@@ -447,7 +445,7 @@ private lemma integral_dilate {H : Type*} [NormedAddCommGroup H] [NormedSpace �
     abs_of_pos (inv_pos.mpr (pow_pos hr 3))] at h
   exact h
 
-private lemma radialMoment_eq_dilate {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
+lemma radialMoment_eq_dilate {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
     (m : ℕ) (P : Phys → ℝ) (η : ℝ → ℝ) (F : Phys → H) {r : ℝ} (hr : 0 < r) :
     radialMoment m P η F r = r ^ (-(m : ℤ) - 3) •
       ∫ x, compactPrimitiveTest m P η (r⁻¹ • x) • F x := by
@@ -457,37 +455,7 @@ private lemma radialMoment_eq_dilate {H : Type*} [NormedAddCommGroup H] [NormedS
   rw [← zpow_natCast, h3, ← zpow_neg, ← zpow_add₀ hr.ne']
   congr 1
 
-private lemma laplacian_contDiff {f : Phys → ℝ} (hf : ContDiff ℝ ∞ f) :
-    ContDiff ℝ ∞ (Δ f) := by
-  rw [InnerProductSpace.laplacian_eq_iteratedFDeriv_stdOrthonormalBasis]
-  have hD : ContDiff ℝ ∞ (iteratedFDeriv ℝ 2 f) := hf.iteratedFDeriv_right (by simp)
-  exact ContDiff.sum fun i _ =>
-    (ContinuousMultilinearMap.apply ℝ (fun _ : Fin 2 => Phys) ℝ
-      ![stdOrthonormalBasis ℝ Phys i, stdOrthonormalBasis ℝ Phys i]).contDiff.comp hD
-
-private lemma laplacian_hasCompactSupport {f : Phys → ℝ}
-    (hc : HasCompactSupport f) : HasCompactSupport (Δ f) := by
-  rw [InnerProductSpace.laplacian_eq_iteratedFDeriv_stdOrthonormalBasis]
-  refine (hc.iteratedFDeriv (𝕜 := ℝ) 2).mono fun x hx => ?_
-  contrapose hx
-  rw [Function.notMem_support] at hx ⊢
-  simp [hx]
-
-private lemma tsupport_laplacian {f : Phys → ℝ} (hf : ContDiff ℝ ∞ f) :
-    tsupport (Δ f) ⊆ tsupport f := by
-  apply closure_minimal _ (isClosed_tsupport f)
-  intro x hx
-  by_contra hn
-  apply hx
-  rw [laplacian_eq_sum_dir hf]
-  apply Finset.sum_eq_zero
-  intro i _
-  have hn1 : x ∉ tsupport (fun y => fderiv ℝ f y (eb i)) :=
-    fun h => hn (tsupport_fderiv_apply_subset ℝ (eb i) h)
-  rw [fderiv_of_notMem_tsupport ℝ hn1]
-  rfl
-
-private lemma compactPrimitive_tsupport {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₂ : ℝ}
+lemma compactPrimitive_tsupport {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₂ : ℝ}
     (hs : tsupport η ⊆ Icc r₁ r₂) :
     tsupport (compactPrimitive m P η r₂) ⊆ closedBall (0 : Phys) r₂ := by
   apply closure_minimal _ isClosed_closedBall
@@ -497,7 +465,7 @@ private lemma compactPrimitive_tsupport {m : ℕ} {P : Phys → ℝ} {η : ℝ �
   have hx' : r₂ < ‖x‖ := by simpa using hn
   simp [compactPrimitive, radial_eq_zero hs hx']
 
-/-- The full rescaled integrand, including its exterior radial power. -/
+/-- The integrand of the moment after the substitution `x = r ξ`. -/
 def radialMomentKernel {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
     (m : ℕ) (P : Phys → ℝ) (η : ℝ → ℝ) (F : Phys → H) (s : ℝ) (x : Phys) : H :=
   s ^ (-(m : ℤ) - 3) • (compactPrimitiveTest m P η (s⁻¹ • x) • F x)
@@ -507,7 +475,7 @@ def radialMomentRate {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
     (m : ℕ) (P : Phys → ℝ) (η : ℝ → ℝ) (r₂ : ℝ) (F : Phys → H) (s : ℝ) (x : Phys) : H :=
   s ^ (-(m : ℤ) - 4) • (Δ (compactPrimitive m P η r₂) (s⁻¹ • x) • F x)
 
-private lemma radialMomentKernel_hasDerivAt {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
+lemma radialMomentKernel_hasDerivAt {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
     {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₁ r₂ : ℝ}
     (hP : ContDiff ℝ ∞ P) (hΔ : Δ P = 0)
     (hhom : ∀ t > 0, ∀ x, P (t • x) = t ^ m * P x)
@@ -532,7 +500,7 @@ private lemma radialMomentKernel_hasDerivAt {H : Type*} [NormedAddCommGroup H] [
     rw [show -(m : ℤ) - 3 = 1 + (-(m : ℤ) - 4) by ring, zpow_add₀ hspos.ne', zpow_one]
   simp only [radialMomentRate, smul_eq_mul]
   rw [← hrel]
-  simp only [smul_add, smul_sub, smul_smul, neg_smul]
+  simp only [smul_smul]
   rw [show -(m : ℤ) - 3 - 1 = -(m : ℤ) - 4 by ring, hz]
   simp only [Function.comp_apply]
   have hcan : s * s ^ (-4 - (m : ℤ)) * s⁻¹ = s ^ (-4 - (m : ℤ)) := by
@@ -542,7 +510,7 @@ private lemma radialMomentKernel_hasDerivAt {H : Type*} [NormedAddCommGroup H] [
   push_cast
   module
 
-private lemma radialMomentKernel_integrable {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
+lemma radialMomentKernel_integrable {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
     {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₁ r₂ : ℝ}
     (hP : ContDiff ℝ ∞ P) (hη : ContDiff ℝ ∞ η)
     (hs : tsupport η ⊆ Icc r₁ r₂) (hr₁ : 0 < r₁)
@@ -557,7 +525,7 @@ private lemma radialMomentKernel_integrable {H : Type*} [NormedAddCommGroup H] [
     (hF.integrable_smul_left_of_hasCompactSupport hcont hc).smul _
   exact hi
 
-private lemma radialMomentRate_integrable {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
+lemma radialMomentRate_integrable {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
     {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₁ r₂ : ℝ}
     (hP : ContDiff ℝ ∞ P) (hη : ContDiff ℝ ∞ η)
     (hs : tsupport η ⊆ Icc r₁ r₂) (hr₁ : 0 < r₁)
@@ -565,15 +533,15 @@ private lemma radialMomentRate_integrable {H : Type*} [NormedAddCommGroup H] [No
     Integrable (radialMomentRate m P η r₂ F s) := by
   have hχ := compactPrimitive_smooth (m := m) hP hη hs hr₁
   have hcont : Continuous fun x => Δ (compactPrimitive m P η r₂) (s⁻¹ • x) :=
-    (laplacian_contDiff hχ.1).continuous.comp (continuous_const_smul _)
+    (contDiff_laplacian hχ.1).continuous.comp (continuous_const_smul _)
   have hc : HasCompactSupport (fun x => Δ (compactPrimitive m P η r₂) (s⁻¹ • x)) :=
-    (laplacian_hasCompactSupport hχ.2).comp_smul (inv_ne_zero hspos.ne')
+    (hasCompactSupport_laplacian hχ.2).comp_smul (inv_ne_zero hspos.ne')
   have hi : Integrable (fun x : Phys =>
       s ^ (-(m : ℤ) - 4) • (Δ (compactPrimitive m P η r₂) (s⁻¹ • x) • F x)) volume :=
     (hF.integrable_smul_left_of_hasCompactSupport hcont hc).smul _
   exact hi
 
-private lemma laplacian_comp_smul_real (φ : Phys → ℝ) (hφ : ContDiff ℝ 2 φ) (s : ℝ) :
+lemma laplacian_comp_smul_real (φ : Phys → ℝ) (hφ : ContDiff ℝ 2 φ) (s : ℝ) :
     Δ (fun x => φ (s • x)) = fun x => s ^ 2 * Δ φ (s • x) := by
   let L : Phys →L[ℝ] Phys := s • ContinuousLinearMap.id ℝ Phys
   have hfun : (fun x => φ (s • x)) = φ ∘ L := rfl
@@ -590,11 +558,9 @@ private lemma laplacian_comp_smul_real (φ : Phys → ℝ) (hφ : ContDiff ℝ 2
     Fintype.card_fin]
   rfl
 
-private lemma radialMomentRate_bound {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
+lemma radialMomentRate_bound {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
     {m : ℕ} {P : Phys → ℝ} {η : ℝ → ℝ} {r₁ r₂ r C₀ Cχ : ℝ}
-    (hP : ContDiff ℝ ∞ P) (hη : ContDiff ℝ ∞ η)
-    (hs : tsupport η ⊆ Icc r₁ r₂) (hr₁ : 0 < r₁)
-    (F : Phys → H) (hr : 0 < r)
+    (hs : tsupport η ⊆ Icc r₁ r₂) (F : Phys → H) (hr : 0 < r)
     (hC₀ : ∀ s ∈ Icc (r / 2) (2 * r), ‖s ^ (-(m : ℤ) - 4)‖ ≤ C₀)
     (hCχ : ∀ x, ‖Δ (compactPrimitive m P η r₂) x‖ ≤ Cχ)
     {s : ℝ} (hsI : s ∈ Ioo (r / 2) (2 * r)) (x : Phys) :
@@ -615,8 +581,7 @@ private lemma radialMomentRate_bound {H : Type*} [NormedAddCommGroup H] [NormedS
       by_contra hne
       have hy : s⁻¹ • x ∈ closedBall (0 : Phys) r₂ :=
         compactPrimitive_tsupport hs
-          (tsupport_laplacian (compactPrimitive_smooth hP hη hs hr₁).1
-            (subset_tsupport _ hne))
+          (tsupport_laplacian_subset (subset_tsupport _ hne))
       have hyN : ‖s⁻¹ • x‖ ≤ r₂ := by simpa using hy
       have hr₂0 : 0 ≤ r₂ := (norm_nonneg _).trans hyN
       apply hx

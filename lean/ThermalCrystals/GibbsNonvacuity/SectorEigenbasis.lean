@@ -1,22 +1,23 @@
-import ThermalCrystals.GibbsNonvacuity.KatoResolvent
+module
 
-/-! # A complete ℕ-indexed eigenbasis in every fermionic spin sector
+public import ThermalCrystals.GibbsNonvacuity.KatoResolvent
 
-The Hilbert eigenbasis of the compact interacting resolvent consists of strong H²
-eigenfunctions of `T + V`. It is countable because the ambient space has the
-countable plane-wave basis, and infinite because every spin sector with at least
-one electron contains the orthogonal antisymmetrized plane waves of infinitely many
-disjoint frequency blocks. Hence it can be indexed by `ℕ`.
--/
+/-!
+# A complete eigenbasis in every fermionic spin sector
 
-noncomputable section
+The eigenvectors of the compact resolvent of `T + V` are strong H² eigenfunctions of `T + V`. The
+basis is countable because the whole space has the countable plane-wave basis. It is infinite
+because every spin sector with at least one electron contains antisymmetrized plane waves with
+infinitely many disjoint sets of frequencies. Hence it can be indexed by `ℕ`. -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Filter Topology
 open scoped ComplexConjugate ENNReal
 
 namespace ThermalCrystals.GibbsNonvacuity
 
-open PhysicalBoundary
+open Interacting
 
 variable {N : ℕ} {S : Lattice} {V : ConfigPot N}
 
@@ -63,7 +64,7 @@ theorem countable_of_orthonormal {ι J E : Type*} [NormedAddCommGroup E] [InnerP
   have hcover : (Set.univ : Set ι) ⊆ ⋃ p, {j | inner ℂ (b p) (v j) ≠ 0} := by
     intro j _
     by_contra hcon
-    simp only [Set.mem_iUnion, Set.mem_setOf_eq, not_exists, not_not] at hcon
+    simp only [Set.mem_iUnion, Set.mem_ofPred_eq, not_exists, not_not] at hcon
     apply hv.ne_zero j
     apply b.repr.injective
     ext p
@@ -74,7 +75,7 @@ theorem countable_of_orthonormal {ι J E : Type*} [NormedAddCommGroup E] [InnerP
     intro p
     apply ((hv.inner_products_summable (b p)).countable_support).mono
     intro j hj
-    simp only [Set.mem_setOf_eq] at hj
+    simp only [Set.mem_ofPred_eq] at hj
     simp only [Function.mem_support, ne_eq, pow_eq_zero_iff (two_ne_zero), norm_eq_zero]
     intro h0
     apply hj
@@ -83,7 +84,7 @@ theorem countable_of_orthonormal {ι J E : Type*} [NormedAddCommGroup E] [InnerP
 
 /-! ## Infinitely many orthogonal antisymmetric states -/
 
-/-- The antisymmetrization of one space–spin plane wave. -/
+/-- The antisymmetrization of one plane wave with spin. -/
 def antiMode (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) : SpaceSpinL2 S N :=
   ∑ σ : Equiv.Perm (Fin N), ((Equiv.Perm.sign σ : ℤ) : ℂ) • fermionPerm S σ (sectorMode S s n)
 
@@ -158,7 +159,7 @@ def blockFreq (N m : ℕ) : SectorFreq N := fun i j => if j = 0 then ((m * N + i
 theorem blockFreq_injective (N m : ℕ) : Function.Injective (blockFreq N m) := by
   intro i i' h
   have h0 := congrFun h 0
-  simp only [blockFreq, if_true] at h0
+  simp only [blockFreq, ite_true] at h0
   have : m * N + (i : ℕ) = m * N + i' := by exact_mod_cast h0
   exact Fin.ext (by omega)
 
@@ -167,7 +168,7 @@ theorem blockFreq_disjoint (hN : 0 < N) {m m' : ℕ} (hm : m ≠ m') (σ τ : Eq
   intro h
   have h0 := congrFun (congrFun h ⟨0, hN⟩) 0
   change blockFreq N m (σ.symm ⟨0, hN⟩) 0 = blockFreq N m' (τ.symm ⟨0, hN⟩) 0 at h0
-  simp only [blockFreq, if_true] at h0
+  simp only [blockFreq, ite_true] at h0
   have e : m * N + (σ.symm ⟨0, hN⟩ : ℕ) = m' * N + (τ.symm ⟨0, hN⟩ : ℕ) := by exact_mod_cast h0
   have h1 := (σ.symm ⟨0, hN⟩).isLt
   have h2 := (τ.symm ⟨0, hN⟩).isLt
@@ -232,7 +233,7 @@ theorem trace_not_finite_basis (S : Lattice) (hN : 0 < N) (t : SpinTrace N) {ι 
     exact antiMode_orthogonal S hN s hm
   by_contra hfin
   rw [not_infinite_iff_finite] at hfin
-  letI := Fintype.ofFinite ι
+  let := Fintype.ofFinite ι
   have hspan : Set.range v ≤ Submodule.span ℂ (Set.range e) := by
     rintro _ ⟨m, rfl⟩
     have hx : v m = ∑ i, e.repr (v m) i • e i :=
@@ -245,6 +246,9 @@ theorem trace_not_finite_basis (S : Lattice) (hN : 0 < N) (t : SpinTrace N) {ι 
 
 /-! ## The ℕ-indexed sector eigenbasis -/
 
+/-- **Eigenbasis of a spin sector.** For a permutation-invariant potential with a Kato–Rellich
+bound, every spin sector has a complete orthonormal sequence of H² eigenfunctions of `T + V`, with
+energies at least `(3/4) ⟪ψ, T ψ⟫ - 2b`. -/
 theorem exists_nat_sector_levels (hN : 0 < N)
     (hperm : ∀ (σ : Equiv.Perm (Fin N)) x, V (x ∘ σ) = V x)
     (K : KatoQuarter S N V) (t : SpinTrace N) :
@@ -257,8 +261,8 @@ theorem exists_nat_sector_levels (hN : 0 < N)
   obtain ⟨ι, e, E, he⟩ := exists_sector_levels hperm K t
   have horth : Orthonormal ℂ (fun j => (e j : SpaceSpinL2 S N)) :=
     e.orthonormal.comp_linearIsometry (t.space S).subtypeₗᵢ
-  haveI : Countable ι := countable_of_orthonormal (modeBasis S N) _ horth
-  haveI : Infinite ι := trace_not_finite_basis S hN t e
+  have : Countable ι := countable_of_orthonormal (modeBasis S N) _ horth
+  have : Infinite ι := trace_not_finite_basis S hN t e
   obtain ⟨D⟩ := nonempty_denumerable ι
   let q : ℕ ≃ ι := (Denumerable.eqv ι).symm
   refine ⟨fun n => e (q n), fun n => E (q n), horth.comp q q.injective,

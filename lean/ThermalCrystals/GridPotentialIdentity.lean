@@ -1,34 +1,37 @@
-import ThermalCrystals.QuotientCovProducts
+module
 
-/-! Fourier potential–density identity for one weak Bloch eigenorbital. -/
+public import ThermalCrystals.QuotientCovProducts
+public import ThermalCrystals.FourierCoefficients
+
+/-! The orbital identity `¼ Δ|φ|² = v |φ|² + ½ |(∇ + ik) φ|² - ε |φ|²` for a bounded weak
+eigenfunction of a Bloch fibre, in Fourier coefficients and as an identity of distributions. -/
 
 open MeasureTheory Filter
 open scoped ENNReal ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Quotient
 
 local notation "Modes" => Fin 3 → ℤ
 private abbrev wave (n : Modes) (x : Cell) := UnitAddTorus.mFourier n x
+/-- The `n`-th Fourier coefficient of `f̄ g`. -/
 private def cross (f g : Cell → ℂ) (n : Modes) := coeff (fun x => conj (f x) * g x) n
-private def ip (L : Lattice) (n : Modes) (i : Fin 3) := Complex.I * (L.momentum 0 n i : ℂ)
-
 private lemma waveB (n : Modes) : MemLp (wave n) ∞ μcell :=
   MemLp.of_bound (UnitAddTorus.mFourier n).continuous.aestronglyMeasurable 1
     (.of_forall fun x => (norm_mFourier_apply n x).le)
 
-private lemma ip_neg (L : Lattice) (n : Modes) (i : Fin 3) : ip L (-n) i = -ip L n i := by
+private lemma ip_neg (L : Lattice) (n : Modes) (i : Fin 3) : momentumFactor L (-n) i = -momentumFactor L n i := by
   have h : (fun j : Fin 3 => (((-n) j : ℤ) : ℝ)) = -(fun j => (n j : ℝ)) := by ext; simp
   have hm : L.momentum 0 (-n) = -L.momentum 0 n := by
     simp only [Lattice.momentum, Pi.zero_apply, add_zero, h, Matrix.mulVec_neg, smul_neg]
-  simp only [ip,hm,Pi.neg_apply,Complex.ofReal_neg,mul_neg]
+  simp only [momentumFactor,hm,Pi.neg_apply,Complex.ofReal_neg,mul_neg]
 
-private lemma ip_conj (L : Lattice) (n : Modes) (i : Fin 3) : conj (ip L n i) = -ip L n i := by
-  simp [ip]
+private lemma ip_conj (L : Lattice) (n : Modes) (i : Fin 3) : conj (momentumFactor L n i) = -momentumFactor L n i := by
+  simp [momentumFactor]
 
 private lemma cross_conj (f g : Cell → ℂ) (n : Modes) :
     conj (cross f g (-n)) = cross g f n := by
   unfold cross
-  rw [← coeff_conjugate]
+  rw [← coeff_conj]
   apply coeff_congr_ae
   filter_upwards with x
   simp [mul_comm]
@@ -42,14 +45,14 @@ private lemma cross_self (f : Cell → ℂ) (n : Modes) :
 
 private lemma covGrad_wave (L : Lattice) (k : Modes) (i : Fin 3) :
     (covGrad L 0 (memH1_mFourier k) i : Cell → ℂ) =ᵐ[μcell]
-      fun x => ip L k i * wave k x := by
-  have hm : MemLp (fun x => ip L k i * wave k x) 2 μcell := (memH1_mFourier k).1.const_mul _
+      fun x => momentumFactor L k i * wave k x := by
+  have hm : MemLp (fun x => momentumFactor L k i * wave k x) 2 μcell := (memH1_mFourier k).1.const_mul _
   have he : covGrad L 0 (memH1_mFourier k) i = hm.toLp _ := by
     apply covGrad_eq_of_coeff
     intro n
     rw [coeff_congr_ae hm.coeFn_toLp]
-    change coeff (ip L k i • wave k) n = _
-    rw [coeff_smul (memH1_mFourier k).1]
+    change coeff (momentumFactor L k i • wave k) n = _
+    rw [coeff_smul]
     simp only [coeff_mFourier]
     split_ifs with h
     · subst n; rfl
@@ -66,24 +69,24 @@ private lemma component (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ}
     (hf : MemH1 f) (hB : MemLp f ∞ μcell) (n : Modes) (i : Fin 3) :
     let d := covGrad L κ hf i
     let h := memH1_mul (memH1_mFourier (-n)) hf (waveB _) hB
-    inner2 d (covGrad L κ h i) = cross d d n + ip L (-n) i * cross d f n := by
+    inner2 d (covGrad L κ h i) = cross d d n + momentumFactor L (-n) i * cross d f n := by
   intro d h
   have he := covGrad_mul L κ (memH1_mFourier (-n)) hf (waveB _) hB i
   have hw := covGrad_wave L (-n) i
   unfold inner2 cross coeff
   rw [← integral_const_mul, ←integral_add (wave_cross n (Lp.memLp d) (Lp.memLp d))
-    ((wave_cross n (Lp.memLp d) hf.1).const_mul (ip L (-n) i))]
+    ((wave_cross n (Lp.memLp d) hf.1).const_mul (momentumFactor L (-n) i))]
   apply integral_congr_ae
   filter_upwards [he,hw] with x hx hy
   rw [hx,hy]
-  change conj (d x) * (ip L (-n) i * wave (-n) x * f x + wave (-n) x * d x) = _
+  change conj (d x) * (momentumFactor L (-n) i * wave (-n) x * f x + wave (-n) x * d x) = _
   unfold wave
   ring
 
 private lemma test_equation (L : Lattice) {v : Cell → ℝ} {κ : Fin 3 → ℝ} {f : Cell → ℂ} {ε : ℝ}
     (he : IsWeakEigen L v κ f ε) (hB : MemLp f ∞ μcell) (n : Modes) :
     let d := covGrad L κ he.1.1
-    (1/2:ℂ) * ∑ i, (cross (d i) (d i) n + ip L (-n) i * cross (d i) f n)
+    (1/2:ℂ) * ∑ i, (cross (d i) (d i) n + momentumFactor L (-n) i * cross (d i) f n)
       + coeff (fun x => (v x : ℂ) * ((‖f x‖^2 : ℝ) : ℂ)) n = (ε : ℂ) * cross f f n := by
   intro d
   let h := memH1_mul (memH1_mFourier (-n)) he.1.1 (waveB _) hB
@@ -94,7 +97,7 @@ private lemma test_equation (L : Lattice) {v : Cell → ℝ} {κ : Fin 3 → ℝ
   unfold form at eq
   rw [kinForm_eq_covGrad L κ he.1.1 dom.1] at eq
   have hcomp (i) : inner2 (d i) (covGrad L κ dom.1 i) =
-      cross (d i) (d i) n + ip L (-n) i * cross (d i) f n := component L κ he.1.1 hB n i
+      cross (d i) (d i) n + momentumFactor L (-n) i * cross (d i) f n := component L κ he.1.1 hB n i
   have hp : (∫ x, (v x : ℂ) * (conj (f x) * (wave (-n) x * f x)) ∂μcell) =
       coeff (fun x => (v x : ℂ) * ((‖f x‖^2 : ℝ) : ℂ)) n := by
     apply integral_congr_ae
@@ -113,7 +116,7 @@ private lemma test_equation (L : Lattice) {v : Cell → ℝ} {κ : Fin 3 → ℝ
 private lemma cross_derivative (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ}
     (hf : MemH1 f) (hB : MemLp f ∞ μcell) (i : Fin 3) (n : Modes) :
     let d := covGrad L κ hf i
-    cross d f n + cross f d n = ip L n i * cross f f n := by
+    cross d f n + cross f d n = momentumFactor L n i * cross f f n := by
   intro d
   let h := memH1_mul (memH1_conj hf) hf hB.star hB
   have he := covGrad_mul_add L (-κ) κ (memH1_conj hf) hf hB.star hB i
@@ -131,17 +134,16 @@ private lemma cross_derivative (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → 
 private lemma pot_conj (v : Cell → ℝ) (f : Cell → ℂ) (n : Modes) :
     conj (coeff (fun x => (v x : ℂ) * ((‖f x‖^2 : ℝ) : ℂ)) (-n)) =
     coeff (fun x => (v x : ℂ) * ((‖f x‖^2 : ℝ) : ℂ)) n := by
-  rw [←coeff_conjugate]
+  rw [←coeff_conj]
   apply coeff_congr_ae
   filter_upwards with x
   simp
 
 private lemma ip_sq (L : Lattice) (n : Modes) (i : Fin 3) :
-    ip L n i * ip L n i = -(L.momentum 0 n i : ℂ)^2 := by
-  rw [←sq,ip,mul_pow,Complex.I_sq,neg_one_mul]
+    momentumFactor L n i * momentumFactor L n i = -(L.momentum 0 n i : ℂ)^2 := by
+  rw [←sq,momentumFactor,mul_pow,Complex.I_sq,neg_one_mul]
 
-/-- Fourier form of the local potential–density identity for a weak eigenpair.
-Both Fourier test functions are admissible even when the potential is unbounded. -/
+/-- The Fourier coefficients of `v |φ|² = ε |φ|² - ½ |(∇ + ik) φ|² + ¼ Δ|φ|²`. -/
 theorem orbital_potential_density_coeff (L : Lattice) {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     {φ : Cell → ℂ} {ε : ℝ} (he : IsWeakEigen L v κ φ ε) (hB : MemLp φ ∞ μcell) (n : Modes) :
     coeff (fun x => (v x : ℂ) * ((‖φ x‖^2 : ℝ) : ℂ)) n =
@@ -155,17 +157,17 @@ theorem orbital_potential_density_coeff (L : Lattice) {v : Cell → ℝ} {κ : F
     cross_conj,pot_conj,ip_conj] at hn
   simp only [ip_neg] at hp
   have hcomb :
-      (∑ i, (cross (d i) (d i) n + (-ip L n i) * cross (d i) φ n)) +
-      (∑ i, (cross (d i) (d i) n + (-ip L n i) * cross φ (d i) n)) =
+      (∑ i, (cross (d i) (d i) n + (-momentumFactor L n i) * cross (d i) φ n)) +
+      (∑ i, (cross (d i) (d i) n + (-momentumFactor L n i) * cross φ (d i) n)) =
       2 * (∑ i, cross (d i) (d i) n) - (L.lapSymbol n : ℂ) * cross φ φ n := by
     rw [← Finset.sum_add_distrib]
-    have hi (i) : (cross (d i) (d i) n + (-ip L n i) * cross (d i) φ n) +
-        (cross (d i) (d i) n + (-ip L n i) * cross φ (d i) n) =
+    have hi (i) : (cross (d i) (d i) n + (-momentumFactor L n i) * cross (d i) φ n) +
+        (cross (d i) (d i) n + (-momentumFactor L n i) * cross φ (d i) n) =
         2 * cross (d i) (d i) n + (L.momentum 0 n i : ℂ)^2 * cross φ φ n := by
       have hc := cross_derivative L κ he.1.1 hB i n
       change cross (d i) φ n + cross φ (d i) n = _ at hc
       calc
-        _ = 2 * cross (d i) (d i) n - ip L n i * (cross (d i) φ n + cross φ (d i) n) := by ring
+        _ = 2 * cross (d i) (d i) n - momentumFactor L n i * (cross (d i) φ n + cross φ (d i) n) := by ring
         _ = _ := by rw [hc, ←mul_assoc,ip_sq]; ring
     simp_rw [hi]
     rw [Finset.sum_add_distrib, ←Finset.mul_sum, ←Finset.sum_mul]
@@ -177,8 +179,7 @@ theorem orbital_potential_density_coeff (L : Lattice) {v : Cell → ℝ} {κ : F
   change _ = _ - (1/2:ℂ) * (∑ i, cross (d i) (d i) n) + _
   linear_combination (1/2:ℂ) * hp + (1/2:ℂ) * hn - (1/4:ℂ) * hcomb
 
-/-- The distributional Laplacian of the squared modulus of a bounded weak
-eigenorbital is represented by an L¹ function on the normalized cell. -/
+/-- The Laplacian of `|φ|²` is the integrable function `4 (v - ε) |φ|² + 2 |(∇ + ik) φ|²`. -/
 theorem orbital_density_isLaplacian (L : Lattice) {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     {φ : Cell → ℂ} {ε : ℝ} (hv : AEStronglyMeasurable v μcell)
     (he : IsWeakEigen L v κ φ ε) (hB : MemLp φ ∞ μcell) :

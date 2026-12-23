@@ -1,18 +1,17 @@
-import Common.Analysis.ProbeHydrogen
+module
 
-/-! # Shared analysis lemmas: RegSet
+public import Common.Analysis.ProbeHydrogen
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # The function `|x|⁻³` is not integrable near the origin -/
 
 open MeasureTheory Filter Topology Set
 open scoped ContDiff ENNReal
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace CoulombSystems
 
-open RealAnalysis.C2WeakGradient RealAnalysis.H1
+open RealAnalysis.WeakGradient RealAnalysis.H1
 
 /-- The borderline radial power `‖x‖⁻³` is not integrable on any ball centered at the origin. -/
 theorem not_integrableOn_norm_neg_three_ball {r : ℝ} (hr : 0 < r) :

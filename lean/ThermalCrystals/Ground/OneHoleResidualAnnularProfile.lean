@@ -1,17 +1,18 @@
-import ThermalCrystals.Ground.OneHoleResidualAnnularSphere
-import ThermalCrystals.Ground.OneHoleResidualAnnularPlateau
-import ThermalCrystals.Ground.LiftRealModeMass
+module
 
-/-! # The spectator commutator through one physical angular integral -/
+public import ThermalCrystals.Ground.OneHoleResidualAnnularSphere
+public import ThermalCrystals.Ground.OneHoleResidualAnnularPlateau
+public import ThermalCrystals.Ground.LiftRealModeMass
 
-noncomputable section
+/-! # The spectator commutator through one angular integral -/
+
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Metric Set
 
 namespace ThermalCrystals.Ground.AnnularResidual
 
-open PhysicalBoundary PhysicalSpectator Transport LiftRegularity
-open private oneHole_ext_slices from ThermalCrystals.Ground.OneHoleFrozenForm
+open Interacting Spectator Transport LiftRegularity
 
 local notation "Ω" => sphere (0 : Phys) 1
 
@@ -56,7 +57,7 @@ local notation "n" => spectators M l
 private theorem ae_angular_action (c : Phys) {δ : ℝ} (hδ : 0 < δ)
     {R : ℝ} {bc : Fin 3 → ℝ} (chart : ball c R ⊆ hardyChartRegion S bc)
     (k : ℕ) (a : Fin (2*k+1)) :
-    let z := cellPoint S c
+    let z := reducePosition S c
     let w := (δ/4)/(l:ℝ)
     let d := δ/(l:ℝ)
     let I := oneHoleExteriorEmbed S n z w
@@ -69,7 +70,7 @@ private theorem ae_angular_action (c : Phys) {δ : ℝ} (hδ : 0 < δ)
   intro z w d I B T act
   let G := fun (i : Fin n) (j : Fin 3) (x : Phys) =>
     E.levelColumn (fun p => hardySectorGradient S (E.cell.ψ p)
-      (Fin.cast (particles_succ M hl).symm i.succ) j) (cellPoint S (c+x))
+      (Fin.cast (particles_succ M hl).symm i.succ) j) (reducePosition S (c+x))
   have reg : ∀ᵐ x : Phys, ∀ b σ, sectorMemH1 S (columnSlice (E.chartColumn c x) b σ) := by
     filter_upwards [ae_chart_of_ae_cellMeasure E.ae_columnSlice_column c] with x hx b σ
     obtain ⟨h, _⟩ := (hx b σ).2
@@ -98,25 +99,24 @@ profile is δ/4, while the source still differentiates the original δ mask. -/
 theorem gauged_action (c : Phys) (Z : ℝ) {δ : ℝ} (hδ : 0 < δ)
     {R : ℝ} {bc : Fin 3 → ℝ} (chart : ball c R ⊆ hardyChartRegion S bc)
     (k : ℕ) (a : Fin (2*k+1)) :
-    let z := cellPoint S c
+    let z := reducePosition S c
     let w := (δ/4)/(l:ℝ)
     let I := oneHoleExteriorEmbed S n z w
     ∀ T : oneHoleExteriorGraph S n z w →L[ℂ] ColumnSpace S n,
       (∀ v j σ, columnSlice (T v) j σ = commutatorSlice z (δ/(l:ℝ)) (I v) j σ) →
-      ∀ᵐ X : PartialWaveSpace k, X ∈ ball 0 R → ∀ v : oneHoleExteriorGraph S n z w,
+      ∀ᵐ X : MixedSobolev.PartialWaveSpace k, X ∈ ball 0 R → ∀ v : oneHoleExteriorGraph S n z w,
         I v = oneHoleMaskedLiftedProfile E c Z (δ/4) k a X →
         T v = oneHoleResidualGaugedSource Z k a (oneHoleResidualCommutatorColumn E c δ) X := by
   intro z w I T act
-  filter_upwards [ae_lifted_radius k (ae_angular_action E c hδ chart k a T act)] with X hx hR v hv
+  filter_upwards [ae_norm_of_ae_radius k (ae_angular_action E c hδ chart k a T act)] with X hx hR v hv
   obtain ⟨u, hu, ht⟩ := hx (mem_ball_zero_iff.mp hR)
-  let t := Real.exp (oneHoleCuspRate Z k * ‖X‖) * (‖X‖ ^ k)⁻¹
+  let t := Real.exp (twoHoleKappa Z k * ‖X‖) * (‖X‖ ^ k)⁻¹
   have eq : v = t • u := by
     apply oneHoleExteriorEmbed_injective S n z w
     change I v = I (t • u)
     rw [hv, I.map_smul_of_tower, hu, oneHoleMaskedLiftedProfile, oneHoleLiftedProfile,
       ContinuousLinearMap.map_smul_of_tower]
-  rw [eq, T.map_smul_of_tower, ht]
-  <;> rfl
+  rw [eq, T.map_smul_of_tower, ht]; rfl
 
 end
 

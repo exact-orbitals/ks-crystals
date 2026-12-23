@@ -1,20 +1,19 @@
-import Common.Analysis.Defs
+module
 
-/-! # Shared analysis lemmas: MultipliedEnsemble
+public import Common.Analysis.Defs
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # Products of `H¹` functions with smooth functions -/
 
 open MeasureTheory Filter Set Topology ContinuousLinearMap
 open scoped ContDiff ENNReal InnerProductSpace
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace CoulombSystems
 
-open RealAnalysis.C2WeakGradient RealAnalysis.H1
+open RealAnalysis.WeakGradient RealAnalysis.H1
 
-/-- (1b) Product rule for a smooth multiplier `m` and a weak-gradient function `φ`. -/
+/-- The product rule for a smooth function `m` and a function `φ` with a weak gradient. -/
 theorem hasWeakGradient_mul_smooth {m φ : R3 → ℝ} {g : R3 → R3}
     (hm : ContDiff ℝ ∞ m) (hf : LocallyIntegrable φ vol3) (hg : LocallyIntegrable g vol3)
     (hw : HasWeakGradient φ g) :
@@ -77,8 +76,8 @@ theorem hasWeakGradient_mul_smooth {m φ : R3 → ℝ} {g : R3 → R3}
     - ∫ x, ⟪m x • g x + φ x • gradient m x, v⟫_ℝ * ψ x
   linarith [hw_mψ, hl_split, hr_eq1, hr_int_tot]
 
-/-- (2) Multiplying an `H¹` function by a smooth bounded function with bounded gradient yields
-an `H¹` function with weak gradient `m • g + φ • ∇m`. -/
+/-- The product of an `H¹` function with a smooth bounded function `m` of bounded gradient is in
+`H¹`, with weak gradient `m • g + φ • ∇m`. -/
 theorem isH1Gradient_mul_smooth {m φ : R3 → ℝ} {g : R3 → R3}
     (h : IsH1Gradient φ g) (hm : ContDiff ℝ ∞ m)
     {M₀ M₁ : ℝ} (hm0 : ∀ x, |m x| ≤ M₀) (hm1 : ∀ x, ‖gradient m x‖ ≤ M₁) :

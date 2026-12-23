@@ -1,82 +1,46 @@
-import ThermalCrystals.Ground.NuclearFormBound
-import ThermalCrystals.Ground.DensityCeiling
-import ThermalCrystals.Ground.CountLogUniform
-import ThermalCrystals.Ground.TagKineticUniform
-import ThermalCrystals.Ground.TwoTagChartCount
-import ThermalCrystals.Ground.PairHardy
+module
+
+public import ThermalCrystals.Ground.NuclearFormBound
+public import ThermalCrystals.Ground.GroundEstimates
+public import ThermalCrystals.Ground.CountLogUniform
+public import ThermalCrystals.Ground.TagKineticUniform
+public import ThermalCrystals.Ground.TwoTagChartCount
+public import ThermalCrystals.Ground.PairHardy
 
 /-!
-# The Gaussian count average of the chart patch
+# The Gaussian average of the local electron count
 
-Step (9) of the frequency ceiling. Throughout
-`S = Λ.supercell l hl`, `k_r = gaussKernel r`, `M_E(r) = (E.gaussMass c r).toReal`, the count
-density is `E.chartCount c a y = countForm (radialCoreBall S c (2a)) (E.column (greenProjection S y))`
-(`NuclearFormBound.lean`), and the Gaussian count average on a physical ball of radius `ρ ≤ 2a`
-about the centre is
+Let `C(y)` be the count density of the ball of radius `2a` about `c`: the squared norm of the
+column at `y` with the weight `(1 + N_U)²`, where `N_U` is the number of spectators in the ball.
+Let `M(r)` be the Gaussian mass about `c`, and let `Q(r) = ∫_{|x| < ρ} k_r(x) C(c + x) dx` with `ρ
+≤ 2a`. With constants that do not depend on the supercell, the ground state, the centre or `r`,
 
-  `Q_E(r) = ∫ x in ball 0 ρ, k_r(x) · E.chartCount c a (c + x)`.
+  `Q(r) ≤ C (1 + K)² M(r) + C exp(-κ K^{5/4})` for every `K ≥ 0`,
 
-* `countBound_split` (the split of the local count at `K`): from `GroundCountExpMoment M`,
-  for every `ρ ≤ 2a` there are `C ≥ 0` and `κ > 0` such that for every supercell size, every
-  ground ensemble, every centre `c`, every `r > 0` and every `K ≥ 0`,
-  `Q_E(r) ≤ C (1 + K)² M_E(r) + C exp(-κ K^{5/4})`, and the integrand is integrable on the ball.
-  No size threshold and no separation of the centre are needed; the constants do not depend on
-  the size, the ensemble, the centre, the radius or `K`.
-* `countBound_log`: with `count_log_bound_uniform` at `s = 5/4`,
-  `Q_E(r) / M_E(r) ≤ C (1 + log (B / M_E(r)))^{8/5}` for every `B ≥ max 1 M_E(r)`, with one `C`.
-  `countBound_log_mul` is the same multiplied by `M_E(r)`.
-* Upper bounds of the Gaussian mass that give one `B`: `countBound_mass_le_primitive`
-  (`M_E(r) ≤ primitiveGaussConst Λ s · q` for `r ≤ s`, no premise) and `countBound_mass_le_cube`
-  (`M_E(r) ≤ B (2π)^{3/2} r³` for all sizes `l ≥ L₀`, from `density_ceiling` under
-  `GroundUniformH2 M`; `countBound_integral_gaussKernel` is `∫ k_r = (2π)^{3/2} r³`).
-* `countBound_gauss_log`: if `m t^κ ≤ M_E(t)` at a radius `t ≤ r₀`, then
-  `Q_E(t) ≤ C (1 + |log t|)^{8/5} M_E(t)`, via the
-  elementary `countBound_log_le`.
-* `countBound_ball` (the count claim, in the form of (F4)): if
-  `m t^κ ≤ M_E(t)` at a radius `t ≤ r₀` with `A t ≤ ρ`, then
-  `∫ x in ball 0 (A t), E.chartCount c a (c + x) ≤ C (1 + |log t|)^{8/5} M_E(t)`, with `C`
-  depending on `Λ, M, a, ρ, A, r₀, m, κ` only.
-* Along a `GroundSequence`: `GroundSequence.countBound_split`, `GroundSequence.countBound_log`,
-  `GroundSequence.countBound_mass_le_cube`, `GroundSequence.countBound_gauss_log` and
-  `GroundSequence.countBound_ball` (the shape of `count_ball_statement`, with the polynomial mass
-  lower bound of (F1) as hypothesis).
+and hence `Q(r) ≤ C (1 + log (B / M(r)))^{8/5} M(r)` for every `B ≥ max 1 M(r)`. If moreover `m
+t^κ ≤ M(t)` at a radius `t`, then `Q(t) ≤ C (1 + |log t|)^{8/5} M(t)`, and the integral of the
+count density over the ball of radius `A t` about `c` has a bound of the same form.
 
-Route of the split. At `K ≥ 0` the count weight splits pointwise,
-`(1 + N_U)² ≤ (1 + K)² + 1_{N_U > K} (1 + N_U)²`. The low part integrates against `k_r` to at most
-`(1 + K)² M_E(r)`. For the high part `k_r ≤ 1`; the physical ball `B_ρ(c)` is covered by a fixed
-number of supercell tiles (`countBound_setLIntegral_ball_le`; the supercell tiles are larger
-than the primitive ones), so its integral is at most a fixed multiple of the supercell integral
-of the high part over the tag patch `V = radialCoreBall S c ρ ⊆ U`. The column law
-(`GroundCell.lintegral_columnFun_spectators`) turns this into `N E[1_V(tag) w(N_U(spectators))]`,
-and tag symmetry (`GroundCell.countBound_tag_symm`) into `E[N_V w(N_U)] ≤ E[N_U w(N_U)]`: the
-tag is counted. Finally `countBound_tail` bounds `E[1_{N_U > K} (1 + N_U)³]` by
-`C exp(-κ K^{5/4})`: the patch `U` is covered by a fixed finite number of moment balls
-(`exists_radialCoreBall_chart_cover`), `N_U` is at most that number times the largest moment-ball
-count, and the exponential moment of `GroundCountExpMoment` absorbs the polynomial factor.
+For the first bound the weight is split at `N_U = K`. The part with `N_U ≤ K` is at most `(1 + K)²
+M(r)`. For the part with `N_U > K` the ball is covered by a bounded number of cells of the
+supercell, the electrons are exchanged so that the held electron is counted as well, and the
+exponential moment of the local count bounds the expectation of `(1 + N_U)³` on `N_U > K`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric Filter Topology
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 variable {Λ : Lattice}
 
-/-! ## A physical ball is covered by a bounded number of supercell tiles -/
+/-! ## A ball in space is covered by a bounded number of cells of the supercell -/
 
-private theorem countBound_supercell_inv (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) :
-    (Λ.supercell l hl).A⁻¹ = ((l : ℝ)⁻¹) • Λ.A⁻¹ := by
-  have hl0 : (l : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  apply Matrix.inv_eq_left_inv
-  change ((l : ℝ)⁻¹ • Λ.A⁻¹) * ((l : ℝ) • Λ.A) = 1
-  rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, inv_mul_cancel₀ hl0, one_smul,
-    Matrix.nonsing_inv_mul _ Λ.det_ne_zero.isUnit]
-
-private theorem countBound_cellRadius_supercell_le (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) :
+private theorem cellRadius_supercell_le (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) :
     cellRadius (Λ.supercell l hl) ≤ cellRadius Λ := by
   have hl1 : (1 : ℝ) ≤ l := by exact_mod_cast hl
   have hinv : |(l : ℝ)⁻¹| ≤ 1 := by
@@ -84,7 +48,7 @@ private theorem countBound_cellRadius_supercell_le (Λ : Lattice) (l : ℕ) (hl 
     exact inv_le_one_of_one_le₀ hl1
   have hlip : invCoordLip (Λ.supercell l hl) ≤ invCoordLip Λ := by
     unfold invCoordLip
-    rw [countBound_supercell_inv]
+    rw [supercell_inv_A]
     refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => ?_
     rw [Matrix.smul_apply, smul_eq_mul, abs_mul]
     exact mul_le_of_le_one_left (abs_nonneg _) hinv
@@ -92,10 +56,10 @@ private theorem countBound_cellRadius_supercell_le (Λ : Lattice) (l : ℕ) (hl 
   have := Int.ceil_mono hlip
   omega
 
-/-- **Tile bound for a physical ball.** One constant `T` bounds the integral over any physical
-ball of radius `ρ` of a nonnegative measurable supercell function, composed with the projection,
-by `T` times its supercell integral, for every supercell size and every centre. -/
-theorem countBound_setLIntegral_ball_le (Λ : Lattice) (ρ : ℝ) :
+/-- The integral of a nonnegative periodic function over a ball of radius `ρ` in space is at most
+a constant times its integral over the supercell. The constant does not depend on the size of the
+supercell or on the centre. -/
+theorem setLIntegral_chart_ball_le (Λ : Lattice) (ρ : ℝ) :
     ∃ T ≥ (0 : ℝ), ∀ (l : ℕ) (hl : 1 ≤ l) (c : Phys) {F : Cell → ℝ≥0∞}, Measurable F →
       ∫⁻ y in ball c ρ, F (greenProjection (Λ.supercell l hl) y) ≤
         ENNReal.ofReal T * ∫⁻ z, F z ∂cellMeasure (Λ.supercell l hl) := by
@@ -108,7 +72,7 @@ theorem countBound_setLIntegral_ball_le (Λ : Lattice) (ρ : ℝ) :
   set S := Λ.supercell l hl
   have hRS : (0 : ℝ) < cellRadius S := by exact_mod_cast cellRadius_pos S
   have hRle : (cellRadius S : ℝ) ≤ cellRadius Λ := by
-    exact_mod_cast countBound_cellRadius_supercell_le Λ l hl
+    exact_mod_cast cellRadius_supercell_le Λ l hl
   have hunit (x : Phys) : ∫⁻ y in ball x 1, F (greenProjection S y) ≤
       ENNReal.ofReal ((2 * (cellRadius Λ : ℝ) + 1) ^ 3) * ∫⁻ z, F z ∂cellMeasure S := by
     refine (setLIntegral_lift_ball_le S le_rfl hF).trans ?_
@@ -140,7 +104,7 @@ theorem countBound_setLIntegral_ball_le (Λ : Lattice) (ρ : ℝ) :
           ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_natCast, mul_assoc]
 
 /-- Translation of a set integral over a ball about the origin. -/
-private theorem countBound_setLIntegral_translate (F : Phys → ℝ≥0∞) (c : Phys) (ρ : ℝ) :
+private theorem setLIntegral_ball_translate (F : Phys → ℝ≥0∞) (c : Phys) (ρ : ℝ) :
     ∫⁻ x in ball (0 : Phys) ρ, F (c + x) = ∫⁻ y in ball c ρ, F y := by
   rw [← lintegral_indicator measurableSet_ball, ← lintegral_indicator measurableSet_ball]
   conv_rhs => rw [← lintegral_add_left_eq_self _ c]
@@ -154,169 +118,81 @@ private theorem countBound_setLIntegral_translate (F : Phys → ℝ≥0∞) (c :
 /-! ## The high part of the count weight -/
 
 /-- The part of the count weight `(1 + n)²` above the level `K`. -/
-private def countBound_high (K n : ℝ) : ℝ := if K < n then (1 + n) ^ 2 else 0
+private def weightAbove (K n : ℝ) : ℝ := if K < n then (1 + n) ^ 2 else 0
 
-private theorem countBound_high_nonneg (K n : ℝ) : 0 ≤ countBound_high K n := by
-  unfold countBound_high
+private theorem weightAbove_nonneg (K n : ℝ) : 0 ≤ weightAbove K n := by
+  unfold weightAbove
   split_ifs <;> positivity
 
-private theorem measurable_countBound_high (K : ℝ) : Measurable (countBound_high K) :=
+private theorem measurable_weightAbove (K : ℝ) : Measurable (weightAbove K) :=
   Measurable.ite measurableSet_Ioi (by fun_prop) measurable_const
 
 /-- The split of the count weight at `K`. -/
-private theorem countBound_weight_le {K n : ℝ} (hK : 0 ≤ K) (hn : 0 ≤ n) :
-    (1 + n) ^ 2 ≤ (1 + K) ^ 2 + countBound_high K n := by
-  unfold countBound_high
+private theorem weight_le_add_weightAbove {K n : ℝ} (hK : 0 ≤ K) (hn : 0 ≤ n) :
+    (1 + n) ^ 2 ≤ (1 + K) ^ 2 + weightAbove K n := by
+  unfold weightAbove
   split_ifs with h
   · nlinarith
   · have : n ≤ K := not_lt.mp h
     nlinarith
 
-private theorem countBound_high_mono {K n n' : ℝ} (hn : 0 ≤ n) (hnn' : n ≤ n') :
-    countBound_high K n ≤ countBound_high K n' := by
-  unfold countBound_high
+private theorem weightAbove_mono {K n n' : ℝ} (hn : 0 ≤ n) (hnn' : n ≤ n') :
+    weightAbove K n ≤ weightAbove K n' := by
+  unfold weightAbove
   split_ifs with h h'
   · exact pow_le_pow_left₀ (by linarith) (by linarith) 2
   · exact absurd (h.trans_le hnn') h'
   · positivity
   · exact le_rfl
 
-private theorem countBound_mul_high_le (K n : ℝ) :
-    n * countBound_high K n ≤ if K < n then (1 + n) ^ 3 else 0 := by
-  unfold countBound_high
+private theorem mul_weightAbove_le (K n : ℝ) :
+    n * weightAbove K n ≤ if K < n then (1 + n) ^ 3 else 0 := by
+  unfold weightAbove
   split_ifs
   · nlinarith [sq_nonneg (1 + n)]
   · simp
 
-/-! ## The exponential count tail on a fixed patch -/
+/-! ## The exponential tail of the count in a ball -/
 
-/-- **Count tail on a patch.** From the ground count moment, for every patch radius `R` there
-are `C ≥ 0` and `κ > 0` such that for every supercell size, every ground ensemble, every
-physical centre `c` and every level `K ≥ 0`, the count `N_U` of all electrons in the patch
-`U = radialCoreBall S c R` satisfies `E[1_{N_U > K} (1 + N_U)³] ≤ C exp(-κ K^{5/4})`. -/
-theorem countBound_tail {M : NeutralMotif Λ} (hmom : GroundCountExpMoment M) (R : ℝ) :
+/-- **Tail of the count.** For every radius `R` there are `C ≥ 0` and `κ > 0` such that in every
+ground state the number `N_U` of electrons in the ball of radius `R` about `c` satisfies `E[1_{N_U
+> K} (1 + N_U)³] ≤ C exp(-κ K^{5/4})` for every `K ≥ 0`. -/
+theorem count_tail_le {M : NeutralMotif Λ} (R : ℝ) :
     ∃ C ≥ (0 : ℝ), ∃ κ > (0 : ℝ), ∀ (l : ℕ) (hl : 1 ≤ l) (E : GroundCell M l hl) (c : Phys)
       (K : ℝ), 0 ≤ K →
-      ∫⁻ x, ENNReal.ofReal (if K < taggedCount (radialCoreBall (Λ.supercell l hl) c R) x then
-          (1 + taggedCount (radialCoreBall (Λ.supercell l hl) c R) x) ^ 3 else 0)
+      ∫⁻ x, ENNReal.ofReal (if K < electronCount (torusBall (Λ.supercell l hl) c R) x then
+          (1 + electronCount (torusBall (Λ.supercell l hl) c R) x) ^ 3 else 0)
         ∂E.configurationLaw ≤ ENNReal.ofReal (C * Real.exp (-κ * K ^ (5 / 4 : ℝ))) := by
-  classical
-  obtain ⟨r, hr, cm, hcm, Dm, hDm, hm⟩ := hmom
-  obtain ⟨D, hDne, cover⟩ := exists_radialCoreBall_chart_cover R hr
-  set m : ℝ := (D.card : ℝ) with hm_def
-  have hm1 : (1 : ℝ) ≤ m := Nat.one_le_cast.mpr hDne.card_pos
-  have hm0 : 0 < m := by linarith
-  have hmp : 0 < m ^ (5 / 4 : ℝ) := Real.rpow_pos_of_pos hm0 _
-  set κ : ℝ := cm / (4 * m ^ (5 / 4 : ℝ)) with hκ_def
-  have hκ : 0 < κ := by positivity
-  have h2κ : 2 * κ * m ^ (5 / 4 : ℝ) = cm / 2 := by
-    rw [hκ_def]
-    field_simp
-    ring
-  set A3 : ℝ := ((Nat.factorial 3 : ℕ) : ℝ) * Real.exp (2 * κ) / κ ^ 3 with hA3_def
-  have hA3 : 0 ≤ A3 := by positivity
-  have hden : 0 < 1 - Real.exp (-cm / 2) := by
-    have : Real.exp (-cm / 2) < 1 := Real.exp_lt_one_iff.mpr (by linarith)
-    linarith
-  set Mom : ℝ := Dm / (1 - Real.exp (-cm / 2)) with hMom_def
-  have hMom : 0 ≤ Mom := div_nonneg hDm.le hden.le
-  refine ⟨A3 * (m * Mom), by positivity, κ, hκ, ?_⟩
-  intro l hl E c K hK
-  set S := Λ.supercell l hl
-  let U := radialCoreBall S c R
-  let W : Phys → Set Cell := fun d => radialCoreBall S (c + d) r
-  let e : Phys → (Fin (M.q * l ^ 3) → Cell × Fin 2) → ℝ := fun d x =>
-    Real.exp ((cm / 2) * (taggedCount (W d) x) ^ (5 / 4 : ℝ))
-  have he0 (d : Phys) (x : Fin (M.q * l ^ 3) → Cell × Fin 2) : 0 ≤ e d x :=
-    (Real.exp_pos _).le
-  have hpt (x : Fin (M.q * l ^ 3) → Cell × Fin 2) :
-      (if K < taggedCount U x then (1 + taggedCount U x) ^ 3 else 0) ≤
-        A3 * Real.exp (-κ * K ^ (5 / 4 : ℝ)) * ∑ d ∈ D, e d x := by
-    have hsum0 : 0 ≤ ∑ d ∈ D, e d x := Finset.sum_nonneg fun d _ => he0 d x
-    split_ifs with hKn
-    · set n := taggedCount U x with hn_def
-      have hn0 : 0 ≤ n := taggedCount_nonneg' U x
-      obtain ⟨d₀, hd₀, hmax⟩ := D.exists_max_image (fun d => taggedCount (W d) x) hDne
-      set n₀ := taggedCount (W d₀) x with hn₀_def
-      have hn₀ : 0 ≤ n₀ := taggedCount_nonneg' _ x
-      have hcount : n ≤ m * n₀ := by
-        calc n ≤ ∑ d ∈ D, taggedCount (W d) x := taggedCount_le_sum_cover (cover S c) x
-          _ ≤ ∑ _d ∈ D, n₀ := Finset.sum_le_sum hmax
-          _ = m * n₀ := by rw [Finset.sum_const, nsmul_eq_mul]
-      have hpow : n ^ (5 / 4 : ℝ) ≤ m ^ (5 / 4 : ℝ) * n₀ ^ (5 / 4 : ℝ) := by
-        rw [← Real.mul_rpow hm0.le hn₀]
-        exact Real.rpow_le_rpow hn0 hcount (by norm_num)
-      have hK' : K ^ (5 / 4 : ℝ) ≤ n ^ (5 / 4 : ℝ) := Real.rpow_le_rpow hK hKn.le (by norm_num)
-      have hexp : κ * n ^ (5 / 4 : ℝ) ≤ -κ * K ^ (5 / 4 : ℝ) + (cm / 2) * n₀ ^ (5 / 4 : ℝ) := by
-        have h1 : κ * K ^ (5 / 4 : ℝ) ≤ κ * n ^ (5 / 4 : ℝ) := mul_le_mul_of_nonneg_left hK' hκ.le
-        have h2 : κ * n ^ (5 / 4 : ℝ) ≤ κ * (m ^ (5 / 4 : ℝ) * n₀ ^ (5 / 4 : ℝ)) :=
-          mul_le_mul_of_nonneg_left hpow hκ.le
-        have h3 : 2 * (κ * (m ^ (5 / 4 : ℝ) * n₀ ^ (5 / 4 : ℝ))) =
-            cm / 2 * n₀ ^ (5 / 4 : ℝ) := by
-          rw [← h2κ]
-          ring
-        linarith
-      calc (1 + n) ^ 3 ≤ A3 * Real.exp (κ * n ^ (5 / 4 : ℝ)) := pow_le_exp_rpow 3 hκ hn0
-        _ ≤ A3 * (Real.exp (-κ * K ^ (5 / 4 : ℝ)) * e d₀ x) := by
-            gcongr
-            rw [← Real.exp_add]
-            exact Real.exp_le_exp.mpr hexp
-        _ ≤ A3 * (Real.exp (-κ * K ^ (5 / 4 : ℝ)) * ∑ d ∈ D, e d x) := by
-            gcongr
-            exact Finset.single_le_sum (fun d _ => he0 d x) hd₀
-        _ = _ := by ring
+  obtain ⟨κ, hκ, C, hC, bound⟩ := groundCountExpMoment M R
+  let A := (Nat.factorial 3 : ℕ) * Real.exp (2 * (κ / 2)) / (κ / 2) ^ 3
+  have hA : 0 ≤ A := by positivity
+  refine ⟨A * C, by positivity, κ / 2, half_pos hκ, fun l hl E c K hK => ?_⟩
+  let n (x : SectorConfig (M.q * l ^ 3)) := electronCount (torusBall (Λ.supercell l hl) c R) x
+  let P := A * Real.exp (-(κ / 2) * K ^ (5 / 4 : ℝ))
+  have hP : 0 ≤ P := by positivity
+  have point (x) : (if K < n x then (1 + n x) ^ 3 else 0) ≤ P * Real.exp (κ * n x ^ (5 / 4 : ℝ)) := by
+    split_ifs with h
+    · have power : K ^ (5 / 4 : ℝ) ≤ n x ^ (5 / 4 : ℝ) := Real.rpow_le_rpow hK h.le (by norm_num)
+      refine (pow_le_exp_rpow 3 (half_pos hκ) (electronCount_nonneg _ x)).trans ?_
+      rw [mul_assoc, ← Real.exp_add]
+      exact mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by nlinarith)) hA
     · positivity
-  have hmeasW (d : Phys) : MeasurableSet (W d) := measurableSet_radialCoreBall S _ r
-  have he_meas (d : Phys) : Measurable (e d) :=
-    Real.measurable_exp.comp (((measurable_taggedCount (hmeasW d)).pow_const _).const_mul _)
-  have hmom_d (d : Phys) :
-      ∫⁻ x, ENNReal.ofReal (e d x) ∂E.configurationLaw ≤ ENNReal.ofReal Mom := by
-    have hbd := (hm E (c + d)).2
-    have hint : Integrable (e d) E.configurationLaw := by
-      refine Integrable.mono'
-        (integrable_const (Real.exp ((cm / 2) * ((M.q * l ^ 3 : ℕ) : ℝ) ^ (5 / 4 : ℝ))))
-        (he_meas d).aestronglyMeasurable (ae_of_all _ fun x => ?_)
-      rw [Real.norm_of_nonneg (he0 d x)]
-      apply Real.exp_le_exp.mpr
-      have h0 := taggedCount_nonneg' (W d) x
-      have h1 := GroundCell.taggedCount_le' (W d) x
-      gcongr
-    rw [← ofReal_integral_eq_lintegral_ofReal hint (ae_of_all _ fun x => he0 d x)]
-    exact ENNReal.ofReal_le_ofReal hbd
-  have hsum_meas : Measurable fun x => ∑ d ∈ D, ENNReal.ofReal (e d x) :=
-    Finset.measurable_sum _ fun d _ => ENNReal.measurable_ofReal.comp (he_meas d)
-  calc ∫⁻ x, ENNReal.ofReal (if K < taggedCount U x then (1 + taggedCount U x) ^ 3 else 0)
-        ∂E.configurationLaw
-      ≤ ∫⁻ x, ENNReal.ofReal (A3 * Real.exp (-κ * K ^ (5 / 4 : ℝ))) *
-          ∑ d ∈ D, ENNReal.ofReal (e d x) ∂E.configurationLaw := by
-        refine lintegral_mono fun x => ?_
-        rw [← ENNReal.ofReal_sum_of_nonneg (fun d _ => he0 d x),
-          ← ENNReal.ofReal_mul (by positivity)]
-        exact ENNReal.ofReal_le_ofReal (hpt x)
-    _ = ENNReal.ofReal (A3 * Real.exp (-κ * K ^ (5 / 4 : ℝ))) *
-          ∑ d ∈ D, ∫⁻ x, ENNReal.ofReal (e d x) ∂E.configurationLaw := by
-        rw [lintegral_const_mul _ hsum_meas,
-          lintegral_finsetSum D (f := fun d x => ENNReal.ofReal (e d x))
-            fun d _ => ENNReal.measurable_ofReal.comp (he_meas d)]
-    _ ≤ ENNReal.ofReal (A3 * Real.exp (-κ * K ^ (5 / 4 : ℝ))) *
-          ∑ _d ∈ D, ENNReal.ofReal Mom := by
-        gcongr with d hd
-        exact hmom_d d
-    _ = ENNReal.ofReal (A3 * (m * Mom) * Real.exp (-κ * K ^ (5 / 4 : ℝ))) := by
-        rw [Finset.sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast,
-          ← ENNReal.ofReal_mul (Nat.cast_nonneg _), ← ENNReal.ofReal_mul (by positivity)]
-        congr 1
-        rw [hm_def]
-        ring
+  have int := (integrable_exp_count E.configurationLaw
+    (measurableSet_radialCoreBall (Λ.supercell l hl) c R) hκ.le).const_mul P
+  refine (lintegral_mono fun x => ENNReal.ofReal_le_ofReal (point x)).trans ?_
+  rw [← ofReal_integral_eq_lintegral_ofReal int
+    (ae_of_all _ fun x => mul_nonneg hP (Real.exp_pos _).le), integral_const_mul]
+  refine ENNReal.ofReal_le_ofReal ((mul_le_mul_of_nonneg_left
+    (bound E.toStateMixture ⟨E, rfl⟩ c) hP).trans_eq (mul_right_comm _ _ _))
 
-/-! ## Tag symmetry and the spectator count -/
+/-! ## Exchange of the electrons and the count of the spectators -/
 
-/-- Dropping the tag does not increase the count. -/
-private theorem countBound_spectator_le {n N : ℕ} (h : n + 1 = N) (U : Set Cell)
+/-- The spectators in a set are at most as many as all electrons in it. -/
+private theorem spectator_count_le {n N : ℕ} (h : n + 1 = N) (U : Set Cell)
     (c : Fin N → Cell × Fin 2) :
-    taggedCount U (fun k : Fin n => c (Fin.cast h k.succ)) ≤ taggedCount U c := by
+    electronCount U (fun k : Fin n => c (Fin.cast h k.succ)) ≤ electronCount U c := by
   classical
-  rw [taggedCount_eq_sum, taggedCount_eq_sum]
+  rw [electronCount_eq_sum, electronCount_eq_sum]
   let e : Fin n ↪ Fin N := ⟨fun k => Fin.cast h k.succ, fun a b hab => by
     simpa [Fin.ext_iff] using hab⟩
   calc ∑ k : Fin n, U.indicator (fun _ => (1 : ℝ)) (c (Fin.cast h k.succ)).1
@@ -330,9 +206,9 @@ namespace GroundCell
 
 variable {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-/-- **Tag symmetry with a relabelling invariant weight.** `N ∫ 1_V(x_t) Φ = ∫ N_V Φ` under the
-ground law, for every slot `t` and every relabelling invariant `Φ ≥ 0`. -/
-theorem countBound_tag_symm (E : GroundCell M l hl) {V : Set Cell} (hV : MeasurableSet V)
+/-- Exchange of the electrons: `N E[1_V(x_t) Φ] = E[N_V Φ]` for every electron `t` and every
+symmetric function `Φ ≥ 0` of the configuration. -/
+theorem tag_exchange (E : GroundCell M l hl) {V : Set Cell} (hV : MeasurableSet V)
     {Φ : (Fin (M.q * l ^ 3) → Cell × Fin 2) → ℝ≥0∞} (hΦ : Measurable Φ)
     (hperm : ∀ (σ : Equiv.Perm (Fin (M.q * l ^ 3))) c, Φ (c ∘ σ) = Φ c)
     (t : Fin (M.q * l ^ 3)) :
@@ -363,10 +239,10 @@ end GroundCell
 /-! ## The count density as a lower integral -/
 
 /-- The count form is the lower integral of the count weight against `|v|²`. -/
-theorem countBound_ofReal_countForm {S : Lattice} {n : ℕ} {U : Set Cell} (hU : MeasurableSet U)
+theorem ofReal_countForm {S : Lattice} {n : ℕ} {U : Set Cell} (hU : MeasurableSet U)
     (v : ColumnSpace S n) :
     ENNReal.ofReal (countForm U v) =
-      ∫⁻ p, ENNReal.ofReal ((1 + taggedCount U p.2.2) ^ 2) * ‖v p‖ₑ ^ 2 ∂columnMeasure S n := by
+      ∫⁻ p, ENNReal.ofReal ((1 + electronCount U p.2.2) ^ 2) * ‖v p‖ₑ ^ 2 ∂columnMeasure S n := by
   rw [countForm, ofReal_integral_eq_lintegral_ofReal (integrable_countForm hU v)
     (ae_of_all _ fun p => mul_nonneg (sq_nonneg _) (sq_nonneg _))]
   refine lintegral_congr fun p => ?_
@@ -376,104 +252,106 @@ section Cell
 
 variable {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-/-- The weighted mass of the entry function at the tag position `z`. -/
-private def countBound_cf (E : GroundCell M l hl) (w : ColumnIndex (spectators M l) → ℝ≥0∞)
+/-- The integral of the squared column at the position `z`, with a weight `w` on the spectators.
+-/
+private def columnMass (E : GroundCell M l hl) (w : ColumnIndex (spectators M l) → ℝ≥0∞)
     (z : Cell) : ℝ≥0∞ :=
   ∫⁻ p, w p * ‖E.columnFun z p‖ₑ ^ 2 ∂columnMeasure (Λ.supercell l hl) (spectators M l)
 
-private theorem measurable_countBound_cf (E : GroundCell M l hl)
+private theorem measurable_columnMass (E : GroundCell M l hl)
     {w : ColumnIndex (spectators M l) → ℝ≥0∞} (hw : Measurable w) :
-    Measurable (countBound_cf E w) := by
+    Measurable (columnMass E w) := by
   have h : Measurable fun q : Cell × ColumnIndex (spectators M l) =>
       w q.2 * ‖E.columnFun q.1 q.2‖ₑ ^ 2 :=
     (hw.comp measurable_snd).mul (E.columnFun_stronglyMeasurable.measurable.eNorm.pow_const 2)
   exact h.lintegral_prod_right'
 
-private theorem countBound_ae_cell (E : GroundCell M l hl) {U : Set Cell} (hU : MeasurableSet U) :
+private theorem ae_countForm_eq (E : GroundCell M l hl) {U : Set Cell} (hU : MeasurableSet U) :
     ∀ᵐ z ∂cellMeasure (Λ.supercell l hl),
       ENNReal.ofReal (countForm U (E.column z)) =
-          countBound_cf E (fun p => ENNReal.ofReal ((1 + taggedCount U p.2.2) ^ 2)) z ∧
-        ‖E.column z‖ₑ ^ 2 = countBound_cf E (fun _ => 1) z := by
+          columnMass E (fun p => ENNReal.ofReal ((1 + electronCount U p.2.2) ^ 2)) z ∧
+        ‖E.column z‖ₑ ^ 2 = columnMass E (fun _ => 1) z := by
   filter_upwards [E.ae_column_eq_columnFun, E.ae_eNorm_sq_column] with z hz hz'
   refine ⟨?_, ?_⟩
-  · rw [countBound_ofReal_countForm hU]
+  · rw [ofReal_countForm hU]
     refine lintegral_congr_ae ?_
     filter_upwards [hz] with p hp
     rw [hp]
   · rw [hz']
-    unfold countBound_cf
+    unfold columnMass
     simp only [one_mul]
 
-/-- The count density of the chart patch is almost everywhere measurable on physical space. -/
+/-- The count density is almost everywhere measurable in space. -/
 theorem GroundCell.aemeasurable_chartCount (E : GroundCell M l hl) (c : Phys) (a : ℝ) :
     AEMeasurable (E.chartCount c a) := by
   have hU := measurableSet_radialCoreBall (Λ.supercell l hl) c (2 * a)
-  have h := ae_greenProjection_of_ae_cellMeasure (Λ.supercell l hl) (countBound_ae_cell E hU)
+  have h := ae_greenProjection_of_ae_cellMeasure (Λ.supercell l hl) (ae_countForm_eq E hU)
   have hw : Measurable fun p : ColumnIndex (spectators M l) =>
-      ENNReal.ofReal ((1 + taggedCount (radialCoreBall (Λ.supercell l hl) c (2 * a)) p.2.2) ^ 2) :=
+      ENNReal.ofReal ((1 + electronCount (torusBall (Λ.supercell l hl) c (2 * a)) p.2.2) ^ 2) :=
     ENNReal.measurable_ofReal.comp
-      (((measurable_taggedCount hU).comp (measurable_snd.comp measurable_snd)).const_add 1
+      (((measurable_electronCount hU).comp (measurable_snd.comp measurable_snd)).const_add 1
         |>.pow_const 2)
-  refine ⟨fun y => (countBound_cf E _ (greenProjection (Λ.supercell l hl) y)).toReal,
-    ((measurable_countBound_cf E hw).comp (measurable_liftId _)).ennreal_toReal, ?_⟩
+  refine ⟨fun y => (columnMass E _ (greenProjection (Λ.supercell l hl) y)).toReal,
+    ((measurable_columnMass E hw).comp (measurable_liftId _)).ennreal_toReal, ?_⟩
   filter_upwards [h] with y hy
   rw [GroundCell.chartCount, ← hy.1, ENNReal.toReal_ofReal (countForm_nonneg _ _)]
 
-/-- The high part of the count weight on the tag patch `V ⊆ U`, integrated over the supercell,
-is at most `E[1_{N_U > K} (1 + N_U)³]`: column law, then tag symmetry. -/
-private theorem countBound_high_law (E : GroundCell M l hl) {U V : Set Cell}
+/-- The part of the count weight above `K`, integrated over a set `V ⊆ U` of positions of the held
+electron, is at most `E[1_{N_U > K} (1 + N_U)³]`. -/
+private theorem lintegral_weightAbove_le (E : GroundCell M l hl) {U V : Set Cell}
     (hU : MeasurableSet U) (hV : MeasurableSet V) (hVU : V ⊆ U) (K : ℝ) :
     ∫⁻ z, V.indicator
-        (countBound_cf E fun p => ENNReal.ofReal (countBound_high K (taggedCount U p.2.2))) z
+        (columnMass E fun p => ENNReal.ofReal (weightAbove K (electronCount U p.2.2))) z
         ∂cellMeasure (Λ.supercell l hl) ≤
-      ∫⁻ x, ENNReal.ofReal (if K < taggedCount U x then (1 + taggedCount U x) ^ 3 else 0)
+      ∫⁻ x, ENNReal.ofReal (if K < electronCount U x then (1 + electronCount U x) ^ 3 else 0)
         ∂E.configurationLaw := by
   let g : Cell → (Fin (spectators M l) → Cell × Fin 2) → ℝ≥0∞ := fun z q =>
-    V.indicator 1 z * ENNReal.ofReal (countBound_high K (taggedCount U q))
+    V.indicator 1 z * ENNReal.ofReal (weightAbove K (electronCount U q))
   have hg : Measurable (Function.uncurry g) :=
     ((measurable_const.indicator hV).comp measurable_fst).mul
       (ENNReal.measurable_ofReal.comp
-        ((measurable_countBound_high K).comp ((measurable_taggedCount hU).comp measurable_snd)))
+        ((measurable_weightAbove K).comp ((measurable_electronCount hU).comp measurable_snd)))
   have h1 : ∫⁻ z, V.indicator
-        (countBound_cf E fun p => ENNReal.ofReal (countBound_high K (taggedCount U p.2.2))) z
+        (columnMass E fun p => ENNReal.ofReal (weightAbove K (electronCount U p.2.2))) z
         ∂cellMeasure (Λ.supercell l hl) =
       ∫⁻ z, ∫⁻ p, g z p.2.2 * ‖E.columnFun z p‖ₑ ^ 2
         ∂columnMeasure (Λ.supercell l hl) (spectators M l) ∂cellMeasure (Λ.supercell l hl) := by
     refine lintegral_congr fun z => ?_
     by_cases hz : z ∈ V
-    · simp only [g, indicator_of_mem hz, Pi.one_apply, one_mul, countBound_cf]
+    · simp only [g, indicator_of_mem hz, Pi.one_apply, one_mul, columnMass]
     · simp only [g, indicator_of_notMem hz, zero_mul, lintegral_zero]
   let Φ : (Fin (M.q * l ^ 3) → Cell × Fin 2) → ℝ≥0∞ := fun c =>
-    ENNReal.ofReal (countBound_high K (taggedCount U c))
+    ENNReal.ofReal (weightAbove K (electronCount U c))
   have hΦ : Measurable Φ :=
-    ENNReal.measurable_ofReal.comp ((measurable_countBound_high K).comp (measurable_taggedCount hU))
+    ENNReal.measurable_ofReal.comp ((measurable_weightAbove K).comp (measurable_electronCount hU))
   have hperm : ∀ (σ : Equiv.Perm (Fin (M.q * l ^ 3))) c, Φ (c ∘ σ) = Φ c := fun σ c => by
-    simp only [Φ, taggedCount_perm]
+    simp only [Φ, electronCount_perm]
   rw [h1, E.lintegral_columnFun_spectators hg]
-  calc ((M.q * l ^ 3 : ℕ) : ℝ≥0∞) * ∫⁻ c, g (c (tagSlot (particles_succ M hl))).1
+  calc ((M.q * l ^ 3 : ℕ) : ℝ≥0∞) * ∫⁻ c, g (c (tagIndex (particles_succ M hl))).1
         (fun k => c (Fin.cast (particles_succ M hl).symm k.succ)) ∂E.configurationLaw
-      ≤ ((M.q * l ^ 3 : ℕ) : ℝ≥0∞) * ∫⁻ c, V.indicator 1 (c (tagSlot (particles_succ M hl))).1 *
+      ≤ ((M.q * l ^ 3 : ℕ) : ℝ≥0∞) * ∫⁻ c, V.indicator 1 (c (tagIndex (particles_succ M hl))).1 *
           Φ c ∂E.configurationLaw := by
         gcongr with c
         simp only [g, Φ]
         gcongr
-        exact countBound_high_mono (taggedCount_nonneg' _ _)
-          (countBound_spectator_le (particles_succ M hl).symm U c)
+        exact weightAbove_mono (electronCount_nonneg _ _)
+          (spectator_count_le (particles_succ M hl).symm U c)
     _ = ∫⁻ c, configCountE V c * Φ c ∂E.configurationLaw :=
-        E.countBound_tag_symm hV hΦ hperm _
+        E.tag_exchange hV hΦ hperm _
     _ ≤ _ := by
         refine lintegral_mono fun c => ?_
-        rw [configCountE_eq_ofReal, ← ENNReal.ofReal_mul (taggedCount_nonneg' _ _)]
+        rw [configCountE_eq_ofReal, ← ENNReal.ofReal_mul (electronCount_nonneg _ _)]
         apply ENNReal.ofReal_le_ofReal
-        calc taggedCount V c * countBound_high K (taggedCount U c)
-            ≤ taggedCount U c * countBound_high K (taggedCount U c) :=
-              mul_le_mul_of_nonneg_right (taggedCount_mono' hVU c) (countBound_high_nonneg _ _)
-          _ ≤ _ := countBound_mul_high_le _ _
+        calc electronCount V c * weightAbove K (electronCount U c)
+            ≤ electronCount U c * weightAbove K (electronCount U c) :=
+              mul_le_mul_of_nonneg_right (electronCount_mono hVU c) (weightAbove_nonneg _ _)
+          _ ≤ _ := mul_weightAbove_le _ _
 
-/-- **Core bound in `ℝ≥0∞`.** For a ball radius `ρ ≤ 2a`, a tile constant `T` of the ball
-`B_ρ(c)` and a level `K ≥ 0`:
-`∫⁻_{B_ρ(0)} k_r C(c + ·) ≤ (1 + K)² M(r) + T E[1_{N_U > K} (1 + N_U)³]`. -/
-private theorem countBound_core (E : GroundCell M l hl) (c : Phys) {a ρ : ℝ} (hρa : ρ ≤ 2 * a)
+/-- If the integral of a periodic function over the ball `B_ρ(c)` is at most `T` times its
+integral over the supercell, then `∫_{B_ρ(0)} k_r C(c + ·) ≤ (1 + K)² M(r) + T E[1_{N_U > K} (1 +
+N_U)³]` for `ρ ≤ 2a` and `K ≥ 0`. -/
+private theorem lintegral_chartCount_le (E : GroundCell M l hl) (c : Phys) {a ρ : ℝ} (hρa :
+    ρ ≤ 2 * a)
     {T : ℝ} (hT : ∀ {F : Cell → ℝ≥0∞}, Measurable F →
       ∫⁻ y in ball c ρ, F (greenProjection (Λ.supercell l hl) y) ≤
         ENNReal.ofReal T * ∫⁻ z, F z ∂cellMeasure (Λ.supercell l hl))
@@ -481,42 +359,42 @@ private theorem countBound_core (E : GroundCell M l hl) (c : Phys) {a ρ : ℝ} 
     ∫⁻ x in ball (0 : Phys) ρ, ENNReal.ofReal (gaussKernel r x * E.chartCount c a (c + x)) ≤
       ENNReal.ofReal ((1 + K) ^ 2) * E.gaussMass c r +
         ENNReal.ofReal T * ∫⁻ x, ENNReal.ofReal
-          (if K < taggedCount (radialCoreBall (Λ.supercell l hl) c (2 * a)) x then
-            (1 + taggedCount (radialCoreBall (Λ.supercell l hl) c (2 * a)) x) ^ 3 else 0)
+          (if K < electronCount (torusBall (Λ.supercell l hl) c (2 * a)) x then
+            (1 + electronCount (torusBall (Λ.supercell l hl) c (2 * a)) x) ^ 3 else 0)
           ∂E.configurationLaw := by
   set S := Λ.supercell l hl
-  set U := radialCoreBall S c (2 * a)
-  set V := radialCoreBall S c ρ
+  set U := torusBall S c (2 * a)
+  set V := torusBall S c ρ
   have hU : MeasurableSet U := measurableSet_radialCoreBall S c (2 * a)
   have hV : MeasurableSet V := measurableSet_radialCoreBall S c ρ
   have hVU : V ⊆ U := Set.image_mono (closedBall_subset_closedBall hρa)
   let w : ColumnIndex (spectators M l) → ℝ≥0∞ := fun p =>
-    ENNReal.ofReal ((1 + taggedCount U p.2.2) ^ 2)
+    ENNReal.ofReal ((1 + electronCount U p.2.2) ^ 2)
   let hw : ColumnIndex (spectators M l) → ℝ≥0∞ := fun p =>
-    ENNReal.ofReal (countBound_high K (taggedCount U p.2.2))
+    ENNReal.ofReal (weightAbove K (electronCount U p.2.2))
   have hw_meas : Measurable hw :=
-    ENNReal.measurable_ofReal.comp ((measurable_countBound_high K).comp
-      ((measurable_taggedCount hU).comp (measurable_snd.comp measurable_snd)))
-  set Hi := countBound_cf E hw with hHi_def
-  have hHi : Measurable Hi := measurable_countBound_cf E hw_meas
-  have hsplit (z : Cell) : countBound_cf E w z ≤
-      ENNReal.ofReal ((1 + K) ^ 2) * countBound_cf E (fun _ => 1) z + Hi z := by
+    ENNReal.measurable_ofReal.comp ((measurable_weightAbove K).comp
+      ((measurable_electronCount hU).comp (measurable_snd.comp measurable_snd)))
+  set Hi := columnMass E hw with hHi_def
+  have hHi : Measurable Hi := measurable_columnMass E hw_meas
+  have hsplit (z : Cell) : columnMass E w z ≤
+      ENNReal.ofReal ((1 + K) ^ 2) * columnMass E (fun _ => 1) z + Hi z := by
     have hmz : Measurable fun p : ColumnIndex (spectators M l) => ‖E.columnFun z p‖ₑ ^ 2 :=
       (E.columnFun_stronglyMeasurable.measurable.comp measurable_prodMk_left).eNorm.pow_const 2
     rw [hHi_def]
-    unfold countBound_cf
+    unfold columnMass
     simp only [one_mul]
     rw [← lintegral_const_mul _ hmz, ← lintegral_add_left (hmz.const_mul _)]
     refine lintegral_mono fun p => ?_
     rw [← add_mul]
     gcongr
     simp only [w, hw]
-    rw [← ENNReal.ofReal_add (by positivity) (countBound_high_nonneg _ _)]
-    exact ENNReal.ofReal_le_ofReal (countBound_weight_le hK (taggedCount_nonneg' _ _))
+    rw [← ENNReal.ofReal_add (by positivity) (weightAbove_nonneg _ _)]
+    exact ENNReal.ofReal_le_ofReal (weight_le_add_weightAbove hK (electronCount_nonneg _ _))
   have hae : ∀ᵐ x : Phys, ENNReal.ofReal (E.chartCount c a (c + x)) ≤
       ENNReal.ofReal ((1 + K) ^ 2) * S.lift (fun y => ‖E.column y‖ₑ ^ 2) (c + x) +
         Hi (greenProjection S (c + x)) := by
-    have h := ae_greenProjection_of_ae_cellMeasure S (countBound_ae_cell E hU)
+    have h := ae_greenProjection_of_ae_cellMeasure S (ae_countForm_eq E hU)
     filter_upwards [(measurePreserving_add_left volume c).quasiMeasurePreserving.ae h] with x hx
     rw [GroundCell.chartCount, hx.1]
     change _ ≤ ENNReal.ofReal ((1 + K) ^ 2) * ‖E.column (greenProjection S (c + x))‖ₑ ^ 2 + _
@@ -555,7 +433,7 @@ private theorem countBound_core (E : GroundCell M l hl) (c : Phys) {a ρ : ℝ} 
             _ = _ := by
                 rw [lintegral_const_mul' _ _ ENNReal.ofReal_ne_top]
                 rfl
-        · rw [countBound_setLIntegral_translate (fun y => Hi (greenProjection S y)) c ρ]
+        · rw [setLIntegral_ball_translate (fun y => Hi (greenProjection S y)) c ρ]
           calc ∫⁻ y in ball c ρ, Hi (greenProjection S y)
               = ∫⁻ y in ball c ρ, V.indicator Hi (greenProjection S y) := by
                 refine setLIntegral_congr_fun measurableSet_ball fun y hy => ?_
@@ -565,29 +443,25 @@ private theorem countBound_core (E : GroundCell M l hl) (c : Phys) {a ρ : ℝ} 
                 hT (hHi.indicator hV)
             _ ≤ _ := by
                 gcongr
-                exact countBound_high_law E hU hV hVU K
+                exact lintegral_weightAbove_le E hU hV hVU K
 
 end Cell
 
 /-! ## The split of the count average at `K` -/
 
-/-- **The count split.** From the ground count
-moment, for every ball radius `ρ ≤ 2a` there are `C ≥ 0` and `κ > 0` such that for every
-supercell size `l`, every ground ensemble `E`, every centre `c`, every radius `r > 0` and every
-level `K ≥ 0` the Gaussian count average `Q_E(r) = ∫_{B_ρ(0)} k_r(x) C(c + x) dx` is the integral
-of an integrable function and
-`Q_E(r) ≤ C (1 + K)² M_E(r) + C exp(-κ K^{5/4})`.
-The low part is the count weight below `K`; the high part, including the tag, is the
-exponential count tail. -/
-theorem countBound_split {M : NeutralMotif Λ} (hmom : GroundCountExpMoment M) {a ρ : ℝ}
+/-- **Split of the count.** For every `ρ ≤ 2a` there are `C ≥ 0` and `κ > 0` such that for every
+ground state, centre `c`, radius `r > 0` and `K ≥ 0` the Gaussian average `Q(r) = ∫_{B_ρ(0)}
+k_r(x) C(c + x) dx` has an integrable integrand and `Q(r) ≤ C (1 + K)² M(r) + C exp(-κ K^{5/4})`.
+-/
+theorem count_split {M : NeutralMotif Λ} {a ρ : ℝ}
     (hρa : ρ ≤ 2 * a) :
     ∃ C ≥ (0 : ℝ), ∃ κ > (0 : ℝ), ∀ (l : ℕ) (hl : 1 ≤ l) (E : GroundCell M l hl) (c : Phys)
       (r : ℝ), 0 < r → ∀ K : ℝ, 0 ≤ K →
       IntegrableOn (fun x => gaussKernel r x * E.chartCount c a (c + x)) (ball (0 : Phys) ρ) ∧
       ∫ x in ball (0 : Phys) ρ, gaussKernel r x * E.chartCount c a (c + x) ≤
         C * (1 + K) ^ 2 * (E.gaussMass c r).toReal + C * Real.exp (-κ * K ^ (5 / 4 : ℝ)) := by
-  obtain ⟨T, hT0, hT⟩ := countBound_setLIntegral_ball_le Λ ρ
-  obtain ⟨Ct, hCt, κ, hκ, htail⟩ := countBound_tail hmom (2 * a)
+  obtain ⟨T, hT0, hT⟩ := setLIntegral_chart_ball_le Λ ρ
+  obtain ⟨Ct, hCt, κ, hκ, htail⟩ := count_tail_le (2 * a)
   refine ⟨max 1 (T * Ct), by positivity, κ, hκ, ?_⟩
   intro l hl E c r hr K hK
   have hMfin := E.gaussMass_lt_top c hr
@@ -597,7 +471,7 @@ theorem countBound_split {M : NeutralMotif Λ} (hmom : GroundCountExpMoment M) {
       ENNReal.ofReal (gaussKernel r x * E.chartCount c a (c + x)) ≤
       ENNReal.ofReal ((1 + K) ^ 2 * (E.gaussMass c r).toReal +
         T * (Ct * Real.exp (-κ * K ^ (5 / 4 : ℝ)))) := by
-    refine (countBound_core E c hρa (hT l hl c) r hK).trans ?_
+    refine (lintegral_chartCount_le E c hρa (hT l hl c) r hK).trans ?_
     rw [ENNReal.ofReal_add (by positivity) (by positivity), ENNReal.ofReal_mul (by positivity),
       ENNReal.ofReal_mul hT0, ENNReal.ofReal_toReal hMfin.ne]
     gcongr
@@ -628,23 +502,21 @@ theorem countBound_split {M : NeutralMotif Λ} (hmom : GroundCountExpMoment M) {
     exact mul_le_mul_of_nonneg_right (le_max_right _ _) hexp0
   linarith
 
-/-! ## The logarithmic count bound (9) -/
+/-! ## The logarithmic bound of the count -/
 
-/-- From the ground count moment, for every ball radius `ρ ≤ 2a` there is
-one constant `C ≥ 0` such that for every supercell size, ground ensemble, centre, radius `r > 0`
-and every `B ≥ max 1 M_E(r)`, the normalized count average `q_E(r) = Q_E(r) / M_E(r)` satisfies
-`q_E(r) ≤ C (1 + log (B / M_E(r)))^{8/5}`. The exponent is `2/s` at `s = 5/4`
-(`count_log_bound_uniform`). -/
-theorem countBound_log {M : NeutralMotif Λ} (hmom : GroundCountExpMoment M) {a ρ : ℝ}
+/-- **Logarithmic bound of the count.** For every `ρ ≤ 2a` there is `C ≥ 0` such that for every
+ground state, centre, radius `r > 0` and `B ≥ max 1 M(r)`, `Q(r) / M(r) ≤ C (1 + log (B /
+M(r)))^{8/5}`. -/
+theorem count_log_le {M : NeutralMotif Λ} {a ρ : ℝ}
     (hρa : ρ ≤ 2 * a) :
     ∃ C ≥ (0 : ℝ), ∀ (l : ℕ) (hl : 1 ≤ l) (E : GroundCell M l hl) (c : Phys) (r : ℝ), 0 < r →
       ∀ B : ℝ, (E.gaussMass c r).toReal ≤ B → 1 ≤ B →
         (∫ x in ball (0 : Phys) ρ, gaussKernel r x * E.chartCount c a (c + x)) /
             (E.gaussMass c r).toReal ≤
           C * (1 + Real.log (B / (E.gaussMass c r).toReal)) ^ (8 / 5 : ℝ) := by
-  obtain ⟨C₀, hC₀, κ, hκ, hsplit⟩ := countBound_split hmom hρa
+  obtain ⟨C₀, hC₀, κ, hκ, hsplit⟩ := count_split hρa
   obtain ⟨C', hC', hlog⟩ :=
-    count_log_bound_uniform C₀ κ (5 / 4) hC₀ hκ (by norm_num) (by norm_num)
+    count_log_bound_uniform C₀ κ (5 / 4) hC₀ hκ (by norm_num)
   refine ⟨C', hC', fun l hl E c r hr B hMB hB => ?_⟩
   have hM : 0 < (E.gaussMass c r).toReal :=
     ENNReal.toReal_pos (E.gaussMass_pos c r).ne' (E.gaussMass_lt_top c hr).ne
@@ -660,16 +532,16 @@ theorem countBound_log {M : NeutralMotif Λ} (hmom : GroundCountExpMoment M) {a 
   have h := hlog _ _ B hM hMB hB hq
   rwa [show (2 : ℝ) / (5 / 4) = 8 / 5 by norm_num] at h
 
-/-- **(9), multiplied form.** `Q_E(r) ≤ C (1 + log (B / M_E(r)))^{8/5} M_E(r)` for every
-`B ≥ max 1 M_E(r)`, with one constant `C`. -/
-theorem countBound_log_mul {M : NeutralMotif Λ} (hmom : GroundCountExpMoment M) {a ρ : ℝ}
+/-- The logarithmic bound of the count multiplied by the mass: `Q(r) ≤ C (1 + log (B /
+M(r)))^{8/5} M(r)` for every `B ≥ max 1 M(r)`. -/
+theorem count_log_mul_le {M : NeutralMotif Λ} {a ρ : ℝ}
     (hρa : ρ ≤ 2 * a) :
     ∃ C ≥ (0 : ℝ), ∀ (l : ℕ) (hl : 1 ≤ l) (E : GroundCell M l hl) (c : Phys) (r : ℝ), 0 < r →
       ∀ B : ℝ, (E.gaussMass c r).toReal ≤ B → 1 ≤ B →
         ∫ x in ball (0 : Phys) ρ, gaussKernel r x * E.chartCount c a (c + x) ≤
           C * (1 + Real.log (B / (E.gaussMass c r).toReal)) ^ (8 / 5 : ℝ) *
             (E.gaussMass c r).toReal := by
-  obtain ⟨C, hC, h⟩ := countBound_log hmom hρa
+  obtain ⟨C, hC, h⟩ := count_log_le hρa
   refine ⟨C, hC, fun l hl E c r hr B hMB hB => ?_⟩
   have hM : 0 < (E.gaussMass c r).toReal :=
     ENNReal.toReal_pos (E.gaussMass_pos c r).ne' (E.gaussMass_lt_top c hr).ne
@@ -677,10 +549,9 @@ theorem countBound_log_mul {M : NeutralMotif Λ} (hmom : GroundCountExpMoment M)
 
 /-! ## Upper bounds of the Gaussian mass -/
 
-/-- **Gaussian mass below a lattice constant.** For `0 < r ≤ s`,
-`M_E(r) ≤ primitiveGaussConst Λ s · q`, for every supercell size and ground ensemble (no
-premise): the column density has mass `q` on every primitive tile. -/
-theorem countBound_mass_le_primitive {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
+/-- For `0 < r ≤ s` the Gaussian mass `M(r)` is at most a constant of the lattice and `s` times
+the charge `q` of the primitive cell, because the density has mass `q` on every primitive cell. -/
+theorem gaussMass_le_primitive {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl) (c : Phys) {r s : ℝ} (hr : 0 < r) (hrs : r ≤ s) :
     (E.gaussMass c r).toReal ≤ primitiveGaussConst Λ s * M.q := by
   have hs : 0 < s := hr.trans_le hrs
@@ -694,7 +565,7 @@ theorem countBound_mass_le_primitive {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤
     (mul_nonneg (primitiveGaussConst_nonneg Λ s) (Nat.cast_nonneg _)) h'
 
 /-- The Gaussian integral `∫ k_r = (2π)^{3/2} r³`. -/
-theorem countBound_integral_gaussKernel {r : ℝ} (hr : 0 < r) :
+theorem integral_gaussKernel {r : ℝ} (hr : 0 < r) :
     ∫ x : Phys, gaussKernel r x = (2 * Real.pi) ^ (3 / 2 : ℝ) * r ^ 3 := by
   have hb : 0 < 1 / (2 * r ^ 2) := by positivity
   have h := GaussianFourier.integral_rexp_neg_mul_sq_norm (V := Phys) hb
@@ -711,34 +582,33 @@ theorem countBound_integral_gaussKernel {r : ℝ} (hr : 0 < r) :
     ← Real.rpow_mul hr.le]
   norm_num
 
-/-- **Gaussian mass below `B (2π)^{3/2} r³`** (density ceiling). Under the uniform `H²` bound
-there are `B ≥ 0` and `L₀` with `M_E(r) ≤ B (2π)^{3/2} r³` for every size `l ≥ L₀`, every ground
-ensemble, every centre and every `r > 0`. `B` is the density ceiling of `density_ceiling`. -/
-theorem countBound_mass_le_cube {M : NeutralMotif Λ} (hH : GroundUniformH2 M) :
+/-- There are `B ≥ 0` and `L₀` with `M(r) ≤ B (2π)^{3/2} r³` for every size `l ≥ L₀`, every ground
+state, every centre and every `r > 0`. Here `B` is an upper bound of the density. -/
+theorem gaussMass_le_cube {M : NeutralMotif Λ} :
     ∃ B ≥ (0 : ℝ), ∃ L₀ : ℕ, ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l →
       ∀ (E : GroundCell M l hl) (c : Phys) (r : ℝ), 0 < r →
         (E.gaussMass c r).toReal ≤ B * (2 * Real.pi) ^ (3 / 2 : ℝ) * r ^ 3 := by
-  obtain ⟨B, hB, L₀, hceil⟩ := density_ceiling_bounds hH
+  obtain ⟨B, hB, _, L₀, bounds⟩ := ground_density_bounds M
   refine ⟨B, hB, L₀, fun l hl hL E c r hr => ?_⟩
   obtain ⟨u, hu⟩ := E.exists_isDensity
   rw [gaussMass_eq_density E u hu c r hr, densityGaussMass]
-  have hgk := countBound_integral_gaussKernel hr
+  have hgk := integral_gaussKernel hr
   have hint_k : Integrable (gaussKernel r) :=
     Integrable.of_integral_ne_zero (by rw [hgk]; positivity)
   calc ∫ x : Phys, gaussKernel r x * u (greenProjection Λ (c + x))
       ≤ ∫ x : Phys, gaussKernel r x * B :=
         integral_mono (integrable_gaussKernel_mul_density hu.1 c hr) (hint_k.mul_const B)
-          fun x => mul_le_mul_of_nonneg_left (hceil l hl hL E u hu _).2 (gaussKernel_pos r x).le
+          fun x => mul_le_mul_of_nonneg_left ((le_abs_self _).trans ((bounds l hl hL E u hu).1 _)) (gaussKernel_pos r x).le
     _ = B * (2 * Real.pi) ^ (3 / 2 : ℝ) * r ^ 3 := by
         rw [integral_mul_const, hgk]
         ring
 
-/-! ## The count on a small ball (the form of (F4)) -/
+/-! ## The count on a small ball -/
 
-/-- **The logarithm under a polynomial mass lower bound.**
-`(1 + log (B / M))^{8/5} ≤ (1 + |log (B / m)| + κ)^{8/5} (1 + |log t|)^{8/5}` whenever
-`m t^κ ≤ M ≤ B` with `m, t, B > 0` and `κ ≥ 0`. -/
-theorem countBound_log_le {B Mt m κ t : ℝ} (hm : 0 < m) (hκ : 0 ≤ κ) (ht : 0 < t)
+/-- The logarithm under a polynomial lower bound of the mass: `(1 + log (B / M))^{8/5} ≤ (1 + |log
+(B / m)| + κ)^{8/5} (1 + |log t|)^{8/5}` whenever `m t^κ ≤ M ≤ B` with `m, t, B > 0` and `κ ≥ 0`.
+-/
+theorem one_add_log_rpow_le {B Mt m κ t : ℝ} (hm : 0 < m) (hκ : 0 ≤ κ) (ht : 0 < t)
     (hB : 0 < B) (hlow : m * t ^ κ ≤ Mt) (hMB : Mt ≤ B) :
     (1 + Real.log (B / Mt)) ^ (8 / 5 : ℝ) ≤
       (1 + |Real.log (B / m)| + κ) ^ (8 / 5 : ℝ) * (1 + |Real.log t|) ^ (8 / 5 : ℝ) := by
@@ -761,27 +631,25 @@ theorem countBound_log_le {B Mt m κ t : ℝ} (hm : 0 < m) (hκ : 0 ≤ κ) (ht 
   rw [← Real.mul_rpow (by positivity) (by positivity)]
   exact Real.rpow_le_rpow (by linarith) hkey (by norm_num)
 
-/-- **The Gaussian count average under a polynomial mass lower bound** (with
-`M(t) ≥ m t^κ`). From the ground count moment, for every ball radius `ρ ≤ 2a`, radius bound
-`r₀` and mass lower bound `m t^κ` (`m > 0`, `κ ≥ 0`) there is `C ≥ 0` such that for every
-supercell size, ground ensemble and centre, and every `t ∈ (0, r₀]` with `m t^κ ≤ M_E(t)`,
-`Q_E(t) = ∫_{B_ρ(0)} k_t(x) C(c + x) dx ≤ C (1 + |log t|)^{8/5} M_E(t)`. The ceiling used in (9)
-is `B = max 1 (primitiveGaussConst Λ r₀ · q)` (`countBound_mass_le_primitive`). -/
-theorem countBound_gauss_log {M : NeutralMotif Λ} (hmom : GroundCountExpMoment M) {a ρ : ℝ}
+/-- **Gaussian average of the count under a polynomial lower bound of the mass.** For every `ρ ≤
+2a`, `r₀`, `m > 0` and `κ ≥ 0` there is `C ≥ 0` such that for every ground state and centre and
+every `t ∈ (0, r₀]` with `m t^κ ≤ M(t)`, `∫_{B_ρ(0)} k_t(x) C(c + x) dx ≤ C (1 + |log t|)^{8/5}
+M(t)`. -/
+theorem count_gauss_log_le {M : NeutralMotif Λ} {a ρ : ℝ}
     (hρa : ρ ≤ 2 * a) (r₀ : ℝ) {m κ : ℝ} (hm : 0 < m) (hκ : 0 ≤ κ) :
     ∃ C ≥ (0 : ℝ), ∀ (l : ℕ) (hl : 1 ≤ l) (E : GroundCell M l hl) (c : Phys) (t : ℝ),
       0 < t → t ≤ r₀ → m * t ^ κ ≤ (E.gaussMass c t).toReal →
       ∫ x in ball (0 : Phys) ρ, gaussKernel t x * E.chartCount c a (c + x) ≤
         C * (1 + |Real.log t|) ^ (8 / 5 : ℝ) * (E.gaussMass c t).toReal := by
-  obtain ⟨C₁, hC₁, hlog⟩ := countBound_log_mul hmom hρa
+  obtain ⟨C₁, hC₁, hlog⟩ := count_log_mul_le hρa
   set B : ℝ := max 1 (primitiveGaussConst Λ r₀ * M.q) with hB_def
   have hB1 : 1 ≤ B := le_max_left _ _
   refine ⟨C₁ * (1 + |Real.log (B / m)| + κ) ^ (8 / 5 : ℝ), by positivity, ?_⟩
   intro l hl E c t ht htr hlow
   have hMB : (E.gaussMass c t).toReal ≤ B :=
-    (countBound_mass_le_primitive E c ht htr).trans (le_max_right _ _)
+    (gaussMass_le_primitive E c ht htr).trans (le_max_right _ _)
   have hM0 : 0 ≤ (E.gaussMass c t).toReal := ENNReal.toReal_nonneg
-  have hlogle := countBound_log_le hm hκ ht (by linarith) hlow hMB
+  have hlogle := one_add_log_rpow_le hm hκ ht (by linarith) hlow hMB
   calc ∫ x in ball (0 : Phys) ρ, gaussKernel t x * E.chartCount c a (c + x)
       ≤ C₁ * (1 + Real.log (B / (E.gaussMass c t).toReal)) ^ (8 / 5 : ℝ) *
           (E.gaussMass c t).toReal := hlog l hl E c t ht B hMB hB1
@@ -790,21 +658,20 @@ theorem countBound_gauss_log {M : NeutralMotif Λ} (hmom : GroundCountExpMoment 
         mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hlogle hC₁) hM0
     _ = _ := by ring
 
-/-- **The count claim in the form of (F4)** (the count claim follows directly
-from `k_r ≥ exp(-A²/2)` on `B_{Ar}` and (9)). From the ground count moment, for every ball
-radius `ρ ≤ 2a`, radius bound `r₀`, aperture `A` and mass lower bound `m t^κ` (`m > 0`,
-`κ ≥ 0`) there is `C ≥ 0` such that for every supercell size, ground ensemble and centre, and
-every `t ∈ (0, r₀]` with `A t ≤ ρ` and `m t^κ ≤ M_E(t)`, the count density is integrable on
-`B_{At}(0)` (shifted to `c`) and `∫_{B_{At}(0)} C(c + x) dx ≤ C (1 + |log t|)^{8/5} M_E(t)`. -/
-theorem countBound_ball {M : NeutralMotif Λ} (hmom : GroundCountExpMoment M) {a ρ : ℝ}
+/-- **Count in a small ball.** For every `ρ ≤ 2a`, `r₀`, `A`, `m > 0` and `κ ≥ 0` there is `C ≥ 0`
+such that for every ground state and centre and every `t ∈ (0, r₀]` with `A t ≤ ρ` and `m t^κ ≤
+M(t)`, the count density is integrable on the ball of radius `A t` about `c` and `∫_{B_{At}(0)}
+C(c + x) dx ≤ C (1 + |log t|)^{8/5} M(t)`. This follows from the Gaussian average, since `k_t ≥
+exp(-A²/2)` on `B_{At}(0)`. -/
+theorem count_ball_le {M : NeutralMotif Λ} {a ρ : ℝ}
     (hρa : ρ ≤ 2 * a) (r₀ : ℝ) {A m κ : ℝ} (hm : 0 < m) (hκ : 0 ≤ κ) :
     ∃ C ≥ (0 : ℝ), ∀ (l : ℕ) (hl : 1 ≤ l) (E : GroundCell M l hl) (c : Phys) (t : ℝ),
       0 < t → t ≤ r₀ → A * t ≤ ρ → m * t ^ κ ≤ (E.gaussMass c t).toReal →
       IntegrableOn (fun x => E.chartCount c a (c + x)) (ball (0 : Phys) (A * t)) ∧
       ∫ x in ball (0 : Phys) (A * t), E.chartCount c a (c + x) ≤
         C * (1 + |Real.log t|) ^ (8 / 5 : ℝ) * (E.gaussMass c t).toReal := by
-  obtain ⟨C₀, -, κ₀, -, hsplit⟩ := countBound_split hmom hρa
-  obtain ⟨C₁, hC₁, hgauss⟩ := countBound_gauss_log hmom hρa r₀ hm hκ
+  obtain ⟨C₀, -, κ₀, -, hsplit⟩ := count_split hρa
+  obtain ⟨C₁, hC₁, hgauss⟩ := count_gauss_log_le hρa r₀ hm hκ
   refine ⟨Real.exp (A ^ 2 / 2) * C₁, by positivity, ?_⟩
   intro l hl E c t ht htr hAt hlow
   have hint : IntegrableOn (fun x => gaussKernel t x * E.chartCount c a (c + x))
@@ -855,51 +722,48 @@ section Sequence
 
 variable {M : NeutralMotif Λ}
 
-/-- (9) along a ground sequence: one constant for every index, centre, radius and every
-`B ≥ max 1 M_j(r)`. -/
-theorem GroundSequence.countBound_log (hmom : GroundCountExpMoment M) (G : GroundSequence M)
+/-- The logarithmic bound of the count along a ground sequence, with one constant for every index,
+centre, radius and `B ≥ max 1 M_j(r)`. -/
+theorem GroundSequence.count_log_le (G : GroundSequence M)
     {a ρ : ℝ} (hρa : ρ ≤ 2 * a) :
     ∃ C ≥ (0 : ℝ), ∀ (j : ℕ) (c : Phys) (r : ℝ), 0 < r → ∀ B : ℝ, G.mass c j r ≤ B → 1 ≤ B →
       (∫ x in ball (0 : Phys) ρ, gaussKernel r x * (G.ensemble j).chartCount c a (c + x)) /
           G.mass c j r ≤
         C * (1 + Real.log (B / G.mass c j r)) ^ (8 / 5 : ℝ) := by
-  obtain ⟨C, hC, h⟩ := ThermalCrystals.Ground.countBound_log hmom hρa
+  obtain ⟨C, hC, h⟩ := ThermalCrystals.Ground.count_log_le hρa
   exact ⟨C, hC, fun j c r hr B hMB hB => h _ _ (G.ensemble j) c r hr B hMB hB⟩
 
-/-- The Gaussian mass along a ground sequence is eventually at most `B (2π)^{3/2} r³`, with the
-density ceiling `B`. -/
-theorem GroundSequence.countBound_mass_le_cube (G : GroundSequence M) (hH : GroundUniformH2 M) :
+/-- Along a ground sequence the Gaussian mass is eventually at most `B (2π)^{3/2} r³`, with `B` an
+upper bound of the density. -/
+theorem GroundSequence.gaussMass_le_cube (G : GroundSequence M) :
     ∃ B ≥ (0 : ℝ), ∀ᶠ j in atTop, ∀ (c : Phys) (r : ℝ), 0 < r →
       G.mass c j r ≤ B * (2 * Real.pi) ^ (3 / 2 : ℝ) * r ^ 3 := by
-  obtain ⟨B, hB, L₀, h⟩ := ThermalCrystals.Ground.countBound_mass_le_cube hH
+  obtain ⟨B, hB, L₀, h⟩ := ThermalCrystals.Ground.gaussMass_le_cube
   exact ⟨B, hB, (G.size_tendsto.eventually_ge_atTop L₀).mono fun j hj c r hr =>
     h _ _ hj (G.ensemble j) c r hr⟩
 
-/-- **The Gaussian count average along a ground sequence, from a polynomial mass lower
-bound.** If eventually `m t^κ ≤ M_j(t)` for `t ∈ (0, r₀]`, then there is `C ≥ 0` with,
-eventually, `Q_j(t) = ∫_{B_ρ(0)} k_t(x) C_j(c + x) dx ≤ C (1 + |log t|)^{8/5} M_j(t)` for
-`t ∈ (0, r₀]`. -/
-theorem GroundSequence.countBound_gauss_log (hmom : GroundCountExpMoment M) (G : GroundSequence M)
+/-- The Gaussian average of the count along a ground sequence. If eventually `m t^κ ≤ M_j(t)` for
+`t ∈ (0, r₀]`, then there is `C ≥ 0` with, eventually, `∫_{B_ρ(0)} k_t(x) C_j(c + x) dx ≤ C (1 +
+|log t|)^{8/5} M_j(t)` for `t ∈ (0, r₀]`. -/
+theorem GroundSequence.count_gauss_log_le (G : GroundSequence M)
     (c : Phys) {a ρ r₀ m κ : ℝ} (hρa : ρ ≤ 2 * a) (hm : 0 < m) (hκ : 0 ≤ κ)
     (hlow : ∀ᶠ j in atTop, ∀ t, 0 < t → t ≤ r₀ → m * t ^ κ ≤ G.mass c j t) :
     ∃ C ≥ (0 : ℝ), ∀ᶠ j in atTop, ∀ t, 0 < t → t ≤ r₀ →
       ∫ x in ball (0 : Phys) ρ, gaussKernel t x * (G.ensemble j).chartCount c a (c + x) ≤
         C * (1 + |Real.log t|) ^ (8 / 5 : ℝ) * G.mass c j t := by
-  obtain ⟨C, hC, h⟩ := ThermalCrystals.Ground.countBound_gauss_log hmom hρa r₀ hm hκ
+  obtain ⟨C, hC, h⟩ := ThermalCrystals.Ground.count_gauss_log_le hρa r₀ hm hκ
   exact ⟨C, hC, hlow.mono fun j hj t ht htr => h _ _ (G.ensemble j) c t ht htr (hj t ht htr)⟩
 
-/-- **(F4) along a ground sequence, from a polynomial mass lower bound.** If eventually
-`m t^κ ≤ M_j(t)` for `t ∈ (0, r₀]` (the third conclusion of the frequency ceiling (F1), with
-`κ = 3 + 2 N_*`), then for every aperture `A > 0` there are `C ≥ 0` and `r₁ > 0` with, eventually,
-`∫_{B_{At}(0)} C_j(c + x) dx ≤ C (1 + |log t|)^{8/5} M_j(t)` for `t ∈ (0, r₁]`. This is the
-conclusion of `count_ball_statement`. -/
-theorem GroundSequence.countBound_ball (hmom : GroundCountExpMoment M) (G : GroundSequence M)
+/-- **Count in a small ball along a ground sequence.** If eventually `m t^κ ≤ M_j(t)` for `t ∈ (0,
+r₀]`, then for every `A > 0` there are `C ≥ 0` and `r₁ > 0` with, eventually, `∫_{B_{At}(0)} C_j(c
++ x) dx ≤ C (1 + |log t|)^{8/5} M_j(t)` for `t ∈ (0, r₁]`. -/
+theorem GroundSequence.count_ball_le (G : GroundSequence M)
     (c : Phys) {a A r₀ m κ : ℝ} (ha : 0 < a) (hA : 0 < A) (hr₀ : 0 < r₀) (hm : 0 < m)
     (hκ : 0 ≤ κ) (hlow : ∀ᶠ j in atTop, ∀ t, 0 < t → t ≤ r₀ → m * t ^ κ ≤ G.mass c j t) :
     ∃ C ≥ (0 : ℝ), ∃ r₁ > (0 : ℝ), ∀ᶠ j in atTop, ∀ t, 0 < t → t ≤ r₁ →
       ∫ x in ball (0 : Phys) (A * t), (G.ensemble j).chartCount c a (c + x) ≤
         C * (1 + |Real.log t|) ^ (8 / 5 : ℝ) * G.mass c j t := by
-  obtain ⟨C, hC, h⟩ := ThermalCrystals.Ground.countBound_ball (A := A) hmom (le_refl (2 * a)) r₀ hm hκ
+  obtain ⟨C, hC, h⟩ := ThermalCrystals.Ground.count_ball_le (A := A) (le_refl (2 * a)) r₀ hm hκ
   refine ⟨C, hC, min r₀ (2 * a / A), lt_min hr₀ (by positivity),
     hlow.mono fun j hj t ht htr => ?_⟩
   have ht₀ : t ≤ r₀ := htr.trans (min_le_left _ _)

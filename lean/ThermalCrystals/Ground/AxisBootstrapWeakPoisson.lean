@@ -1,14 +1,16 @@
-import ThermalCrystals.Ground.AxisBootstrapDifference
-import Mathlib.Analysis.Calculus.ContDiff.Convolution
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapDifference
+public import Mathlib.Analysis.Calculus.ContDiff.Convolution
 
 /-! # Recovering the dyadic smoothing difference directly from the distributional equation -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
 
-/-- The weak equation −Δu/2=f, with genuine arbitrary smooth compactly supported tests. -/
+/-- The weak equation −Δu/2=f, with arbitrary smooth compactly supported tests. -/
 def WeakPoissonOn {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (Ω : Set (Chart d)) (u f : Chart d → E) : Prop :=
   ∀ φ : Chart d → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ⊆Ω →
@@ -18,7 +20,7 @@ def WeakPoissonOn {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ 
 def scaledTest {d : ℕ} (φ : Chart d → ℝ) (a : ℝ) (w z : Chart d) :=
   a^(dimension d) * φ (a • (w-z))
 
-/-- Smoothing uses the actual spatial measure restricted to the chart. -/
+/-- Smoothing uses the spatial measure restricted to the chart. -/
 def average {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (Ω : Set (Chart d)) (φ : Chart d → ℝ) (a : ℝ) (u : Chart d → E) (w : Chart d) :=
   ∫ z in Ω, scaledTest φ a w z • u z
@@ -53,6 +55,7 @@ theorem scaledTest_laplacian {d : ℕ} {φ : Chart d → ℝ} (hφ : ContDiff �
   calc _ = _ := h
        _ = _ := by unfold scaledTest; ring
 
+/-- The scaled dyadic test gives the difference of two consecutive normalized kernels. -/
 theorem scaledTest_difference_laplacian {d : ℕ} (a : ℝ) (w z : Chart d) :
     laplacian (scaledTest (differenceTest d) a w) z =
       a^2 * (scaledTest (kernel d) a w z - scaledTest (kernel d) (2*a) w z) := by

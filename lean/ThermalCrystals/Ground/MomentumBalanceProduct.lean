@@ -1,62 +1,59 @@
-import ThermalCrystals.SharedWardShortPairRows
-import ThermalCrystals.SharedWardPeriodicProfile
-import ThermalCrystals.SharedWardRelativeMultiplier
-import ThermalCrystals.SharedWardGibbsStress
-import ThermalCrystals.PhysicalSmearChoice
-import ThermalCrystals.SharedCountCalibratedPoleCore
-import ThermalCrystals.SharedCountClassicalInputs
-import ThermalCrystals.GibbsShortRangeGreenTransfer
-import ThermalCrystals.Ground.TagForce
-import ThermalCrystals.Ground.SmearDipoleKernel
+module
+
+public import ThermalCrystals.ForceBalanceShortPairRows
+public import ThermalCrystals.ForceBalancePeriodicProfile
+public import ThermalCrystals.ForceBalanceRelativeMultiplier
+public import ThermalCrystals.ForceBalanceGibbsStress
+public import ThermalCrystals.SmearRadius
+public import ThermalCrystals.CountCalibratedNuclearField
+public import ThermalCrystals.GreenFunctionSplit
+public import ThermalCrystals.GibbsShortRangeGreenTransfer
+public import ThermalCrystals.Ground.TagForce
+public import ThermalCrystals.Ground.SmearDipoleKernel
+public import ThermalCrystals.CellCoordinates
+public import ThermalCrystals.FourierCoefficients
 
 /-!
-# The singular product rule of the tag force (first half)
+# The product rule for the force on the tag
 
-First file of (MB). For every level `u` of the ground eigensystem, the tagged
-slot `t` and every Fourier mode `k` of the tag position, the weak Ward integrand of the full
-conducting-Ewald Coulomb energy is minus the expectation of the tag force:
+For an eigenfunction `u` with Coulomb energy `U` and every Fourier mode `e_k` of the tag position,
+with momentum `q`,
 
-`∫ U(x) e_k(x_t) (i q_a |u|² + 2 Re ū ∂_a u) = -∫ (∂_a U)(x) e_k(x_t) |u|²`,
+`∫ U e_k (i q_a |u|² + 2 Re ū ∂_a u) = -∫ (∂_a U) e_k |u|²`,
 
-where `∂_a U` is the tag force `GroundCell.tagForce` read on the configuration. This is the
-product rule `∂_a (U |u|²) = (∂_a U) |u|² + U ∂_a |u|²` tested against `e_k`, for the singular
-Coulomb multiplier.
+where `∂_a U` is the force on the tag. This is the product rule for `∂_a (U |u|²)` tested against
+`e_k`, for the singular Coulomb energy.
 
-Route. The canonical representative `Ĝ = E.greenRep` splits off the pole as a smooth periodic
-part plus the periodized short Newton defect (`GroundCell.green_smear` with a double smear).
-The smooth part has a global Cartesian jet (`SharedWard.periodicProfile`); the short part is
-handled by the cutoff limit `short_column_pairing_limit`. Pair terms use the library's
-`short_pair_term` and `pair_profile_ward`; nuclear (one-body) terms use their one-body twins
-proved here, with the one-body Hardy input from the continuous one-body marginal of an `H²`
-state. Summing over all terms of `coulomb` and reading the tagged slot gives the tag force
-(`GroundCell.tagForce_eq`).
+The Green function is a smooth periodic function plus the periodized difference between a point
+charge and a smeared charge. The smooth part has bounded derivatives. For the short part a cutoff
+at the pole is removed by the Hardy inequality, for pairs of electrons and for an electron and a
+nucleus. Summation over all terms of the Coulomb energy gives the force on the tag.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Complex Filter Topology Metric
 open scoped ComplexConjugate ENNReal ContDiff
 
 namespace ThermalCrystals.Ground
 
-open SharedWard PhysicalBoundary
+open ForceBalance Interacting
 
-open private relative_frequency_energy from ThermalCrystals.SharedWardRelativeDensity
-open private shortKernel_smeared_smooth from ThermalCrystals.GreenSmearing
-open private greenProjection_openQuotient from ThermalCrystals.GreenLocalRepresentative
 
 local notation "Mode" => Fin 3 → ℤ
 
-/-! ## One-body profiles -/
+/-! ## Functions of the position of one electron -/
 
 section OneBody
 
 variable {N : ℕ}
 
-/-- The sign of a one-body coordinate under a move of slot `t`. -/
+/-- The derivative of the position of electron `i` when electron `t` moves: one if they are the
+same, zero otherwise. -/
 private def bodySign (i t : Fin N) : ℝ := if t = i then 1 else 0
 
-/-- A cell profile read at one electron position relative to a fixed cell point. -/
+/-- A function on the cell, evaluated at the position of one electron relative to a fixed point.
+-/
 private def bodyProfile (i : Fin N) (y : Cell) (f : C(Cell,ℝ)) : C(SectorConfig N,ℝ) :=
   ⟨fun q => f ((q i).1 - y), f.continuous.comp (by fun_prop)⟩
 
@@ -78,7 +75,7 @@ private theorem body_along (S : Lattice) (i t : Fin N) (y : Cell) (a : Fin 3)
     (f g : C(Cell,ℝ)) (der : ∀ (x : Cell) (s : ℝ), HasDerivAt (fun r => f
       (toCell (toCoord S (r • EuclideanSpace.single a 1)) + x))
       (g (toCell (toCoord S (s • EuclideanSpace.single a 1)) + x)) s) :
-    WardPilot.Along S t a (bodyProfile i y f) (bodySign i t • bodyProfile i y g) := by
+    WeightedDerivatives.Along S t a (bodyProfile i y f) (bodySign i t • bodyProfile i y g) := by
   intro x s
   let pos r := (sectorDisplace S (sectorAxis t a r) x i).1 - y
   change HasDerivAt (fun r => f (pos r)) (bodySign i t * g (pos s)) s
@@ -88,18 +85,18 @@ private theorem body_along (S : Lattice) (i t : Fin N) (y : Cell) (a : Fin 3)
     ((hasDerivAt_id s).const_mul (bodySign i t))
   convert (by simpa only [one_mul, mul_one, Function.comp_def, id_eq] using h) using 1; ring
 
-/-- The exact jet of a one-body profile: only the slot `i` moves it. -/
+/-- The derivatives of a function of the position of one electron. -/
 private def bodyProfileDerivatives (S : Lattice) (i : Fin N) (y : Cell)
-    (P : WardPilot.Profile S) : GateKinetic.Derivatives S (bodyProfile i y P.val) where
+    (P : WeightedDerivatives.Profile S) : SmoothMultiplier.Derivatives S (bodyProfile i y P.val) where
   d t a := bodySign i t • bodyProfile i y (P.d a)
   dd t a := bodySign i t • (bodySign i t • bodyProfile i y (P.dd a))
   first t a := body_along S i t y a _ _ (P.deriv a)
   second t a x s := (body_along S i t y a _ _ (P.deriv₂ a) x s).const_mul _
 
-/-- The regular one-body Ward identity on an `H²` vector. -/
+/-- The product rule for a smooth function of the position of one electron. -/
 private theorem body_profile_ward (S : Lattice) (i t : Fin N) (y : Cell) (a : Fin 3)
-    (k : Fin 3 → ℤ) (P : WardPilot.Profile S) (u : SpaceSpinL2 S N) (hu : sectorMemH2 S u) :
-    let D := WardPilot.first S u t a
+    (k : Fin 3 → ℤ) (P : WeightedDerivatives.Profile S) (u : SpaceSpinL2 S N) (hu : sectorMemH2 S u) :
+    let D := WeightedDerivatives.first S u t a
     let x := fun q : SectorConfig N => (q i).1 - y
     (∫ q, (P.val (x q):ℂ) * tagMode t k q *
       (I * (S.momentum 0 k a : ℂ) * (conj (u q)*u q) + conj (D q)*u q + conj (u q)*D q)
@@ -110,25 +107,18 @@ private theorem body_profile_ward (S : Lattice) (i t : Fin N) (y : Cell) (a : Fi
 
 end OneBody
 
-/-! ## One-body Hardy input from the continuous one-body marginal -/
+/-! ## The Hardy inequality for one electron -/
 
 section OneBodyHardy
 
 variable {N : ℕ}
 
-private theorem body_qmp (S : Lattice) (i : Fin N) (y : Cell) :
-    QuasiMeasurePreserving (fun q : SectorConfig N => (q i).1 - y)
-      (fermionConfigMeasure S N) μcell := by
-  cases N with
-  | zero => exact i.elim0
-  | succ n => exact exterior_centered_tag S i (fun _ => y) measurable_const
-
-/-- The one-body marginal of an `H²` state has a density with square-summable weighted
-Fourier coefficients (one-body twin of `relative_square_fourier`). -/
+/-- The one-electron density of a state in `H²` has square-summable weighted Fourier coefficients.
+-/
 private theorem body_square_fourier (S : Lattice) (i : Fin N) (u : SpaceSpinL2 S N)
     (hu : sectorMemH2 S u) :
     ∃ d : Cell → ℝ, Integrable d μcell ∧
-      Summable (fun k => (primitiveWeight k*‖coeff (fun x => (d x:ℂ)) k‖)^2) ∧
+      Summable (fun k => (modeWeight k*‖coeff (fun x => (d x:ℂ)) k‖)^2) ∧
       Measure.map (fun q : SectorConfig N => (q i).1 - 0)
       ((fermionConfigMeasure S N).withDensity fun q => ENNReal.ofReal (‖u q‖^2)) =
       μcell.withDensity (fun x => ENNReal.ofReal (d x)) := by
@@ -142,7 +132,7 @@ private theorem body_square_fourier (S : Lattice) (i : Fin N) (u : SpaceSpinL2 S
     ((lintegral_ofReal_ne_top_iff_integrable sq.aestronglyMeasurable
       (ae_of_all _ fun _ => sq_nonneg _)).mpr sq)
   let : IsFiniteMeasure ν := Measure.isFiniteMeasure_map _ _
-  have qm : QuasiMeasurePreserving δ μ μcell := body_qmp S i 0
+  have qm : QuasiMeasurePreserving δ μ μcell := qmp_eval_sub S i 0
   have ac : ν ≪ μcell := (qm.mono_left (withDensity_absolutelyContinuous μ V)).absolutelyContinuous
   let d (x : Cell) := (ν.rnDeriv μcell x).toReal
   have idn : Integrable d μcell := integrableOn_univ.mp
@@ -185,15 +175,16 @@ private theorem body_square_fourier (S : Lattice) (i : Fin N) (u : SpaceSpinL2 S
     rfl
   have z := (folded_coherence_square b e shift a (fun k => c (-k)) raw
     (relative_frequency_energy S i u hu)).1
-  have norm : Summable (fun k => (primitiveWeight k*‖c k‖)^2) := by
+  have norm : Summable (fun k => (modeWeight k*‖c k‖)^2) := by
     apply ((Equiv.neg Mode).summable_iff.mpr z).congr
     intro k
-    simp [primitiveWeight]
+    simp [modeWeight]
   refine ⟨d, idn, norm, (Measure.withDensity_rnDeriv_eq _ _ ac).symm.trans
     (withDensity_congr_ae ?_)⟩
   exact (Measure.rnDeriv_lt_top ν μcell).mono fun x hx => (ENNReal.ofReal_toReal hx.ne).symm
 
-/-- One-body forces in `L¹` of the cell are integrable on every `H²` state. -/
+/-- An integrable function of the position of one electron is integrable against the density of
+every state in `H²`. -/
 private theorem body_force_integrable (S : Lattice) (i : Fin N) (u : SpaceSpinL2 S N)
     (hu : sectorMemH2 S u) {f : Cell → ℝ} (mf : Measurable f) (hf : Integrable f μcell) :
     Integrable (fun q => ‖u q‖^2 * f ((q i).1 - 0)) (fermionConfigMeasure S N) := by
@@ -202,7 +193,7 @@ private theorem body_force_integrable (S : Lattice) (i : Fin N) (u : SpaceSpinL2
   have mv : Measurable V := ((Lp.stronglyMeasurable u).measurable.norm.pow_const 2).real_toNNReal
   have md : Measurable δ := by dsimp [δ]; fun_prop
   obtain ⟨d0, hi, hs, rep0⟩ := body_square_fourier S i u hu
-  obtain ⟨_, _, synth⟩ := PhysicalBoundary.folded_density_synthesis S
+  obtain ⟨_, _, synth⟩ := Interacting.folded_density_synthesis S
   obtain ⟨D, _, ae, _, _, _, _⟩ := synth hi hs le_rfl
   have rep := rep0.trans (withDensity_congr_ae (ae.mono fun _ h => congrArg ENNReal.ofReal h))
   have d : Measurable (fun x => (D x).toNNReal) := D.continuous.measurable.real_toNNReal
@@ -216,8 +207,8 @@ private theorem body_force_integrable (S : Lattice) (i : Fin N) (u : SpaceSpinL2
   have out := (integrable_withDensity_iff_integrable_coe_smul mv).1 pull
   simpa only [V, δ, Function.comp_apply, Real.coe_toNNReal _ (sq_nonneg _), smul_eq_mul] using out
 
-/-- **One-body Hardy input.** A one-body potential in `L²` of the cell, about any cell point,
-multiplies every `H²` state into `L²`. -/
+/-- **Hardy inequality for one electron.** A potential in `L²` of the cell, about any point,
+multiplies every state in `H²` into `L²`. -/
 private theorem body_potential_column (S : Lattice) (i : Fin N) (y : Cell)
     (u : SpaceSpinL2 S N) (hu : sectorMemH2 S u) {f : Cell → ℝ} (mf : Measurable f)
     (hf : MemLp f 2 μcell) :
@@ -233,7 +224,7 @@ private theorem body_potential_column (S : Lattice) (i : Fin N) (y : Cell)
 
 end OneBodyHardy
 
-/-! ## The one-body short Ward term -/
+/-! ## The short part of the potential of a fixed charge -/
 
 section ShortBody
 
@@ -247,7 +238,7 @@ private theorem ae_ne_zero_of_qmp {S : Lattice} {δ : SectorConfig N → Cell}
   exact qm.ae off
 
 private theorem chart_ne_zero (S : Lattice) (b : Fin 3 → ℝ) {θ : Cell} (hθ : θ ≠ 0) :
-    hardyChartPosition S b θ ≠ 0 := by
+    chartLift S b θ ≠ 0 := by
   intro zero
   have h := (chart_relative_inverse S b).2 θ
   rw [zero] at h
@@ -257,44 +248,33 @@ private theorem chart_ne_zero (S : Lattice) (b : Fin 3 → ℝ) {θ : Cell} (hθ
   rw [Matrix.mulVec_zero]
   rfl
 
-private theorem pair_qmp (S : Lattice) (p c : Fin N) (ne : c ≠ p) :
-    QuasiMeasurePreserving (fun q : SectorConfig N => (q p).1 - (q c).1)
-      (fermionConfigMeasure S N) μcell := by
-  cases N with
-  | zero => exact p.elim0
-  | succ n =>
-    obtain ⟨a, rfl⟩ := Fin.exists_succAbove_eq ne
-    exact exterior_centered_tag S p (fun q => (q a).1) (measurable_fst.comp (measurable_pi_apply a))
-
-/-- The weak first variation of the periodized short defect about a fixed cell point
-(one-body twin of `periodic_short_pair_ward`). -/
+/-- The product rule for the periodized short potential about a fixed point. -/
 private theorem body_short_ward (S : Lattice) (b : Fin 3 → ℝ) {R : ℝ} {η : Phys → ℝ}
     (hη : GreenSmear R η) (inside : closedBall (0:Phys) (2*R) ⊆ hardyChartRegion S b)
     (i t : Fin N) (y : Cell) (e : Fin 3) (k : Fin 3 → ℤ) (u : SpaceSpinL2 S N)
     (hu : sectorMemH2 S u) :
     let δ (q : SectorConfig N) := (q i).1 - y
-    let D := WardPilot.first S u t e
+    let D := WeightedDerivatives.first S u t e
     let V := periodizedSmear S (shortKernel η)
     let P := periodizedSmear S (fun z => fderiv ℝ (shortKernel η) z (EuclideanSpace.single e 1))
     (∫ q, (V (δ q):ℂ)*tagMode t k q*(I*(S.momentum 0 k e:ℂ)*(conj (u q)*u q)+conj (D q)*u q+
         conj (u q)*D q) ∂fermionConfigMeasure S N) = -(bodySign i t:ℂ)*
       (∫ q, (P (δ q):ℂ)*tagMode t k q*(conj (u q)*u q) ∂fermionConfigMeasure S N) := by
   intro δ D V P
-  have hN : NewtonEnclosedMassLaw := newtonEnclosedMassLaw
   let μ := fermionConfigMeasure S N
-  let p := hardyChartPosition S b
+  let p := chartLift S b
   let z q := p (δ q)
   let v := EuclideanSpace.single e (1:ℝ)
   let A q := tagMode t k q*(I*(S.momentum 0 k e:ℂ)*(conj (u q)*u q)+conj (D q)*u q+conj (u q)*D q)
   let B q := tagMode t k q*(conj (u q)*u q)
   have mp := (measurePreserving_hardyChartPosition S b).measurable
   have mδ : Measurable δ := by dsimp only [δ]; fun_prop
-  have qm : QuasiMeasurePreserving δ μ μcell := body_qmp S i y
+  have qm : QuasiMeasurePreserving δ μ μcell := qmp_eval_sub S i y
   have nz : ∀ᵐ q ∂μ, z q ≠ 0 := (ae_ne_zero_of_qmp qm).mono fun q hq => chart_ne_zero S b hq
   have domain := body_potential_column S i y u hu mp.norm.inv (chart_inverse_distance S b)
-  have lim := short_column_pairing_limit S μ hη hN (mp.comp mδ) nz t k e v u D (Lp.memLp u)
+  have lim := short_column_pairing_limit S μ hη (mp.comp mδ) nz t k e v u D (Lp.memLp u)
     (Lp.memLp D) domain
-  have supp := short_tsupport hN hη
+  have supp := short_tsupport hη
   have val (f : Phys → ℝ) (s : tsupport f ⊆ closedBall (0:Phys) (2*R)) (x) :
       periodizedSmear S f x = f (p x) := periodized_chart_value S b (s.trans inside) x
   have df (f : Phys → ℝ) (s : tsupport f ⊆ closedBall (0:Phys) (2*R)) :=
@@ -306,7 +286,7 @@ private theorem body_short_ward (S : Lattice) (b : Fin 3 → ℝ) {R : ℝ} {η 
     filter_upwards [self_mem_nhdsWithin] with r hr
     let f := shortCutoff η r
     have s : tsupport f ⊆ closedBall (0:Phys) (2*R) := tsupport_mul_subset_right.trans supp
-    let G := PhysicalBoundary.compactPhysicalProfile S (shortCutoff_smooth hη hr)
+    let G := Interacting.compactProfilePeriodization S (shortCutoff_smooth hη hr)
       (isCompact_closedBall (0:Phys) (2*R) |>.of_isClosed_subset (isClosed_tsupport _) s)
     have h := body_profile_ward S i t y e k G u hu
     change (∫ q, (periodizedSmear S f (δ q):ℂ)*tagMode t k q*_ ∂μ) =
@@ -319,27 +299,27 @@ private theorem body_short_ward (S : Lattice) (b : Fin 3 → ℝ) {R : ℝ} {η 
   simp only [Function.comp_apply] at eqn
   simpa only [V, P, val _ supp, df _ supp, A, B, z, v, mul_assoc] using eqn
 
-/-- The Ward integrand of the periodized short defect about a fixed cell point is integrable. -/
+/-- The left side of the product rule for the short potential about a fixed point is integrable.
+-/
 private theorem body_short_integrable_V (S : Lattice) (b : Fin 3 → ℝ) {R : ℝ} {η : Phys → ℝ}
     (hη : GreenSmear R η) (inside : closedBall (0:Phys) (2*R) ⊆ hardyChartRegion S b)
     (i t : Fin N) (y : Cell) (e : Fin 3) (k : Fin 3 → ℤ) (u : SpaceSpinL2 S N)
     (hu : sectorMemH2 S u) :
     Integrable (fun q => (periodizedSmear S (shortKernel η) ((q i).1 - y):ℂ)*tagMode t k q*
-      (I*(S.momentum 0 k e:ℂ)*(conj (u q)*u q)+conj (WardPilot.first S u t e q)*u q+
-        conj (u q)*WardPilot.first S u t e q)) (fermionConfigMeasure S N) := by
-  have hN : NewtonEnclosedMassLaw := newtonEnclosedMassLaw
-  let D := WardPilot.first S u t e
+      (I*(S.momentum 0 k e:ℂ)*(conj (u q)*u q)+conj (WeightedDerivatives.first S u t e q)*u q+
+        conj (u q)*WeightedDerivatives.first S u t e q)) (fermionConfigMeasure S N) := by
+  let D := WeightedDerivatives.first S u t e
   let μ := fermionConfigMeasure S N
   let δ (q : SectorConfig N) := (q i).1 - y
-  let z q := hardyChartPosition S b (δ q)
+  let z q := chartLift S b (δ q)
   let X q := I*(S.momentum 0 k e:ℂ)*(conj (u q)*u q)+conj (D q)*u q+conj (u q)*D q
   have mp := (measurePreserving_hardyChartPosition S b).measurable
   have mδ : Measurable δ := by dsimp only [δ]; fun_prop
   have mz : Measurable z := mp.comp mδ
   have nz : ∀ᵐ q ∂μ, z q ≠ 0 :=
-    (ae_ne_zero_of_qmp (body_qmp S i y)).mono fun q hq => chart_ne_zero S b hq
+    (ae_ne_zero_of_qmp (qmp_eval_sub S i y)).mono fun q hq => chart_ne_zero S b hq
   have val (q) : periodizedSmear S (shortKernel η) (δ q) = shortKernel η (z q) :=
-    (short_chart_values S b hN hη inside (δ q) (EuclideanSpace.single e 1)).1
+    (short_chart_values S b hη inside (δ q) (EuclideanSpace.single e 1)).1
   have vm := body_potential_column S i y u hu mp.norm.inv (chart_inverse_distance S b)
   change MemLp (fun q => ‖z q‖⁻¹*‖u q‖) 2 μ at vm
   have um := Lp.memLp u
@@ -360,7 +340,7 @@ private theorem body_short_integrable_V (S : Lattice) (b : Fin 3 → ℝ) {R : �
   have key : Integrable (fun q => (shortKernel η (z q):ℂ)*tagMode t k q*X q) μ := by
     refine int.mono' meas ?_
     filter_upwards [nz] with q hq
-    have hb := shortKernel_bounds hN hη hq
+    have hb := shortKernel_bounds hη hq
     have hK : ‖(shortKernel η (z q):ℂ)‖ ≤ ‖z q‖⁻¹ := by
       rw [Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hb.1]
       exact hb.2
@@ -377,8 +357,8 @@ private theorem body_short_integrable_V (S : Lattice) (b : Fin 3 → ℝ) {R : �
     exact mul_le_mul hK hX (norm_nonneg _) (inv_nonneg.mpr (norm_nonneg _))
   exact key.congr (ae_of_all _ fun q => by beta_reduce; rw [← val q])
 
-/-- The force integrand of the periodized short defect about a fixed cell point is
-integrable. -/
+/-- The derivative of the short potential about a fixed point is integrable against the density.
+-/
 private theorem body_short_integrable_P (S : Lattice) (b : Fin 3 → ℝ) {R : ℝ} {η : Phys → ℝ}
     (hη : GreenSmear R η) (inside : closedBall (0:Phys) (2*R) ⊆ hardyChartRegion S b)
     (i t : Fin N) (y : Cell) (e : Fin 3) (k : Fin 3 → ℤ) (u : SpaceSpinL2 S N)
@@ -386,19 +366,18 @@ private theorem body_short_integrable_P (S : Lattice) (b : Fin 3 → ℝ) {R : �
     Integrable (fun q => (periodizedSmear S (fun z => fderiv ℝ (shortKernel η) z
       (EuclideanSpace.single e 1)) ((q i).1 - y):ℂ)*tagMode t k q*(conj (u q)*u q))
       (fermionConfigMeasure S N) := by
-  have hN : NewtonEnclosedMassLaw := newtonEnclosedMassLaw
   let μ := fermionConfigMeasure S N
   let δ (q : SectorConfig N) := (q i).1 - y
-  let z q := hardyChartPosition S b (δ q)
+  let z q := chartLift S b (δ q)
   have mp := (measurePreserving_hardyChartPosition S b).measurable
   have mδ : Measurable δ := by dsimp only [δ]; fun_prop
   have mz : Measurable z := mp.comp mδ
   have nz : ∀ᵐ q ∂μ, z q ≠ 0 :=
-    (ae_ne_zero_of_qmp (body_qmp S i y)).mono fun q hq => chart_ne_zero S b hq
+    (ae_ne_zero_of_qmp (qmp_eval_sub S i y)).mono fun q hq => chart_ne_zero S b hq
   have val (q) : periodizedSmear S (fun z => fderiv ℝ (shortKernel η) z
       (EuclideanSpace.single e 1)) (δ q) =
       fderiv ℝ (shortKernel η) (z q) (EuclideanSpace.single e 1) :=
-    (short_chart_values S b hN hη inside (δ q) (EuclideanSpace.single e 1)).2
+    (short_chart_values S b hη inside (δ q) (EuclideanSpace.single e 1)).2
   have vm := body_potential_column S i y u hu mp.norm.inv (chart_inverse_distance S b)
   change MemLp (fun q => ‖z q‖⁻¹*‖u q‖) 2 μ at vm
   have u0 := (Lp.memLp u).aestronglyMeasurable
@@ -415,7 +394,7 @@ private theorem body_short_integrable_P (S : Lattice) (b : Fin 3 → ℝ) {R : �
     refine vm.integrable_sq.mono' meas ?_
     filter_upwards [nz] with q hq
     have g : ‖fderiv ℝ (shortKernel η) (z q)‖ ≤ 1/‖z q‖^2 := by
-      simpa only [gradient, LinearIsometryEquiv.norm_map] using short_gradient_le hN hη hq
+      simpa only [gradient, LinearIsometryEquiv.norm_map] using short_gradient_le hη hq
     have hP : ‖(fderiv ℝ (shortKernel η) (z q) (EuclideanSpace.single e 1):ℂ)‖ ≤
         (‖z q‖^2)⁻¹ := by
       rw [Complex.norm_real]
@@ -431,14 +410,14 @@ private theorem body_short_integrable_P (S : Lattice) (b : Fin 3 → ℝ) {R : �
       _ = (‖z q‖⁻¹*‖u q‖)^2 := by rw [mul_pow, inv_pow]; ring
   exact key.congr (ae_of_all _ fun q => by beta_reduce; rw [← val q])
 
-/-- **One-body short Ward term** (one-body twin of `short_pair_term`): integrability of both
-sides and the weak first variation of the periodized short defect about a fixed cell point. -/
+/-- **The short part of the potential of a fixed charge**: integrability of both sides of the
+product rule, and the product rule. -/
 private theorem body_short_term (S : Lattice) (b : Fin 3 → ℝ) {R : ℝ} {η : Phys → ℝ}
     (hη : GreenSmear R η) (inside : closedBall (0:Phys) (2*R) ⊆ hardyChartRegion S b)
     (i t : Fin N) (y : Cell) (e : Fin 3) (k : Fin 3 → ℤ) (u : SpaceSpinL2 S N)
     (hu : sectorMemH2 S u) :
     let δ (q : SectorConfig N) := (q i).1 - y
-    let D := WardPilot.first S u t e
+    let D := WeightedDerivatives.first S u t e
     let G := greenPeriodize S (shortKernel η)
     let P := periodizedSmear S (fun z => fderiv ℝ (shortKernel η) z (EuclideanSpace.single e 1))
     Integrable (fun q => (G (δ q):ℂ)*tagMode t k q*(I*(S.momentum 0 k e:ℂ)*(conj (u q)*u q)+
@@ -448,10 +427,9 @@ private theorem body_short_term (S : Lattice) (b : Fin 3 → ℝ) {R : ℝ} {η 
         conj (D q)*u q+conj (u q)*D q) ∂fermionConfigMeasure S N) = -(bodySign i t:ℂ)*
       (∫ q, (P (δ q):ℂ)*tagMode t k q*(conj (u q)*u q) ∂fermionConfigMeasure S N) := by
   intro δ D G P
-  have hN : NewtonEnclosedMassLaw := newtonEnclosedMassLaw
   have gv : (fun q => G (δ q)) =ᵐ[fermionConfigMeasure S N]
       fun q => periodizedSmear S (shortKernel η) (δ q) :=
-    (body_qmp S i y).ae_eq_comp (short_periodizations_ae S b hN hη inside)
+    (qmp_eval_sub S i y).ae_eq_comp (short_periodizations_ae S b hη inside)
   have iV := body_short_integrable_V S b hη inside i t y e k u hu
   refine ⟨iV.congr (gv.mono fun q hq => by simp only [δ, D] at hq ⊢; rw [hq]),
     body_short_integrable_P S b hη inside i t y e k u hu, ?_⟩
@@ -467,9 +445,8 @@ section Combine
 
 variable {N : ℕ}
 
-/-- One Coulomb term `G(δ)` that splits off the pole into a continuous part `W` with a weak
-derivative identity and a short part `K` with its own: the Ward identity of `G(δ)` with the
-derivative `Gd = Wd + Kd`, and the integrability of both sides. -/
+/-- If the product rule holds for `W` and for `K` and `G = W + K` away from the pole, then it
+holds for `G`, and both sides are integrable. -/
 private theorem term_combine {S : Lattice} {Gr Gd W Wd K Kd : Cell → ℝ}
     (hsplit : ∀ θ, θ ≠ 0 → Gr θ = W θ + K θ) (hdsplit : ∀ θ, θ ≠ 0 → Gd θ = Wd θ + Kd θ)
     (hWc : Continuous W) (hWdc : Continuous Wd)
@@ -477,32 +454,32 @@ private theorem term_combine {S : Lattice} {Gr Gd W Wd K Kd : Cell → ℝ}
     (hδ : ∀ᵐ q ∂fermionConfigMeasure S N, δ q ≠ 0)
     (σ : ℝ) (t : Fin N) (e : Fin 3) (k : Fin 3 → ℤ) (u : SpaceSpinL2 S N)
     (hW : (∫ q, (W (δ q):ℂ) * tagMode t k q * (I * (S.momentum 0 k e : ℂ) * (conj (u q)*u q) +
-        conj (WardPilot.first S u t e q)*u q + conj (u q)*WardPilot.first S u t e q)
+        conj (WeightedDerivatives.first S u t e q)*u q + conj (u q)*WeightedDerivatives.first S u t e q)
         ∂fermionConfigMeasure S N) =
       -(∫ q, ((σ * Wd (δ q):ℝ):ℂ) * tagMode t k q * (conj (u q)*u q) ∂fermionConfigMeasure S N))
     (hK : Integrable (fun q => (K (δ q):ℂ) * tagMode t k q *
         (I * (S.momentum 0 k e : ℂ) * (conj (u q)*u q) +
-        conj (WardPilot.first S u t e q)*u q + conj (u q)*WardPilot.first S u t e q))
+        conj (WeightedDerivatives.first S u t e q)*u q + conj (u q)*WeightedDerivatives.first S u t e q))
         (fermionConfigMeasure S N) ∧
       Integrable (fun q => (Kd (δ q):ℂ) * tagMode t k q * (conj (u q)*u q))
         (fermionConfigMeasure S N) ∧
       (∫ q, (K (δ q):ℂ) * tagMode t k q * (I * (S.momentum 0 k e : ℂ) * (conj (u q)*u q) +
-        conj (WardPilot.first S u t e q)*u q + conj (u q)*WardPilot.first S u t e q)
+        conj (WeightedDerivatives.first S u t e q)*u q + conj (u q)*WeightedDerivatives.first S u t e q)
         ∂fermionConfigMeasure S N) =
         -(σ:ℂ) * ∫ q, (Kd (δ q):ℂ) * tagMode t k q * (conj (u q)*u q) ∂fermionConfigMeasure S N) :
     Integrable (fun q => (Gr (δ q):ℂ) * tagMode t k q *
         (I * (S.momentum 0 k e : ℂ) * (conj (u q)*u q) +
-        conj (WardPilot.first S u t e q)*u q + conj (u q)*WardPilot.first S u t e q))
+        conj (WeightedDerivatives.first S u t e q)*u q + conj (u q)*WeightedDerivatives.first S u t e q))
         (fermionConfigMeasure S N) ∧
       Integrable (fun q => (Gd (δ q):ℂ) * tagMode t k q * (conj (u q)*u q))
         (fermionConfigMeasure S N) ∧
       (∫ q, (Gr (δ q):ℂ) * tagMode t k q * (I * (S.momentum 0 k e : ℂ) * (conj (u q)*u q) +
-        conj (WardPilot.first S u t e q)*u q + conj (u q)*WardPilot.first S u t e q)
+        conj (WeightedDerivatives.first S u t e q)*u q + conj (u q)*WeightedDerivatives.first S u t e q)
         ∂fermionConfigMeasure S N) =
         -(σ:ℂ) * ∫ q, (Gd (δ q):ℂ) * tagMode t k q * (conj (u q)*u q) ∂fermionConfigMeasure S N := by
   obtain ⟨iK, iKd, eK⟩ := hK
   let μ := fermionConfigMeasure S N
-  let D := WardPilot.first S u t e
+  let D := WeightedDerivatives.first S u t e
   let X : SectorConfig N → ℂ := fun q => I * (S.momentum 0 k e : ℂ) * (conj (u q)*u q) +
     conj (D q)*u q + conj (u q)*D q
   let Bu : SectorConfig N → ℂ := fun q => conj (u q)*u q
@@ -560,18 +537,18 @@ private theorem term_combine {S : Lattice} {Gr Gd W Wd K Kd : Cell → ℝ}
 
 end Combine
 
-/-! ## The Green split of the canonical representative -/
+/-! ## The decomposition of the Green function -/
 
 section Split
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-/-- The derivative of the canonical representative in the tag displacement, direction `e`. -/
+/-- The derivative of the Green function in the direction `e`. -/
 private def repGrad (E : GroundCell M l hl) (e : Fin 3) (θ : Cell) : ℝ :=
   fderiv ℝ (fun v : Phys => E.greenRep (θ + greenProjection (Λ.supercell l hl) v)) 0
     (EuclideanSpace.single e 1)
 
-/-- The regular part of the split of `E.greenRep` with the double smear of `η`. -/
+/-- The smooth part of the Green function. -/
 private def regPart (E : GroundCell M l hl) (η : NeutralSmear) (θ : Cell) : ℝ :=
   smearPotential (Λ.supercell l hl) E.cell.green (greenDoubleSmear η.profile) θ -
     pointShortMass (greenDoubleSmear η.profile) / (Λ.supercell l hl).vol
@@ -580,13 +557,14 @@ private theorem regPart_smooth (E : GroundCell M l hl) {R : ℝ} {η : NeutralSm
     (hη : GreenSmear R η.profile) : IsSmoothCell (regPart E η) := by
   have h : smearPotential (Λ.supercell l hl) E.cell.green (greenDoubleSmear η.profile) =
       symmetricSmearPair (Λ.supercell l hl) E.cell.green η :=
-    funext fun q => (symmetricSmearPair_eq_greenPhysicalConvolution _ E.cell.green_eq η hη q).symm
+    funext fun q => (symmetricSmearPair_eq_greenConvolution _ E.cell.green_eq η hη q).symm
   have hs := smooth_double_pair (Λ.supercell l hl) E.cell.green_eq η hη
   unfold regPart
   rw [h]
   exact hs.sub contDiff_const
 
-/-- Off the pole, `E.greenRep` is the regular part plus the periodized short defect. -/
+/-- Away from the pole the Green function is its smooth part plus the periodized short potential.
+-/
 private theorem greenRep_split (E : GroundCell M l hl) {R : ℝ} {η : NeutralSmear}
     (hη : GreenSmear R η.profile) {θ : Cell} (hθ : θ ≠ 0) :
     E.greenRep θ = regPart E η θ +
@@ -596,8 +574,8 @@ private theorem greenRep_split (E : GroundCell M l hl) {R : ℝ} {η : NeutralSm
   unfold regPart
   linarith
 
-/-- Off the pole, the derivative of `E.greenRep` in the tag displacement is the derivative of the
-regular part plus the periodized derivative of the short defect. -/
+/-- Away from the pole the derivative of the Green function is the derivative of its smooth part
+plus the periodized derivative of the short potential. -/
 private theorem repGrad_split (E : GroundCell M l hl) {R : ℝ} {η : NeutralSmear}
     (hη : GreenSmear R η.profile) (e : Fin 3) {θ : Cell} (hθ : θ ≠ 0) :
     repGrad E e θ = (periodicProfile (Λ.supercell l hl) (regPart_smooth E hη)).d e θ +
@@ -607,7 +585,6 @@ private theorem repGrad_split (E : GroundCell M l hl) {R : ℝ} {η : NeutralSme
   set v : Phys := EuclideanSpace.single e 1
   set K := shortKernel η.profile
   set P := periodicProfile S (regPart_smooth E hη)
-  have hN : NewtonEnclosedMassLaw := newtonEnclosedMassLaw
   let ℓ : ℝ → Cell := fun r => θ + greenProjection S (r • v)
   have hline : HasDerivAt (fun r : ℝ => r • v) v 0 := by
     simpa using (hasDerivAt_id (0:ℝ)).smul_const v
@@ -624,10 +601,10 @@ private theorem repGrad_split (E : GroundCell M l hl) {R : ℝ} {η : NeutralSme
       regPart E η (toCell (toCoord S (r • v)) + θ)
     rw [add_comm]
     rfl
-  have hK0 : ∀ w : Phys, 2 * R ≤ ‖w‖ → K w = 0 := fun w hw => shortKernel_zero_outside hN hη hw
+  have hK0 : ∀ w : Phys, 2 * R ≤ ‖w‖ → K w = 0 := fun w hw => shortKernel_zero_outside hη hw
   have hKd : ∀ w : Phys, w ≠ 0 → DifferentiableAt ℝ K w := by
     intro w hw
-    have hs := shortKernel_smeared_smooth hη
+    have hs := pointShort_smeared_smooth (greenDoubleSmear_data hη)
     have hn : DifferentiableAt ℝ (fun x : Phys => ‖x‖⁻¹) w :=
       ((contDiffAt_norm ℝ hw (n := 1)).differentiableAt one_ne_zero).inv (norm_ne_zero_iff.mpr hw)
     exact hn.sub (hs.differentiable (by simp) w)
@@ -656,7 +633,8 @@ section Terms
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-/-- A smear whose short defect lives in a chart of the supercell. -/
+/-- There is a smearing density whose short potential vanishes outside a fundamental region of the
+supercell. -/
 private theorem smear_chart (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) :
     ∃ R : ℝ, ∃ η : NeutralSmear, GreenSmear R η.profile ∧ ∃ b : Fin 3 → ℝ,
       closedBall (0:Phys) (2*R) ⊆ hardyChartRegion (Λ.supercell l hl) b := by
@@ -665,21 +643,21 @@ private theorem smear_chart (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) :
   obtain ⟨b, hb'⟩ := hb l hl 0
   exact ⟨ρ₀/4, η, hη, b, (closedBall_subset_ball (by linarith)).trans hb'⟩
 
-/-- The conducting-Ewald Coulomb energy, written out. -/
+/-- The Coulomb energy as a sum over pairs. -/
 private theorem coulomb_eq (G : Cell → ℝ) (x : SectorConfig (M.q * l ^ 3)) :
     letI := M.fintypeSite
     coulomb M l hl G x = (∑ i, ∑ j ∈ Finset.Iio i, G ((x i).1 - (x j).1)) -
       ∑ i, ∑ j : Fin 3 → Fin l, ∑ s : M.Site, M.charge s * G ((x i).1 - nucleusCell M l hl j s) :=
   rfl
 
-/-- One electron pair term of the Coulomb energy on a level. -/
+/-- The product rule for one pair of electrons in an eigenfunction. -/
 private theorem pair_term (E : GroundCell M l hl) {R : ℝ} {η : NeutralSmear}
     (hη : GreenSmear R η.profile) {b : Fin 3 → ℝ}
     (inside : closedBall (0:Phys) (2*R) ⊆ hardyChartRegion (Λ.supercell l hl) b)
     (p c t : Fin (M.q * l ^ 3)) (ne : c ≠ p) (e : Fin 3) (k : Fin 3 → ℤ) (n : ℕ) :
     let S := Λ.supercell l hl
     let u := E.cell.ψ n
-    let D := WardPilot.first S u t e
+    let D := WeightedDerivatives.first S u t e
     Integrable (fun q => (E.greenRep ((q p).1 - (q c).1):ℂ) * tagMode t k q *
         (I * (S.momentum 0 k e : ℂ) * (conj (u q)*u q) + conj (D q)*u q + conj (u q)*D q))
         (fermionConfigMeasure S _) ∧
@@ -695,17 +673,17 @@ private theorem pair_term (E : GroundCell M l hl) {R : ℝ} {η : NeutralSmear}
   let P := periodicProfile S (regPart_smooth E hη)
   exact term_combine (W := ⇑P.val) (Wd := ⇑(P.d e)) (fun θ hθ => greenRep_split E hη hθ)
     (fun θ hθ => repGrad_split E hη e hθ) P.val.continuous (P.d e).continuous (by fun_prop)
-    (ae_ne_zero_of_qmp (pair_qmp S p c ne)) _ t e k u (pair_profile_ward S p c t ne e k P u hu)
-    (short_pair_term S b newtonEnclosedMassLaw hη inside p c t ne e k u hu)
+    (ae_ne_zero_of_qmp (quasiMeasurePreserving_pair_difference S p c ne)) _ t e k u (pair_profile_force S p c t ne e k P u hu)
+    (short_pair_term S b hη inside p c t ne e k u hu)
 
-/-- One electron–nucleus term of the Coulomb energy on a level. -/
+/-- The product rule for one electron and one nucleus in an eigenfunction. -/
 private theorem body_term (E : GroundCell M l hl) {R : ℝ} {η : NeutralSmear}
     (hη : GreenSmear R η.profile) {b : Fin 3 → ℝ}
     (inside : closedBall (0:Phys) (2*R) ⊆ hardyChartRegion (Λ.supercell l hl) b)
     (i t : Fin (M.q * l ^ 3)) (y : Cell) (e : Fin 3) (k : Fin 3 → ℤ) (n : ℕ) :
     let S := Λ.supercell l hl
     let u := E.cell.ψ n
-    let D := WardPilot.first S u t e
+    let D := WeightedDerivatives.first S u t e
     Integrable (fun q => (E.greenRep ((q i).1 - y):ℂ) * tagMode t k q *
         (I * (S.momentum 0 k e : ℂ) * (conj (u q)*u q) + conj (D q)*u q + conj (u q)*D q))
         (fermionConfigMeasure S _) ∧
@@ -721,22 +699,22 @@ private theorem body_term (E : GroundCell M l hl) {R : ℝ} {η : NeutralSmear}
   let P := periodicProfile S (regPart_smooth E hη)
   exact term_combine (W := ⇑P.val) (Wd := ⇑(P.d e)) (fun θ hθ => greenRep_split E hη hθ)
     (fun θ hθ => repGrad_split E hη e hθ) P.val.continuous (P.d e).continuous (by fun_prop)
-    (ae_ne_zero_of_qmp (body_qmp S i y)) _ t e k u (body_profile_ward S i t y e k P u hu)
+    (ae_ne_zero_of_qmp (qmp_eval_sub S i y)) _ t e k u (body_profile_ward S i t y e k P u hu)
     (body_short_term S b hη inside i t y e k u hu)
 
 end Terms
 
-/-! ## Reading the tag force -/
+/-! ## The force on the tag -/
 
 section Signs
 
-/-- Only the pairs ending at the tag move with it, with the sign of the second endpoint. -/
-private theorem pair_sum_tag {N n : ℕ} (hN : N = n + 1) (t : Fin N) (ht : t = tagSlot hN)
+/-- Only the pairs that contain the tag change when it moves. -/
+private theorem pair_sum_tag {N n : ℕ} (hN : N = n + 1) (t : Fin N) (ht : t = tagIndex hN)
     (X : Fin N → Fin N → ℝ) :
     ∑ i : Fin N, ∑ j ∈ Finset.Iio i, pairSign i j t * X i j =
       -∑ k : Fin n, X (Fin.cast hN.symm k.succ) t := by
   subst hN ht
-  simp only [tagSlot, Fin.cast_eq_self]
+  simp only [tagIndex, Fin.cast_eq_self]
   rw [Fin.sum_univ_succ]
   have h0 : Finset.Iio (0 : Fin (n+1)) = ∅ := by
     ext j
@@ -753,7 +731,7 @@ private theorem pair_sum_tag {N n : ℕ} (hN : N = n + 1) (t : Fin N) (ht : t = 
   · intro h
     exact absurd (Finset.mem_Iio.mpr (Fin.succ_pos k)) h
 
-/-- Only the tag moves its own one-body terms. -/
+/-- Only the terms of the tag with the nuclei change when it moves. -/
 private theorem body_sum_tag {N : ℕ} (t : Fin N) (Y : Fin N → ℝ) :
     ∑ i : Fin N, bodySign i t * Y i = Y t := by
   simp [bodySign]
@@ -766,49 +744,47 @@ section Coincidence
 
 variable {Λ : Lattice}
 
-/-- Off a null set of configurations, no spectator and no nucleus sits at the tag. -/
-private theorem ae_off_coincidence (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) :
+/-- In almost every configuration no spectator and no nucleus is at the position of the tag. -/
+theorem ae_off_coincidence (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) :
     ∀ᵐ c ∂fermionConfigMeasure (Λ.supercell l hl) (M.q * l ^ 3),
       (∀ j : Fin (spectators M l), (c (Fin.cast (particles_succ M hl).symm j.succ)).1 ≠
-        (c (tagSlot (particles_succ M hl))).1) ∧
-      ∀ J s, nucleusCell M l hl J s ≠ (c (tagSlot (particles_succ M hl))).1 := by
+        (c (tagIndex (particles_succ M hl))).1) ∧
+      ∀ J s, nucleusCell M l hl J s ≠ (c (tagIndex (particles_succ M hl))).1 := by
   let _ := M.fintypeSite
   set S := Λ.supercell l hl
   set hN := particles_succ M hl
-  set t := tagSlot hN
+  set t := tagIndex hN
   have h1 : ∀ᵐ c ∂fermionConfigMeasure S (M.q * l ^ 3), ∀ j : Fin (spectators M l),
       (c (Fin.cast hN.symm j.succ)).1 - (c t).1 ≠ 0 := by
     rw [ae_all_iff]; intro j
     have hne : t ≠ Fin.cast hN.symm j.succ := fun h =>
       Fin.succ_ne_zero j ((Fin.cast_injective hN.symm) h).symm
-    exact ae_ne_zero_of_qmp (pair_qmp S _ t hne)
+    exact ae_ne_zero_of_qmp (quasiMeasurePreserving_pair_difference S _ t hne)
   have h2 : ∀ᵐ c ∂fermionConfigMeasure S (M.q * l ^ 3), ∀ J s,
       (c t).1 - nucleusCell M l hl J s ≠ 0 := by
     rw [ae_all_iff]; intro J; rw [ae_all_iff]; intro s
-    exact ae_ne_zero_of_qmp (body_qmp S t _)
+    exact ae_ne_zero_of_qmp (qmp_eval_sub S t _)
   filter_upwards [h1, h2] with c a b
   exact ⟨fun j => sub_ne_zero.mp (a j), fun J s => (sub_ne_zero.mp (b J s)).symm⟩
 
 end Coincidence
 
-/-! ## The singular product rule on one level -/
+/-! ## The product rule in one eigenfunction -/
 
 section Level
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-/-- **The singular product rule on one level.** On every level `u = ψₙ` of the ground
-eigensystem, at the tagged slot `t` and every mode `k`, the weak Ward integrand of the full
-conducting-Ewald Coulomb energy (with the actual Green function of the eigensystem) is minus the
-expectation of the tag force `F(c) = ∂ₑU` read on the configuration, which is integrable
-against `e_k(x_t) |u|²`. -/
-theorem GroundCell.momentumBalance_level_product (E : GroundCell M l hl) (n : ℕ) (e : Fin 3)
+/-- **The product rule for the force on the tag.** For every eigenfunction `u = ψₙ` and every mode
+`e_k` of the tag position the first variation of the Coulomb energy is minus the expectation of
+the force on the tag, which is integrable against `e_k |u|²`. -/
+theorem GroundCell.force_product_rule (E : GroundCell M l hl) (n : ℕ) (e : Fin 3)
     (k : Fin 3 → ℤ) :
     let S := Λ.supercell l hl
     let hN := particles_succ M hl
-    let t := tagSlot hN
+    let t := tagIndex hN
     let u := E.cell.ψ n
-    let D := WardPilot.first S u t e
+    let D := WeightedDerivatives.first S u t e
     let F := fun c : SectorConfig (M.q * l ^ 3) =>
       E.tagForce (c t).1 (fun j => c (Fin.cast hN.symm j.succ)) (EuclideanSpace.single e 1)
     Integrable (fun c => (F c : ℂ) * tagMode t k c * (conj (u c) * u c))
@@ -840,20 +816,20 @@ theorem GroundCell.momentumBalance_level_product (E : GroundCell M l hl) (n : �
     pair_term E hη inside i j t (Finset.mem_Iio.mp hj).ne e k n
   have NT (i : Fin (M.q * l ^ 3)) (J : Fin 3 → Fin l) (s : M.Site) :=
     body_term E hη inside i t (nucleusCell M l hl J s) e k n
-  -- the Green function of the eigensystem is its canonical representative on every term
+  -- every term with the continuous representative of the Green function
   have hrep : ∀ᵐ c ∂μ, coulomb M l hl E.cell.green c = coulomb M l hl E.greenRep c := by
     have hp : ∀ᵐ c ∂μ, ∀ i j : Fin (M.q * l ^ 3), j < i →
         E.cell.green ((c i).1 - (c j).1) = E.greenRep ((c i).1 - (c j).1) := by
       rw [ae_all_iff]; intro i; rw [ae_all_iff]; intro j
       by_cases hji : j < i
-      · filter_upwards [(pair_qmp S i j hji.ne).ae_eq_comp E.greenRep_ae_eq] with c hc
+      · filter_upwards [(quasiMeasurePreserving_pair_difference S i j hji.ne).ae_eq_comp E.greenRep_ae_eq] with c hc
         exact fun _ => hc.symm
       · exact Eventually.of_forall fun c h => absurd h hji
     have hn : ∀ᵐ c ∂μ, ∀ (i : Fin (M.q * l ^ 3)) (J : Fin 3 → Fin l) (s : M.Site),
         E.cell.green ((c i).1 - nucleusCell M l hl J s) =
           E.greenRep ((c i).1 - nucleusCell M l hl J s) := by
       rw [ae_all_iff]; intro i; rw [ae_all_iff]; intro J; rw [ae_all_iff]; intro s
-      filter_upwards [(body_qmp S i (nucleusCell M l hl J s)).ae_eq_comp E.greenRep_ae_eq]
+      filter_upwards [(qmp_eval_sub S i (nucleusCell M l hl J s)).ae_eq_comp E.greenRep_ae_eq]
         with c hc
       exact hc.symm
     filter_upwards [hp, hn] with c hc hc'
@@ -863,7 +839,7 @@ theorem GroundCell.momentumBalance_level_product (E : GroundCell M l hl) (n : �
         hc i j (Finset.mem_Iio.mp hj)
     · exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun J _ =>
         Finset.sum_congr rfl fun s _ => by rw [hc' i J s]
-  -- expansion of the Ward side
+  -- expansion of the left side
   have hexp : ∀ᵐ c ∂μ, (coulomb M l hl E.cell.green c : ℂ) * tagMode t k c * X c =
       (∑ i, ∑ j ∈ Finset.Iio i, gp i j c) - ∑ i, ∑ J, ∑ s, gn i J s c := by
     filter_upwards [hrep] with c hc
@@ -887,7 +863,7 @@ theorem GroundCell.momentumBalance_level_product (E : GroundCell M l hl) (n : �
   have inf : Integrable (fun c => ∑ i, ∑ J, ∑ s, fn i J s c) μ :=
     integrable_finsetSum _ fun i _ => integrable_finsetSum _ fun J _ =>
       integrable_finsetSum _ fun s _ => ifn i J s
-  -- the force as a derivative sum, off coincidences
+  -- the force as a sum of derivatives, away from coincidences
   have hforce : ∀ᵐ c ∂μ, (F c : ℂ) * tagMode t k c * Bu c =
       (∑ i, ∑ j ∈ Finset.Iio i, fp i j c) - ∑ i, ∑ J, ∑ s, fn i J s c := by
     filter_upwards [ae_off_coincidence M l hl] with c hc

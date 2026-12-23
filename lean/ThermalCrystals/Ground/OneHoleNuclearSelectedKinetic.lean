@@ -1,36 +1,33 @@
-import ThermalCrystals.Ground.OneHoleNuclearSelectedGradient
-import ThermalCrystals.Ground.OneHoleNuclearChartMass
-import ThermalCrystals.Ground.OneHoleResidualAssembly
-import ThermalCrystals.Ground.TwoTagCount
-import ThermalCrystals.SharedCountCalibratedGradientCount
-import ThermalCrystals.SectorGradientH1
+module
 
-/-! # The exact kinetic cost of the count-weighted first jet
+public import ThermalCrystals.Ground.OneHoleNuclearSelectedGradient
+public import ThermalCrystals.Ground.OneHoleNuclearChartMass
+public import ThermalCrystals.Ground.OneHoleFormTrace
+public import ThermalCrystals.Ground.TwoTagCount
+public import ThermalCrystals.CountCalibratedGradientCount
+public import ThermalCrystals.SectorGradientH1
+public import ThermalCrystals.L2Norm
 
-On the selected ball, the squared rest weight is the full local count.
-Fermionic covariance moves the distinguished derivative with its slot.
-This replaces the selection factor by a sum of gradients in the window.
--/
+/-! Fermionic relabelling identifies the count-weighted selected gradient energy with a sum of
+labelled gradient energies on the nuclear ball. -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
-open private oneHoleNuclear_lp_eNorm_sq oneHoleNuclear_projected_chart_lintegral
-  from ThermalCrystals.Ground.OneHoleNuclearChartMass
+open Interacting
 
 /-- One Cartesian component of the labelled first-derivative cost.
 The full count multiplies the energy of the particles inside the ball. -/
 def oneHoleNuclear_countKinetic (S : Lattice) {n : ℕ} (z : ColumnSpace S n)
     (y : Phys) (r : ℝ) (d : Fin 3) : ℝ≥0∞ :=
-  let U := radialCoreBall S y r
+  let U := torusBall S y r
   ∑ i : Fin n, ∫⁻ p : ColumnIndex n,
     U.indicator (fun _ => (1 : ℝ≥0∞)) (p.2.2 i).1 *
-      ENNReal.ofReal (taggedCount U p.2.2) *
+      ENNReal.ofReal (electronCount U p.2.2) *
       ‖hardySectorGradient S (columnSlice z p.1 p.2.1) i d p.2.2‖ₑ ^ 2 ∂columnMeasure S n
 
 /-- Exact derivative energy on the original closed ball in physical volume.
@@ -41,18 +38,18 @@ theorem oneHoleNuclear_selected_gradient_energy_eq
     (hv : ∀ k σ, sectorMemH1 S (columnSlice z k σ))
     (y : Phys) {r : ℝ} (hr : 0 ≤ r) (hfit : Transport.ChartFits S r)
     (d : Fin 3) (D : ColumnSpace S n)
-    (hD : ∀ k σ, columnSlice D k σ = hardySectorGradient S (columnSlice z k σ) (tagSlot hn) d) :
+    (hD : ∀ k σ, columnSlice D k σ = hardySectorGradient S (columnSlice z k σ) (tagIndex hn) d) :
     (∫⁻ x in closedBall y r,
-      ‖nuclearRestCountMul S m y r (singleSelection S hn D (Transport.cellPoint S x))‖ₑ ^ 2
+      ‖nuclearRestCountMul S m y r (holdOneMoreL2 S hn D (reducePosition S x))‖ₑ ^ 2
       ∂(volume : Measure Phys)) = oneHoleNuclear_countKinetic S z y r d := by
   classical
-  let U := radialCoreBall S y r
+  let U := torusBall S y r
   let χ := U.indicator (fun _ => (1 : ℝ≥0∞))
   let G (i : Fin n) (p : ColumnIndex n) :=
     hardySectorGradient S (columnSlice z p.1 p.2.1) i d p.2.2
   let F (i : Fin n) (p : ColumnIndex n) :=
-    χ (p.2.2 i).1 * ENNReal.ofReal (taggedCount U p.2.2) * ‖G i p‖ₑ ^ 2
-  let t := tagSlot hn
+    χ (p.2.2 i).1 * ENNReal.ofReal (electronCount U p.2.2) * ‖G i p‖ₑ ^ 2
+  let t := tagIndex hn
   have hU : MeasurableSet U := measurableSet_radialCoreBall S y r
   have hχ : Measurable χ := measurable_const.indicator hU
   have hG (i) : Measurable (G i) := measurable_from_prod_countable_right fun k =>
@@ -61,7 +58,7 @@ theorem oneHoleNuclear_selected_gradient_energy_eq
   have hF (i) : Measurable (F i) :=
     ((hχ.comp (measurable_fst.comp ((measurable_pi_apply i).comp
       (measurable_snd.comp measurable_snd)))).mul
-      (ENNReal.measurable_ofReal.comp ((measurable_taggedCount hU).comp
+      (ENNReal.measurable_ofReal.comp ((measurable_electronCount hU).comp
         (measurable_snd.comp measurable_snd)))).mul ((hG i).eNorm.pow_const 2)
   have hcov (π : Equiv.Perm (Fin n)) (i : Fin n) :
       ∀ᵐ p ∂columnMeasure S n, ‖G i (spectatorPermIndex π p)‖ = ‖G (π i) p‖ := by
@@ -76,9 +73,9 @@ theorem oneHoleNuclear_selected_gradient_energy_eq
     rw [← (measurePreserving_spectatorPermIndex S π).lintegral_comp (hF i)]
     refine lintegral_congr_ae ?_
     filter_upwards [hcov π i] with p hp
-    change χ ((p.2.2 ∘ π) i).1 * ENNReal.ofReal (taggedCount U (p.2.2 ∘ π)) *
+    change χ ((p.2.2 ∘ π) i).1 * ENNReal.ofReal (electronCount U (p.2.2 ∘ π)) *
       ‖G i (spectatorPermIndex π p)‖ₑ ^ 2 = F t p
-    simp only [F, ← ofReal_norm, hp, Function.comp_apply, hπ, taggedCount_perm]
+    simp only [F, ← ofReal_norm, hp, Function.comp_apply, hπ, electronCount_perm]
   have hrep : G t =ᵐ[columnMeasure S n] ⇑D := by
     refine ae_columnMeasure_iff.mpr fun k σ => ?_
     have h := columnSlice_ae D k σ
@@ -88,36 +85,36 @@ theorem oneHoleNuclear_selected_gradient_energy_eq
     rw [← ofReal_norm, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hs, ENNReal.ofReal_pow hs]
   have hsq_n : ‖((Real.sqrt n : ℝ) : ℂ)‖ₑ ^ 2 = (n : ℝ≥0∞) := by
     rw [hnorm _ (Real.sqrt_nonneg _), Real.sq_sqrt (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
-  let f (θ : Cell) := ‖nuclearRestCountMul S m y r (singleSelection S hn D θ)‖ₑ ^ 2
-  have hraw : StronglyMeasurable (Function.uncurry (singleSelectionFun S hn D)) :=
+  let f (θ : Cell) := ‖nuclearRestCountMul S m y r (holdOneMoreL2 S hn D θ)‖ₑ ^ 2
+  have hraw : StronglyMeasurable (Function.uncurry (holdOneMoreFun S hn D)) :=
     stronglyMeasurable_const.mul
-      ((Lp.stronglyMeasurable D).comp_measurable (measurable_singleSelectionMap hn))
+      ((Lp.stronglyMeasurable D).comp_measurable (measurable_holdOneMore hn))
   have hm : Measurable f :=
     ((nuclearRestCountMul S m y r).continuous.comp_stronglyMeasurable
       (stronglyMeasurable_curryL2 hraw)).eNorm.pow_const 2
   have hpoint : ∀ᵐ θ ∂cellMeasure S, U.indicator f θ =
-      ∫⁻ p, (n : ℝ≥0∞) * F t (singleSelectionMap hn (θ, p)) ∂columnMeasure' S m := by
-    filter_upwards [ae_memLp_singleSelectionFun S hn D, ae_singleSelectionMap (S := S) hn hrep]
+      ∫⁻ p, (n : ℝ≥0∞) * F t (holdOneMore hn (θ, p)) ∂twoTagColumnMeasure S m := by
+    filter_upwards [ae_memLp_holdOneMoreFun S hn D, ae_holdOneMore (S := S) hn hrep]
       with θ hmem he
-    have hslot (p : ColumnIndex' m) : ((singleSelectionMap hn (θ, p)).2.2 t).1 = θ := by
-      simp only [t, singleSelectionMap, tagJoin_tagSlot]
+    have hslot (p : TwoColumnIndex m) : ((holdOneMore hn (θ, p)).2.2 t).1 = θ := by
+      simp only [t, holdOneMore, tagJoin_tagIndex]
     by_cases hθ : θ ∈ U
     · rw [Set.indicator_of_mem hθ]
       unfold f
-      rw [oneHoleNuclear_lp_eNorm_sq]
+      rw [enorm_sq_Lp]
       refine lintegral_congr_ae ?_
-      filter_upwards [nuclearRestCountMul_coe S m y r (singleSelection S hn D θ),
+      filter_upwards [nuclearRestCountMul_coe S m y r (holdOneMoreL2 S hn D θ),
         coeFn_curryL2 hmem, he] with p hp hsel heq
-      have hval : singleSelection S hn D θ p = singleSelectionFun S hn D θ p := hsel
+      have hval : holdOneMoreL2 S hn D θ p = holdOneMoreFun S hn D θ p := hsel
       rw [hp, hval, eNorm_mul, mul_pow,
         hnorm _ (zero_le_one.trans (one_le_nuclearRestCountSymbol S m y r p)),
-        oneHoleNuclear_restWeight_sq_eq_count hn y r hθ, singleSelectionFun,
+        oneHoleNuclear_restWeight_sq_eq_count hn y r hθ, holdOneMoreFun,
         eNorm_mul, mul_pow, hsq_n]
       simp only [F, χ, hslot, Set.indicator_of_mem hθ, one_mul, heq]
       ac_rfl
     · rw [Set.indicator_of_notMem hθ]
-      have hz (p : ColumnIndex' m) :
-          (n : ℝ≥0∞) * F t (singleSelectionMap hn (θ, p)) = 0 := by
+      have hz (p : TwoColumnIndex m) :
+          (n : ℝ≥0∞) * F t (holdOneMore hn (θ, p)) = 0 := by
         simp [F, χ, hslot, Set.indicator_of_notMem hθ]
       simp only [hz, lintegral_zero]
   calc
@@ -127,7 +124,7 @@ theorem oneHoleNuclear_selected_gradient_energy_eq
       rw [← lintegral_indicator hU, lintegral_congr_ae hpoint]
       have hmeas : Measurable (fun p : ColumnIndex n => (n : ℝ≥0∞) * F t p) :=
         measurable_const.mul (hF t)
-      exact (lintegral_singleSelectionMap S hn hmeas).trans (lintegral_const_mul _ (hF t))
+      exact (lintegral_holdOneMore S hn hmeas).trans (lintegral_const_mul _ (hF t))
     _ = ∑ i : Fin n, ∫⁻ p, F i p ∂columnMeasure S n := by
       simp only [heach, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
     _ = _ := rfl
@@ -145,7 +142,7 @@ private theorem selectedJet_integral {m : ℕ} {S : Lattice} {y : Phys} {r₀ : 
   rw [ofReal_integral_eq_lintegral_ofReal hi (ae_of_all _ fun _ => sq_nonneg _)]
   exact lintegral_congr fun x => by rw [ENNReal.ofReal_pow (norm_nonneg _), ofReal_norm]
 
-private theorem selectedJet_first_energy {m : ℕ} {S : Lattice} {y : Phys} {r₀ : ℝ} (hr₀ : 0 < r₀)
+theorem selectedJet_first_energy {m : ℕ} {S : Lattice} {y : Phys} {r₀ : ℝ} (hr₀ : 0 < r₀)
     {J : List (Fin 3) → Phys → ColumnSpace' S m}
     (hJ : IsHilbertSobolevJetOn (ball y (3 * r₀)) 1 J)
     {K : ℝ} (hK : 0 ≤ K)

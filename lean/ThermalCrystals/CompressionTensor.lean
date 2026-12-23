@@ -1,8 +1,13 @@
-import ThermalCrystals.ProductHilbertBasis
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Analysis.Normed.Ring.InfiniteSum
+module
 
-noncomputable section
+public import ThermalCrystals.ProductHilbertBasis
+public import Mathlib.Analysis.Normed.Module.FiniteDimension
+public import Mathlib.Analysis.Normed.Ring.InfiniteSum
+
+/-! Transport of `L²` along an almost-everywhere embedding of measure spaces, and inner products
+of product functions. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped InnerProductSpace ComplexConjugate ENNReal
 
@@ -24,7 +29,8 @@ structure AeEmbedding (μ : Measure X) (μ' : Measure X') where
   map_eq : Measure.map τ μ = μ'.restrict U
   left_inv : ∀ᵐ x ∂μ, σ (τ x) = x
 
-private lemma AeEmbedding.measurePreserving_σ (e : AeEmbedding μ μ') :
+omit [SigmaFinite μ] [SigmaFinite μ'] in
+lemma AeEmbedding.measurePreserving_σ (e : AeEmbedding μ μ') :
     MeasurePreserving e.σ (μ'.restrict e.U) μ where
   measurable := e.measurable_σ
   map_eq := by
@@ -34,6 +40,7 @@ private lemma AeEmbedding.measurePreserving_σ (e : AeEmbedding μ μ') :
       _ = Measure.map id μ := Measure.map_congr e.left_inv
       _ = μ := Measure.map_id
 
+omit [SigmaFinite μ] [SigmaFinite μ'] in
 private lemma AeEmbedding.indicator_comp_ae_eq (e : AeEmbedding μ μ')
     {f g : X → ℂ} (h : f =ᵐ[μ] g) :
     e.U.indicator (fun x' => f (e.σ x')) =ᵐ[μ']
@@ -41,7 +48,8 @@ private lemma AeEmbedding.indicator_comp_ae_eq (e : AeEmbedding μ μ')
   (ae_eq_restrict_iff_indicator_ae_eq e.measurableSet_U).mp
     (e.measurePreserving_σ.quasiMeasurePreserving.ae_eq_comp h)
 
-private lemma AeEmbedding.extendMemLp (e : AeEmbedding μ μ') (f : Lp ℂ 2 μ) :
+omit [SigmaFinite μ] [SigmaFinite μ'] in
+lemma AeEmbedding.extendMemLp (e : AeEmbedding μ μ') (f : Lp ℂ 2 μ) :
     MemLp (e.U.indicator (fun x' => f (e.σ x'))) 2 μ' := by
   apply (memLp_indicator_iff_restrict e.measurableSet_U.nullMeasurableSet).mpr
   simpa only [Function.comp_def] using
@@ -81,24 +89,9 @@ def AeEmbedding.extend (e : AeEmbedding μ μ') : Lp ℂ 2 μ →ₗᵢ[ℂ] Lp 
       congrArg ENNReal.toReal
         (eLpNorm_comp_measurePreserving (Lp.memLp f).aestronglyMeasurable e.measurePreserving_σ)
 
+omit [SigmaFinite μ] [SigmaFinite μ'] in
 theorem AeEmbedding.extend_ae (e : AeEmbedding μ μ') (f : Lp ℂ 2 μ) :
     ⇑(e.extend f) =ᵐ[μ'] e.U.indicator (fun x' => f (e.σ x')) :=
   (e.extendMemLp f).coeFn_toLp
-
-theorem inner_prodLp (f f' : Lp ℂ 2 μ) (g g' : Lp ℂ 2 ν) :
-    inner ℂ (prodLp f g) (prodLp f' g') = inner ℂ f f' * inner ℂ g g' := by
-  rw [L2.inner_def]
-  calc
-    (∫ z, inner ℂ (prodLp f g z) (prodLp f' g' z) ∂μ.prod ν) =
-        ∫ z, (inner ℂ (f z.1) (f' z.1)) * (inner ℂ (g z.2) (g' z.2)) ∂μ.prod ν := by
-      apply integral_congr_ae
-      filter_upwards [prodLp_ae f g, prodLp_ae f' g'] with z h₁ h₂
-      rw [h₁, h₂]
-      simp only [RCLike.inner_apply, map_mul]
-      ring
-    _ = (∫ x, inner ℂ (f x) (f' x) ∂μ) * ∫ y, inner ℂ (g y) (g' y) ∂ν :=
-      integral_prod_mul (μ := μ) (ν := ν)
-        (fun x => inner ℂ (f x) (f' x)) (fun y => inner ℂ (g y) (g' y))
-    _ = inner ℂ f f' * inner ℂ g g' := by rw [← L2.inner_def, ← L2.inner_def]
 
 end ThermalCrystals.Compression

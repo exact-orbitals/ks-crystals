@@ -1,20 +1,23 @@
-import ThermalCrystals.Probes
+module
+
+public import ThermalCrystals.BasicFacts
 
 /-!
 # Scalar Fermi–Dirac calculus and Gibbs principle
 
-This file proves the scalar occupation identities used in the thermal-crystal proof and the
-strict variational principle for spin-summed binary entropy.
+Identities for the Fermi–Dirac occupation, and its variational principle with the spin-summed
+binary entropy.
 -/
 
 open Set
 open scoped ContDiff
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
-/-- For positive inverse temperature, the Fermi–Dirac occupation is strictly decreasing in energy. -/
+/-- For positive inverse temperature, the Fermi–Dirac occupation is strictly decreasing in energy.
+-/
 theorem fd_strictAnti {β : ℝ} (hβ : 0 < β) (μ : ℝ) : StrictAnti (fd β μ) := by
   intro x y hxy
   unfold fd
@@ -22,6 +25,13 @@ theorem fd_strictAnti {β : ℝ} (hβ : 0 < β) (μ : ℝ) : StrictAnti (fd β �
     Real.exp_lt_exp.mpr (mul_lt_mul_of_pos_left (sub_lt_sub_right hxy μ) hβ)
   apply (div_lt_div_iff₀ (by positivity) (by positivity)).2
   nlinarith
+
+/-- A level `ε ≤ 0` has occupation at least one at `μ = 0`, with both spins counted. -/
+theorem fd_ge_one_of_nonpos {β ε : ℝ} (hβ : 0 < β) (hε : ε ≤ 0) :
+    1 ≤ fd β 0 ε := by
+  have h := (fd_strictAnti hβ 0).antitone hε
+  norm_num [fd] at h ⊢
+  exact h
 
 /-- The exact inversion formula for a Fermi–Dirac occupation in `(0, 2)`. -/
 theorem fd_eq_iff {β t : ℝ} (hβ : 0 < β) (ht : 0 < t) (ht2 : t < 2) (μ ε : ℝ) :
@@ -74,40 +84,10 @@ lemma fdEntropy_eq_two_mul_binEntropy (t : ℝ) :
   rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
   rfl
 
-/-- The spin-summed entropy is continuous everywhere, hence on its physical interval. -/
-theorem continuous_fdEntropy : Continuous fdEntropy := by
-  rw [show fdEntropy = fun t => 2 * Real.binEntropy (t / 2) from
-    funext fdEntropy_eq_two_mul_binEntropy]
-  fun_prop
-
-/-- Spin-summed binary entropy is strictly concave on `[0, 2]`, including both endpoints. -/
-theorem strictConcaveOn_fdEntropy : StrictConcaveOn ℝ (Set.Icc 0 2) fdEntropy := by
-  refine ⟨convex_Icc 0 2, ?_⟩
-  intro x hx y hy hxy a b ha hb hab
-  have hx' : x / 2 ∈ Set.Icc (0 : ℝ) 1 := ⟨by linarith [hx.1], by linarith [hx.2]⟩
-  have hy' : y / 2 ∈ Set.Icc (0 : ℝ) 1 := ⟨by linarith [hy.1], by linarith [hy.2]⟩
-  have hxy' : x / 2 ≠ y / 2 := by
-    intro h
-    apply hxy
-    linarith
-  have h := Real.strictConcave_binEntropy.2 hx' hy' hxy' ha hb hab
-  simp_rw [fdEntropy_eq_two_mul_binEntropy]
-  convert mul_lt_mul_of_pos_left h (by norm_num : (0 : ℝ) < 2) using 1 <;>
-    simp only [smul_eq_mul] <;> ring
-
 private lemma sub_le_mul_log_div {n p : ℝ} (hn : 0 ≤ n) (hp : 0 < p) :
     n - p ≤ n * Real.log (n / p) := by
   have h := Real.self_sub_one_le_mul_log (div_nonneg hn hp.le)
   have hmul := mul_le_mul_of_nonneg_left h hp.le
-  convert hmul using 1 <;> field_simp [hp.ne']
-
-private lemma sub_lt_mul_log_div {n p : ℝ} (hn : 0 ≤ n) (hp : 0 < p) (hnp : n ≠ p) :
-    n - p < n * Real.log (n / p) := by
-  have hdiv : n / p ≠ 1 := by
-    rw [ne_eq, div_eq_one_iff_eq hp.ne']
-    exact hnp
-  have h := Real.self_sub_one_lt_mul_log (div_nonneg hn hp.le) hdiv
-  have hmul := mul_lt_mul_of_pos_left h hp
   convert hmul using 1 <;> field_simp [hp.ne']
 
 private lemma binary_kl_nonneg {n p : ℝ} (hn0 : 0 ≤ n) (hn1 : n ≤ 1)
@@ -115,25 +95,6 @@ private lemma binary_kl_nonneg {n p : ℝ} (hn0 : 0 ≤ n) (hn1 : n ≤ 1)
     0 ≤ n * (Real.log n - Real.log p) +
       (1 - n) * (Real.log (1 - n) - Real.log (1 - p)) := by
   have h1 := sub_le_mul_log_div hn0 hp0
-  have h2 := sub_le_mul_log_div (sub_nonneg.mpr hn1) (sub_pos.mpr hp1)
-  have hid1 : n * Real.log (n / p) = n * (Real.log n - Real.log p) := by
-    by_cases hn : n = 0
-    · simp [hn]
-    · rw [Real.log_div hn hp0.ne']
-  have hid2 : (1 - n) * Real.log ((1 - n) / (1 - p)) =
-      (1 - n) * (Real.log (1 - n) - Real.log (1 - p)) := by
-    by_cases hn : 1 - n = 0
-    · simp [hn]
-    · rw [Real.log_div hn (sub_pos.mpr hp1).ne']
-  rw [hid1] at h1
-  rw [hid2] at h2
-  linarith
-
-private lemma binary_kl_pos {n p : ℝ} (hn0 : 0 ≤ n) (hn1 : n ≤ 1)
-    (hp0 : 0 < p) (hp1 : p < 1) (hnp : n ≠ p) :
-    0 < n * (Real.log n - Real.log p) +
-      (1 - n) * (Real.log (1 - n) - Real.log (1 - p)) := by
-  have h1 := sub_lt_mul_log_div hn0 hp0 hnp
   have h2 := sub_le_mul_log_div (sub_nonneg.mpr hn1) (sub_pos.mpr hp1)
   have hid1 : n * Real.log (n / p) = n * (Real.log n - Real.log p) := by
     by_cases hn : n = 0
@@ -161,12 +122,11 @@ private lemma fd_log_one_sub_div {β : ℝ} (hβ : 0 < β) (μ ε : ℝ) :
   rw [← hratio, ha]
   field_simp [hβ.ne']
 
-private lemma fd_gibbs_gap {β : ℝ} (hβ : 0 < β) {t : ℝ} (ht : t ∈ Set.Icc 0 2) (μ ε : ℝ) :
-    ((ε - μ) * fd β μ ε - fdEntropy (fd β μ ε) / β) -
-      ((ε - μ) * t - fdEntropy t / β) ≤ 0 ∧
-    (t ≠ fd β μ ε →
-      ((ε - μ) * fd β μ ε - fdEntropy (fd β μ ε) / β) -
-        ((ε - μ) * t - fdEntropy t / β) < 0) := by
+/-- **Scalar Gibbs principle.** The Fermi–Dirac occupation minimizes the grand-potential
+density over all spin-summed occupations in `[0, 2]`. -/
+theorem fd_gibbs {β : ℝ} (hβ : 0 < β) {t : ℝ} (ht : t ∈ Set.Icc 0 2) (μ ε : ℝ) :
+    (ε - μ) * fd β μ ε - fdEntropy (fd β μ ε) / β ≤
+      (ε - μ) * t - fdEntropy t / β := by
   set a : ℝ := ε - μ
   set f : ℝ := fd β μ ε
   set p : ℝ := f / 2
@@ -196,48 +156,9 @@ private lemma fd_gibbs_gap {β : ℝ} (hβ : 0 < β) {t : ℝ} (ht : t ∈ Set.I
         field_simp [hβ.ne']
         ring
       _ = _ := by linear_combination (p - n) * hstat
-  have hnonneg := binary_kl_nonneg hn0 hn1 hp0 hp1
-  have hpos : t ≠ f → 0 < n * (Real.log n - Real.log p) +
-      (1 - n) * (Real.log (1 - n) - Real.log (1 - p)) := by
-    intro htf
-    apply binary_kl_pos hn0 hn1 hp0 hp1
-    intro hnp
-    apply htf
-    dsimp [n, p] at hnp
-    linarith
-  have hnonpos : -(n * (Real.log n - Real.log p) +
-      (1 - n) * (Real.log (1 - n) - Real.log (1 - p))) ≤ 0 := neg_nonpos.mpr hnonneg
-  have hneg : t ≠ f → -(n * (Real.log n - Real.log p) +
-      (1 - n) * (Real.log (1 - n) - Real.log (1 - p))) < 0 := by
-    intro htf
-    exact neg_neg_of_pos (hpos htf)
-  rw [← hdiff] at hnonpos hneg
-  constructor
-  · have h := nonpos_of_mul_nonpos_right hnonpos (half_pos hβ)
-    linarith
-  · intro htf
-    have h := neg_of_mul_neg_right (hneg htf) (half_pos hβ).le
-    linarith
-
-/-- **Strict scalar Gibbs principle.** The Fermi–Dirac occupation minimizes the grand-potential
-density over all spin-summed occupations in `[0, 2]`. -/
-theorem fd_gibbs {β : ℝ} (hβ : 0 < β) {t : ℝ} (ht : t ∈ Set.Icc 0 2) (μ ε : ℝ) :
-    (ε - μ) * fd β μ ε - fdEntropy (fd β μ ε) / β ≤
-      (ε - μ) * t - fdEntropy t / β := by
-  have h := (fd_gibbs_gap hβ ht μ ε).1
-  linarith
-
-/-- Equality in the scalar Gibbs principle holds exactly at the Fermi–Dirac occupation. -/
-theorem fd_gibbs_eq_iff {β : ℝ} (hβ : 0 < β) {t : ℝ} (ht : t ∈ Set.Icc 0 2) (μ ε : ℝ) :
-    (ε - μ) * fd β μ ε - fdEntropy (fd β μ ε) / β =
-      (ε - μ) * t - fdEntropy t / β ↔ t = fd β μ ε := by
-  constructor
-  · intro heq
-    by_contra htf
-    have hlt := (fd_gibbs_gap hβ ht μ ε).2 htf
-    linarith
-  · intro h
-    rw [h]
+  have hnonpos := neg_nonpos.mpr (binary_kl_nonneg hn0 hn1 hp0 hp1)
+  rw [← hdiff] at hnonpos
+  linarith [nonpos_of_mul_nonpos_right hnonpos (half_pos hβ)]
 
 /-- Explicit value of the scalar Gibbs minimum. -/
 theorem fd_gibbs_value {β : ℝ} (hβ : 0 < β) (μ ε : ℝ) :

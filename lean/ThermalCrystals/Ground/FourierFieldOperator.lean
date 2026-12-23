@@ -1,23 +1,20 @@
-import ThermalCrystals.Ground.OccupationLimit
+module
+
+public import ThermalCrystals.Ground.FourierMatrix
 
 /-!
-# The operator of a cap-two Fourier matrix with finite trace
+# The operator of a Fourier matrix between zero and two with finite trace
 
-The weak limit of the occupation
-fields is, on almost every fibre, a Fourier matrix `M a b` that is Hermitian positive
-semidefinite with cap two on every finite compression and has summable diagonal. Such a
-matrix is the matrix of one bounded operator on the cell `L²`:
-
-* `fourierField_entry_sq_le`: `‖M a b‖² ≤ M a a · M b b` (two-mode compressions).
-* `fourierFieldOperator M`: the bounded operator with `⟨e_a, Γ x⟩ = Σ_b M a b ⟨e_b, x⟩`.
-* `fourierFieldOperator_entry`: its Fourier matrix is `M`.
-* `fourierFieldOperator_quadratic`: `⟨x, Γ x⟩` is real, nonnegative and at most `2 ‖x‖²`.
+A Hermitian Fourier matrix `M a b` that is at least zero and at most two on every finite set of
+modes and has a summable diagonal is the matrix of one bounded operator `Γ` on `L²` of the cell,
+and `0 ≤ Γ ≤ 2`. By restriction to two modes `‖M a b‖² ≤ M a a · M b b`, so the rows are square
+summable.
 -/
 
 open MeasureTheory Filter Set Topology InnerProductSpace
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Ground
 
 local notation "H" => Lp ℂ 2 μcell
@@ -37,7 +34,7 @@ private theorem quad_pair {a b : Z} (hab : a ≠ b) (c : Z → ℂ) :
   classical
   simp only [fourierQuadratic, Finset.sum_pair hab]
 
-variable (hC : ∀ (S : Finset Z) (c : Z → ℂ), CapTwoOn M S c)
+variable (hC : ∀ (S : Finset Z) (c : Z → ℂ), OccupationBoundOn M S c)
 include hC
 
 theorem fourierField_diag_im (a : Z) : (M a a).im = 0 := by
@@ -58,13 +55,13 @@ theorem fourierField_hermitian (a b : Z) : M b a = conj (M a b) := by
   have h1 := (hC {a, b} fun x => if x = a then 1 else 1).1
   have h2 := (hC {a, b} fun x => if x = a then 1 else Complex.I).1
   rw [quad_pair hab] at h1 h2
-  simp only [if_true, if_neg (Ne.symm hab)] at h1 h2
+  simp only [ite_true, ite_eq_right (Ne.symm hab)] at h1 h2
   have da := fourierField_diag_im hC a
   have db := fourierField_diag_im hC b
-  simp [Complex.add_im, Complex.mul_im, Complex.mul_re, da, db] at h1 h2
+  simp [Complex.add_im, Complex.mul_im, da, db] at h1 h2
   apply Complex.ext <;> simp <;> linarith
 
-/-- Two-mode compressions: `‖M a b‖² ≤ M a a · M b b`. -/
+/-- On two modes the matrix gives `‖M a b‖² ≤ M a a · M b b`. -/
 theorem fourierField_entry_sq_le (a b : Z) :
     ‖M a b‖ ^ 2 ≤ (M a a).re * (M b b).re := by
   have ma := fourierField_diag_nonneg hC a
@@ -80,7 +77,7 @@ theorem fourierField_entry_sq_le (a b : Z) :
   have hq (t : ℝ) : 0 ≤ N * (M a a).re + t ^ 2 * (M b b).re - 2 * t * N := by
     have h := (hC {a, b} fun x => if x = a then -M a b else (t : ℂ)).2.1
     rw [quad_pair hab] at h
-    simp only [ite_true, if_neg (Ne.symm hab)] at h
+    simp only [ite_true, ite_eq_right (Ne.symm hab)] at h
     rw [fourierField_hermitian hC a b] at h
     have hre : (conj (-M a b) * -M a b * M a a + conj (-M a b) * (t : ℂ) * M a b +
         (conj (t : ℂ) * -M a b * conj (M a b) + conj (t : ℂ) * (t : ℂ) * M b b)).re =
@@ -133,8 +130,8 @@ theorem tendsto_finset_square {α : Type*} [DecidableEq α] :
   exact ⟨Finset.mem_union_left _ (Finset.mem_image_of_mem _ hp),
     Finset.mem_union_right _ (Finset.mem_image_of_mem _ hp)⟩
 
-/-- A bounded operator with real, nonnegative quadratic form capped by `2 ‖x‖²` is symmetric. -/
-theorem isSymmetric_of_capTwo (A : H →L[ℂ] H)
+/-- A bounded operator whose quadratic form is real and between `0` and `2 ‖x‖²` is symmetric. -/
+theorem isSymmetric_of_occupation_bound (A : H →L[ℂ] H)
     (h : ∀ x, (inner ℂ x (A x)).im = 0 ∧ 0 ≤ (inner ℂ x (A x)).re ∧
       (inner ℂ x (A x)).re ≤ 2 * ‖x‖ ^ 2) :
     (A : H →ₗ[ℂ] H).IsSymmetric := by
@@ -148,12 +145,12 @@ theorem isSymmetric_of_capTwo (A : H →L[ℂ] H)
     change -(inner ℂ (A x) x).im = (inner ℂ (A x) x).im
     rw [him, neg_zero]
 
-/-- A bounded operator with real, nonnegative quadratic form capped by `2 ‖x‖²` has norm at
-most two. -/
-theorem norm_le_two_of_capTwo (A : H →L[ℂ] H)
+/-- A bounded operator whose quadratic form is real and between `0` and `2 ‖x‖²` has norm at most
+two. -/
+theorem norm_le_two_of_occupation_bound (A : H →L[ℂ] H)
     (h : ∀ x, (inner ℂ x (A x)).im = 0 ∧ 0 ≤ (inner ℂ x (A x)).re ∧
       (inner ℂ x (A x)).re ≤ 2 * ‖x‖ ^ 2) : ‖A‖ ≤ 2 := by
-  rw [A.norm_eq_iSup_rayleighQuotient (isSymmetric_of_capTwo A h)]
+  rw [A.norm_eq_iSup_rayleighQuotient (isSymmetric_of_occupation_bound A h)]
   refine ciSup_le fun x => ?_
   rw [ContinuousLinearMap.rayleighQuotient, ContinuousLinearMap.reApplyInnerSelf_apply]
   have hre : RCLike.re (inner ℂ (A x) x) = (inner ℂ x (A x)).re := by
@@ -165,7 +162,7 @@ theorem norm_le_two_of_capTwo (A : H →L[ℂ] H)
 
 section Operator
 
-variable {M : Z → Z → ℂ} (hC : ∀ (S : Finset Z) (c : Z → ℂ), CapTwoOn M S c)
+variable {M : Z → Z → ℂ} (hC : ∀ (S : Finset Z) (c : Z → ℂ), OccupationBoundOn M S c)
   (hm : Summable fun a => (M a a).re)
 
 /-- The trace `Σ_a M a a` of a Fourier matrix (real part of the diagonal). -/
@@ -248,7 +245,7 @@ private theorem row_smul (a : Z) (c : ℂ) (x : H) :
   simp only [fourierFieldRow, inner_smul_right, ← tsum_mul_left]
   exact tsum_congr fun b => by ring
 
-private theorem row_memℓp (x : H) : Memℓp (fun a => fourierFieldRow M a x) 2 := by
+theorem row_memℓp (x : H) : Memℓp (fun a => fourierFieldRow M a x) 2 := by
   rw [memℓp_gen_iff (by norm_num)]
   simp only [ENNReal.toReal_ofNat]
   exact Summable.of_nonneg_of_le (fun _ => by positivity) (row_sq_le hC hm · x)
@@ -268,7 +265,7 @@ private theorem rows_norm_le (x : H) :
   rw [tsum_mul_right, Real.rpow_two, mul_pow, ← fourierFieldTrace, sq]
   ring
 
-/-- The bounded operator of a cap-two Fourier matrix with summable diagonal. -/
+/-- The bounded operator of a Fourier matrix between zero and two with summable diagonal. -/
 def fourierFieldOperator : H →L[ℂ] H :=
   LinearMap.mkContinuous
     { toFun := fun x => fourierBasis.repr.symm (fourierFieldRows hC hm x)
@@ -325,7 +322,7 @@ theorem fourierFieldOperator_quadratic_tendsto (x : H) :
   simp only [Function.comp_apply, Finset.sum_product, fourierQuadratic, F]
   exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by ring
 
-/-- The operator is Hermitian positive semidefinite with cap two. -/
+/-- The operator is Hermitian and between zero and two. -/
 theorem fourierFieldOperator_quadratic (x : H) :
     (inner ℂ x (fourierFieldOperator hC hm x)).im = 0 ∧
       0 ≤ (inner ℂ x (fourierFieldOperator hC hm x)).re ∧
@@ -340,9 +337,6 @@ theorem fourierFieldOperator_quadratic (x : H) :
       (.of_forall fun S => (hC S _).2.1)
   · exact le_of_tendsto ((Complex.continuous_re.tendsto _).comp hT)
       (.of_forall fun S => (hC S _).2.2.trans (by linarith [hS S]))
-
-theorem fourierFieldOperator_norm_le_two : ‖fourierFieldOperator hC hm‖ ≤ 2 :=
-  norm_le_two_of_capTwo _ (fourierFieldOperator_quadratic hC hm)
 
 end Operator
 

@@ -1,21 +1,17 @@
-import ThermalCrystals.Ground.OneHoleResidualAnnularExteriorSource
+module
 
-/-! # The literal one-hole mask as the auxiliary spectator collar -/
+public import ThermalCrystals.Ground.OneHoleResidualAnnularExteriorSource
 
-noncomputable section
+/-! The one-hole mask defines a spectator collar with uniform derivative bounds. -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Filter Set Metric
 open scoped Topology
 
 namespace ThermalCrystals.Ground.AnnularResidual
 
-open PhysicalBoundary PhysicalSpectator GateKinetic Transport FieldWeightedJets
-open private oneHoleFactorDeriv oneHoleFactorSecondDeriv oneHoleFactorDeriv_proj
-  oneHoleFactorAlong from ThermalCrystals.Ground.OneHoleFrozenForm
-open private oneHoleFactorSecondDeriv_eq_axis from ThermalCrystals.Ground.OneHoleResidualMaskBounds
-open private greenProjection_openQuotient greenProjection_zero
-  from ThermalCrystals.GreenLocalRepresentative
-open private exists_mem_of_taggedCount_ne_zero from ThermalCrystals.Ground.FieldWeightedJetMaskAndEval
+open Interacting Spectator SmoothMultiplier Transport FieldWeightedJets
 
 private theorem inside_factor (S : Lattice) (z θ : Cell) {d : ℝ} (hd : 0 < d)
     (inside : dist z θ < 2*d) (j : Fin 3) :
@@ -60,18 +56,18 @@ private theorem inside_product (S : Lattice) (z : Cell) {d : ℝ} (hd : 0 < d)
       Finset.prod_eq_zero (Finset.mem_erase.mpr ⟨hi, Finset.mem_univ _⟩) zero
     simp only [hp, zero_mul, and_self]
 
-/-- These are the value and derivative fields of the collar at the actual
-reduced width. The derivative caps are chosen before the cell and sector. -/
+/-- Value and derivative identities for the collar, with derivative constants independent of the
+cell and sector. -/
 theorem literal_collar (Λ : Lattice) {δ : ℝ} (hδ : 0 < δ) :
     ∃ M₁ M₂ : ℝ, 0 ≤ M₁ ∧ 0 ≤ M₂ ∧
     ∀ (l : ℕ) (hl : 1 ≤ l) (c : Phys) (n : ℕ),
       let S := Λ.supercell l hl
-      let z := cellPoint S c
+      let z := reducePosition S c
       let d := δ/(l:ℝ)
       let D := oneHoleSmoothDerivatives S n z d
-      let A := radialCoreBall S c (oneHolePhysRadius Λ δ)
-      let B := radialCoreBall S c (s3aBoxConst Λ * (2*δ))
-      (∀ q : SectorConfig n, taggedCount A q ≠ 0 →
+      let A := torusBall S c (oneHolePhysRadius Λ δ)
+      let B := torusBall S c (nuclearBoxConst Λ * (2*δ))
+      (∀ q : SectorConfig n, electronCount A q ≠ 0 →
         oneHoleSmoothRep z d n q = 0 ∧ ∀ i j, D.d i j q = 0 ∧ D.dd i j q = 0) ∧
       ∀ i j (q : SectorConfig n),
         |D.d i j q| ≤ M₁ * B.indicator (fun _ => (1:ℝ)) (q i).1 ∧
@@ -83,8 +79,8 @@ theorem literal_collar (Λ : Lattice) {δ : ℝ} (hδ : 0 < δ) :
   intro l hl c n S z d D A B
   constructor
   · intro q hit
-    obtain ⟨m, hm⟩ := exists_mem_of_taggedCount_ne_zero hit
-    have near := radialCoreBall_subset_oneHoleBall hl (c := c)
+    obtain ⟨m, hm⟩ := exists_mem_of_electronCount_ne_zero hit
+    have near := torusBall_subset_oneHoleBall hl (c := c)
       (mul_oneHolePhysRadius_lt_two_mul Λ hδ) hm
     exact inside_product S z (div_pos hδ (Nat.cast_pos.mpr hl)) q m
       (by rw [dist_comm]; exact mem_ball.mp near)

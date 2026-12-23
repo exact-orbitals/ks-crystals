@@ -1,25 +1,16 @@
-import ThermalCrystals.Uniqueness.Potential
+module
+
+public import ThermalCrystals.Uniqueness.Potential
+public import ThermalCrystals.MeasurableEigen
+
+/-! The density of a Bloch Fermi–Dirac state as an integral over the Brillouin zone and the cell. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-theorem eigenbasis_integral_norm_sq {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E : Eigenbasis L v κ) (i : ℕ) : (∫ x, ‖E.φ i x‖ ^ 2 ∂μcell) = 1 := by
-  have hi := inner2_pair_integrable (E.memL2 i) (E.memL2 i)
-  have he := congrArg Complex.re (E.orthonormal i i)
-  simp only [ite_true, Complex.one_re] at he
-  change Complex.reCLM (∫ x, starRingEnd ℂ (E.φ i x) * E.φ i x ∂μcell) = 1 at he
-  rw [← Complex.reCLM.integral_comp_comm hi] at he
-  convert he using 1
-  congr 1
-  funext x
-  simp only [Complex.reCLM_apply, Complex.conj_mul']
-  norm_cast
-
-/-- A genuinely integrable fibre density has exactly the FD occupation trace.
-Pointwise summability is used before integrating, so no divergent real series
-can silently acquire the value zero. -/
+/-- The integral of the density of a fibre is the sum of its occupations. -/
 theorem fibre_density_hasSum_mass {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (β μ : ℝ)
     (hs : ∀ x, Summable fun i => fd β μ (E.ε i) * ‖E.φ i x‖ ^ 2)
@@ -35,24 +26,11 @@ theorem fibre_density_hasSum_mass {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 �
   convert hh using 1
   · funext i
     dsimp [f]
-    rw [integral_const_mul, eigenbasis_integral_norm_sq, mul_one]
+    rw [integral_const_mul, MeasurableEigen.integral_orbital_norm_sq, mul_one]
   · rfl
 
-/-- The existing Bloch representation supplies trace-class FD fibres almost
-everywhere; no measurable eigenbasis field or energy estimate is added. -/
-theorem bloch_fd_trace_ae {L : Lattice} {β μ : ℝ} {v ρ : Cell → ℝ}
-    (B : BlochFDRep L β μ v ρ) :
-    ∀ᵐ κ ∂volume.restrict BZ, Summable fun i => fd β μ ((B.E κ).ε i) := by
-  filter_upwards [B.integrable.prod_right_ae, ae_restrict_mem (show MeasurableSet BZ by
-    exact MeasurableSet.univ_pi fun _ => measurableSet_Ico)] with κ hi hκ
-  exact (fibre_density_hasSum_mass (B.E κ) β μ (B.summable κ hκ) hi).summable
-
-theorem fibre_density_nonneg {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
-    (E : Eigenbasis L v κ) (β μ : ℝ) (x : Cell) : 0 ≤ fibreDensity β μ E x :=
-  tsum_nonneg fun _i => mul_nonneg (fd_pos _ _ _).le (sq_nonneg _)
-
-/-- Bounded represented density makes every integrable cell potential integrable
-against the joint fibre density, even when the potential itself is unbounded. -/
+/-- An integrable potential is integrable against the densities of the fibres over the Brillouin
+zone and the cell, if the represented density is bounded. -/
 theorem bloch_density_mul_integrable {L : Lattice} {β μ : ℝ} {v ρ : Cell → ℝ}
     (B : BlochFDRep L β μ v ρ) (hρ : MemLp ρ ∞ μcell)
     {V : Cell → ℝ} (hV : Integrable V μcell) :
@@ -69,12 +47,12 @@ theorem bloch_density_mul_integrable {L : Lattice} {β μ : ℝ} {v ρ : Cell �
     filter_upwards [B.density] with x hx
     change L.vol * (|V x| * ρ x) = ∫ κ in BZ, ‖V x * fibreDensity β μ (B.E κ) x‖
     simp only [Real.norm_eq_abs, abs_mul,
-      abs_of_nonneg (fibre_density_nonneg (B.E _) β μ x)]
+      abs_of_nonneg (MeasurableEigen.fibreDensity_nonneg (B.E _) β μ x)]
     rw [integral_const_mul, ← hx]
     ring
 
-/-- The joint potential energy is the potential paired with the represented
-physical density, including the lattice volume normalization. -/
+/-- The integral of a potential against the densities of all fibres is the volume of the cell
+times its integral against the represented density. -/
 theorem bloch_density_mul_integral {L : Lattice} {β μ : ℝ} {v ρ : Cell → ℝ}
     (B : BlochFDRep L β μ v ρ) (hρ : MemLp ρ ∞ μcell)
     {V : Cell → ℝ} (hV : Integrable V μcell) :
@@ -86,16 +64,4 @@ theorem bloch_density_mul_integral {L : Lattice} {β μ : ℝ} {v ρ : Cell → 
   rw [integral_const_mul, ← hx]
   ring
 
-/-- Equal represented densities cancel the entire joint potential pairing.
-Both terms are integrable before taking the difference. -/
-theorem bloch_density_difference_integral {L : Lattice} {β μ μ' : ℝ} {v w ρ : Cell → ℝ}
-    (B : BlochFDRep L β μ v ρ) (C : BlochFDRep L β μ' w ρ)
-    (hρ : MemLp ρ ∞ μcell) {V : Cell → ℝ} (hV : Integrable V μcell) :
-    (∫ p : (Fin 3 → ℝ) × Cell,
-      (V p.2 * fibreDensity β μ (B.E p.1) p.2 -
-        V p.2 * fibreDensity β μ' (C.E p.1) p.2)
-      ∂((volume.restrict BZ).prod μcell)) = 0 := by
-  rw [integral_sub (bloch_density_mul_integrable B hρ hV)
-    (bloch_density_mul_integrable C hρ hV),
-    bloch_density_mul_integral B hρ hV, bloch_density_mul_integral C hρ hV, sub_self]
 end ThermalCrystals.Uniqueness

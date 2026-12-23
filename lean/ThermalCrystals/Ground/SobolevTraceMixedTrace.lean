@@ -1,5 +1,7 @@
-import ThermalCrystals.Ground.SobolevTraceEmbedding
-import ThermalCrystals.Ground.SobolevTraceMixed
+module
+
+public import ThermalCrystals.Ground.SobolevTraceEmbedding
+public import ThermalCrystals.Ground.SobolevTraceMixed
 
 /-!
 # Traces of mixed weak jets
@@ -9,25 +11,23 @@ For a mixed jet `IsMixedSobolevJet a b J` on `ℝⁿ × ℝᵐ` with values in a
 representative at `X₀` of the curried slices `X ↦ mixedSlice (J [] v) X` in `L²(ℝᵐ; K)`, and
 `mixedPointValue J X y` is the representative in `y` of the trace `mixedTrace J [] X`.
 
-* `mixed_trace` (D3, `n < 2a`): every trace `X ↦ mixedTrace J v X` with `|v| ≤ b` is continuous,
-  and at every `X₀` the traces `v ↦ mixedTrace J v X₀` form a jet of order `b` on `ℝᵐ` with
-  values in `K`, with `hilbertJetNormSq (trace) b ≤ C mixedJetNormSq J a b`.
-* `mixed_pointValue` (D4, `n < 2a`, `m < 2b`): the point value is jointly continuous, equals
+* `continuous_mixedTrace` (`n < 2a`): every trace `X ↦ mixedTrace J v X` with `|v| ≤ b` is
+  continuous.
+* `mixed_trace` (`n < 2a`): at every `X₀` the traces `v ↦ mixedTrace J v X₀` form a jet of order
+  `b` on `ℝᵐ` with values in `K`, with `hilbertJetNormSq (trace) b ≤ C mixedJetNormSq J a b`.
+* `mixed_pointValue` (`n < 2a`, `m < 2b`): the point value is jointly continuous, equals
   `J [] []` almost everywhere, and `‖mixedPointValue J X y‖² ≤ C mixedJetNormSq J a b`.
-* `mixed_even_trace` (D5, `n + 2 < 2a`): if `J [] []` is even in `X`, the traces at `X = 0` of the
+* `mixed_even_trace` (`n + 2 < 2a`): if `J [] []` is even in `X`, the traces at `X = 0` of the
   first `X`-levels `J [j] v` vanish.
-* `laplacian_trace_isJet`: the `y`-jet of the trace at `X = 0` of `Δ_X U` from
-  `H_X^{d+4} H_y^2(K)` in dimension `2d + 3`.
 
-The continuity and the bound of the traces are A1 (`jet_embedding`) for the curried jets of D2
-(`mixed_curry`). The `y`-identity of the traces at `X₀` is tested against one smooth function
-`φ` and one vector `κ` at a time: the resulting real function of `X` is continuous, and it vanishes
-almost everywhere by the `y`-identity of the mixed jet tested against `χ(X) φ(y)`; hence it
-vanishes at `X₀`. The joint continuity of the point value comes from A1 applied to the difference
-of the trace jets at two points.
--/
+The continuity and the bound of the traces are `jet_embedding` for the curried jets (`mixed_curry`).
+The `y`-identity of the traces at `X₀` is tested against one smooth function `φ` and one vector `κ`
+at a time: the resulting real function of `X` is continuous, and it vanishes almost everywhere by
+the `y`-identity of the mixed jet tested against `χ(X) φ(y)`; hence it vanishes at `X₀`. The joint
+continuity of the point value comes from `jet_embedding` applied to the difference of the trace jets
+at two points. -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Filter Topology
 open scoped ContDiff ENNReal
 
@@ -37,10 +37,6 @@ namespace ThermalCrystals.Ground
 
 local notation:max "Euc" n:max => EuclideanSpace ℝ (Fin n)
 
-open private sobolevMixed_test sobolevMixed_pairing sobolevMixed_hasCompactSupport_prod
-  sobolevMixed_fderiv_prod sobolevMixed_coeFn_sum sobolevMixedReflect sobolevMixedReflect_apply
-  sobolevMixedReflect_measurePreserving sobolevMixed_even_levels
-  from ThermalCrystals.Ground.SobolevTraceMixed
 
 /-! ## Definitions -/
 
@@ -110,7 +106,7 @@ private theorem sobolevTrace_pairing {F : Euc n × Euc m → K}
   have hS : Integrable (fun X => c X • mixedSlice F X) (volume : Measure (Euc n)) :=
     ((memLp_mixedSlice hF).locallyIntegrable
       (by norm_num)).integrable_smul_left_of_hasCompactSupport hc hcc
-  rw [← sobolevMixed_pairing hF hc hcc hψ hψc κ, ← ht, ← integral_inner (𝕜 := ℝ) hS t]
+  rw [← inner_integral_slices_tensor hF hc hcc hψ hψc κ, ← ht, ← integral_inner (𝕜 := ℝ) hS t]
   simp only [real_inner_smul_right]
 
 omit [CompleteSpace K] in
@@ -142,8 +138,8 @@ private theorem sobolevTrace_weak {f : Euc n × Euc m → K} {g : Fin m → Euc 
     (hφ.continuous_fderiv (by simp)).clm_apply continuous_const
   have hψc : HasCompactSupport (fun y => fderiv ℝ φ y e) := hcφ.fderiv_apply ℝ e
   refine ext_inner_left ℝ fun κ => ?_
-  obtain ⟨t₁, ht₁⟩ := sobolevMixed_test hψ hψc κ
-  obtain ⟨t₀, ht₀⟩ := sobolevMixed_test hφ.continuous hcφ κ
+  obtain ⟨t₁, ht₁⟩ := inner_tensorVector hψ hψc κ
+  obtain ⟨t₀, ht₀⟩ := inner_tensorVector hφ.continuous hcφ κ
   set G : Euc n × Euc m → K := fun z => ∑ k, e k • g k z with hG
   have hGm : MemLp G 2 (volume : Measure (Euc n × Euc m)) :=
     memLp_finsetSum _ fun k _ => (hg k).const_smul (e k)
@@ -161,8 +157,8 @@ private theorem sobolevTrace_weak {f : Euc n × Euc m → K} {g : Fin m → Euc 
     refine ae_eq_zero_of_integral_contDiff_smul_eq_zero hFc.locallyIntegrable
       fun χ hχ hcχ => ?_
     have hΦ := hw (fun z => χ z.1 * φ z.2) ((hχ.comp contDiff_fst).mul (hφ.comp contDiff_snd))
-      (sobolevMixed_hasCompactSupport_prod hcχ hcφ) e
-    simp only [sobolevMixed_fderiv_prod (hχ.differentiable (by simp))
+      (hasCompactSupport_mul_prod hcχ hcφ) e
+    simp only [fderiv_mul_prod (hχ.differentiable (by simp))
       (hφ.differentiable (by simp)), map_zero, zero_mul, zero_add] at hΦ
     calc ∫ X, χ X • F X ∂(volume : Measure (Euc n))
         = ∫ X, (χ X * inner ℝ t₁ (mixedSlice f X) + χ X * inner ℝ t₀ (mixedSlice G X))
@@ -183,7 +179,7 @@ private theorem sobolevTrace_weak {f : Euc n × Euc m → K} {g : Fin m → Euc 
       (∑ k, e k • S k X₀ : Lp K 2 (volume : Measure (Euc m))) y = ∑ k, e k • (S k X₀) y := by
     have hk : ∀ᵐ y ∂(volume : Measure (Euc m)), ∀ k, (e k • S k X₀) y = e k • (S k X₀) y :=
       ae_all_iff.2 fun k => Lp.coeFn_smul (e k) (S k X₀)
-    filter_upwards [sobolevMixed_coeFn_sum Finset.univ (fun k => e k • S k X₀), hk] with y h1 h2
+    filter_upwards [Lp_coeFn_sum Finset.univ (fun k => e k • S k X₀), hk] with y h1 h2
     rw [h1, Finset.sum_apply]
     exact Finset.sum_congr rfl fun k _ => h2 k
   have hl' : LocallyIntegrable (fun y => ∑ k, e k • (S k X₀) y) (volume : Measure (Euc m)) :=
@@ -204,7 +200,7 @@ private theorem sobolevTrace_weak {f : Euc n × Euc m → K} {g : Fin m → Euc 
 
 end TraceWeak
 
-/-! ## The traces (D3) -/
+/-! ## The traces -/
 
 section Trace
 
@@ -255,20 +251,17 @@ private theorem sobolevTrace_hardy_le {C : ℝ} (X₀ : Euc n)
 
 end Trace
 
-/-- D3. Traces: for `n < 2a` the traces of the levels are continuous in `X`, and at every `X₀`
-they form a `y`-jet of order `b` (the `y`-derivatives of the trace are the traces of the
-`y`-derivatives), bounded by the mixed norm. -/
+/-- For `n < 2a` the traces of the levels at every `X₀` form a `y`-jet of order `b` (the
+`y`-derivatives of the trace are the traces of the `y`-derivatives), bounded by the mixed norm. -/
 theorem mixed_trace (n m a b : ℕ) (hna : n < 2 * a) : ∃ C : ℝ, 0 ≤ C ∧
     ∀ (K : Type u) [NormedAddCommGroup K] [InnerProductSpace ℂ K] [InnerProductSpace ℝ K]
       [IsScalarTower ℝ ℂ K] [CompleteSpace K] (J : List (Fin n) → List (Fin m) → Euc n × Euc m → K),
       IsMixedSobolevJet a b J →
-        (∀ v : List (Fin m), v.length ≤ b → Continuous (mixedTrace J v)) ∧
         ∀ X₀ : Euc n, IsHilbertSobolevJet b (fun v => ⇑(mixedTrace J v X₀)) ∧
           hilbertJetNormSq (fun v => ⇑(mixedTrace J v X₀)) b ≤ C * mixedJetNormSq J a b := by
   obtain ⟨C, hC0, hA⟩ := jet_embedding.{u} n a hna
-  refine ⟨2 * C, by positivity, fun K _ _ _ _ _ J hJ =>
-    ⟨fun v hv => continuous_mixedTrace hna hJ hv, fun X₀ =>
-      ⟨mixedTrace_isHilbertSobolevJet hna hJ X₀, ?_⟩⟩⟩
+  refine ⟨2 * C, by positivity, fun K _ _ _ _ _ J hJ X₀ =>
+    ⟨mixedTrace_isHilbertSobolevJet hna hJ X₀, ?_⟩⟩
   have hlev : ∀ v : List (Fin m), v.length ≤ b → ‖mixedTrace J v X₀‖ ^ 2 ≤
       C * (mixedJetIntegral J 0 0 [] v + mixedJetIntegral J a 0 [] v) := by
     intro v hv
@@ -294,7 +287,7 @@ theorem mixed_trace (n m a b : ℕ) (hna : n < 2 * a) : ∃ C : ℝ, 0 ≤ C ∧
         mul_le_mul_of_nonneg_left (add_le_add (hsum 0 (Nat.zero_le a)) (hsum a le_rfl)) hC0
     _ = 2 * C * mixedJetNormSq J a b := by ring
 
-/-! ## The point value (D4) -/
+/-! ## The point value -/
 
 section PointValue
 
@@ -353,7 +346,7 @@ theorem mixedPointValue_continuous_ae (hna : n < 2 * a) (hmb : m < 2 * b)
   exact h
 
 /-- The point values at `X'` and at `X` differ by the representative of the difference of the
-trace jets, so A1 bounds their distance uniformly in `y`. -/
+trace jets, so `jet_embedding` bounds their distance uniformly in `y`. -/
 private theorem sobolevTrace_pointValue_diff (hna : n < 2 * a) (hmb : m < 2 * b)
     (hJ : IsMixedSobolevJet a b J) {C : ℝ}
     (hA1 : ∀ D : List (Fin m) → Euc m → K, IsHilbertSobolevJet b D → ∀ y,
@@ -375,7 +368,7 @@ private theorem sobolevTrace_pointValue_diff (hna : n < 2 * a) (hmb : m < 2 * b)
   have h := hA1 _ hDj y
   rwa [hrep] at h
 
-/-- For `n < 2a` and `m < 2b` the point value is jointly continuous, given the A1 bound in `y`. -/
+/-- For `n < 2a` and `m < 2b` the point value is jointly continuous, given the bound in `y`. -/
 private theorem sobolevTrace_pointValue_continuous (hna : n < 2 * a) (hmb : m < 2 * b)
     (hJ : IsMixedSobolevJet a b J) {C : ℝ}
     (hA1 : ∀ D : List (Fin m) → Euc m → K, IsHilbertSobolevJet b D → ∀ y,
@@ -433,7 +426,7 @@ private theorem sobolevTrace_pointValue_ae (hna : n < 2 * a) (hmb : m < 2 * b)
 
 end PointValueJoint
 
-/-- D4. Iterated trace: for `n < 2a` and `m < 2b` the point value is a jointly continuous version
+/-- Iterated trace: for `n < 2a` and `m < 2b` the point value is a jointly continuous version
 of the base, bounded by the mixed norm. -/
 theorem mixed_pointValue (n m a b : ℕ) (hna : n < 2 * a) (hmb : m < 2 * b) : ∃ C : ℝ, 0 ≤ C ∧
     ∀ (K : Type u) [NormedAddCommGroup K] [InnerProductSpace ℂ K] [InnerProductSpace ℝ K]
@@ -455,7 +448,7 @@ theorem mixed_pointValue (n m a b : ℕ) (hna : n < 2 * a) (hmb : m < 2 * b) : �
   have hjoint := sobolevTrace_pointValue_continuous hna hmb hJ hA1
   refine ⟨hjoint, sobolevTrace_pointValue_ae hna hmb hJ hjoint, fun X y => ?_⟩
   have hT := mixedTrace_isHilbertSobolevJet hna hJ X
-  have hn := ((hD3 K J hJ).2 X).2
+  have hn := (hD3 K J hJ X).2
   have h0 := hardyJetIntegral_le_hilbertJetNormSq (fun v => ⇑(mixedTrace J v X)) (Nat.zero_le b)
   have hb := hardyJetIntegral_le_hilbertJetNormSq (fun v => ⇑(mixedTrace J v X)) (le_refl b)
   calc ‖mixedPointValue J X y‖ ^ 2
@@ -465,7 +458,7 @@ theorem mixed_pointValue (n m a b : ℕ) (hna : n < 2 * a) (hmb : m < 2 * b) : �
         mul_le_mul_of_nonneg_left (by linarith) hC₂
     _ = 2 * C₂ * C₁ * mixedJetNormSq J a b := by ring
 
-/-! ## Even mixed jets (D5) -/
+/-! ## Even mixed jets -/
 
 section Even
 
@@ -476,12 +469,12 @@ private theorem sobolevTrace_odd_gradX {f : Euc n × Euc m → K} {g : Fin n →
     (hw : HasMixedWeakGradientX f g) (hg : ∀ j, MemLp (g j) 2 (volume : Measure (Euc n × Euc m)))
     (he : ∀ᵐ z ∂(volume : Measure (Euc n × Euc m)), f (-z.1, z.2) = f z) (j : Fin n) :
     ∀ᵐ z ∂(volume : Measure (Euc n × Euc m)), g j (-z.1, z.2) = -g j z := by
-  set R := sobolevMixedReflect n m
+  set R := reflectFirst n m
   have hR : MeasurePreserving R (volume : Measure (Euc n × Euc m))
-      (volume : Measure (Euc n × Euc m)) := sobolevMixedReflect_measurePreserving
+      (volume : Measure (Euc n × Euc m)) := reflectFirst_measurePreserving
   have hRe : MeasurableEmbedding R := R.toHomeomorph.measurableEmbedding
   have hRR : ∀ z, R (R z) = z := fun z => by
-    simp only [R, sobolevMixedReflect_apply, neg_neg]
+    simp only [R, reflectFirst_apply, neg_neg]
   have hgR : LocallyIntegrable (fun z => g j (R z)) (volume : Measure (Euc n × Euc m)) :=
     ((hg j).comp_measurePreserving hR).locallyIntegrable (by norm_num)
   have hgl : LocallyIntegrable (fun z => -g j z) (volume : Measure (Euc n × Euc m)) :=
@@ -496,7 +489,7 @@ private theorem sobolevTrace_odd_gradX {f : Euc n × Euc m → K} {g : Fin n →
     have h := R.comp_right_fderiv (f := Φ) (x := z)
     rw [show (fun z => Φ (R z)) = Φ ∘ R from rfl, h]
     simp only [ContinuousLinearMap.comp_apply, ContinuousLinearEquiv.coe_coe, R,
-      sobolevMixedReflect_apply]
+      reflectFirst_apply]
     rw [← map_neg, Prod.neg_mk, neg_zero]
   have h1 := hw (fun z => Φ (R z)) (hΦ.comp R.contDiff) (hcΦ.comp_homeomorph R.toHomeomorph) e
   have h2 := hw Φ hΦ hcΦ e
@@ -507,7 +500,7 @@ private theorem sobolevTrace_odd_gradX {f : Euc n × Euc m → K} {g : Fin n →
     simp only [hRR]
   have c2 : ∫ z, fderiv ℝ Φ z (e, 0) • f (R z) ∂(volume : Measure (Euc n × Euc m)) =
       ∫ z, fderiv ℝ Φ z (e, 0) • f z ∂(volume : Measure (Euc n × Euc m)) :=
-    integral_congr_ae (he.mono fun z hz => by simp only [R, sobolevMixedReflect_apply, hz])
+    integral_congr_ae (he.mono fun z hz => by simp only [R, reflectFirst_apply, hz])
   have c3 : ∫ z, Φ (R z) • g j z ∂(volume : Measure (Euc n × Euc m)) =
       ∫ z, Φ z • g j (R z) ∂(volume : Measure (Euc n × Euc m)) := by
     rw [← hR.integral_comp hRe (fun z => Φ z • g j (R z))]
@@ -538,8 +531,8 @@ private theorem sobolevTrace_odd_zero {T s : Euc n → K} (hT : Continuous T)
 
 end Even
 
-/-- D5. `X`-even mixed jets: at every `y`-level the trace at `X = 0` of the first `X`-level
-vanishes (this is `∂_r U(0, ·) = 0` of (C2)). Evenness is assumed of the base `J [] []` only; the
+/-- `X`-even mixed jets: at every `y`-level the trace at `X = 0` of the first `X`-level
+vanishes (this is `∂_r U(0, ·) = 0`). Evenness is assumed of the base `J [] []` only; the
 levels inherit it. The shifted jet has `X`-order `a - 1`, hence `n < 2(a - 1)`. -/
 theorem mixed_even_trace (n m a b : ℕ) (hna : n + 2 < 2 * a) (K : Type u) [NormedAddCommGroup K]
     [InnerProductSpace ℂ K] [InnerProductSpace ℝ K] [IsScalarTower ℝ ℂ K] [CompleteSpace K]
@@ -554,7 +547,7 @@ theorem mixed_even_trace (n m a b : ℕ) (hna : n + 2 < 2 * a) (K : Type u) [Nor
   have hodd : ∀ᵐ z ∂(volume : Measure (Euc n × Euc m)), J [j] v (-z.1, z.2) = -J [j] v z :=
     sobolevTrace_odd_gradX (hJ.weakX [] v ha hv)
       (fun i => hJ.memLp [i] v (by simp only [List.length_singleton]; omega) hv)
-      (sobolevMixed_even_levels hJ he v hv) j
+      (mixedJet_levels_even hJ he v hv) j
   have hsodd : ∀ᵐ X ∂(volume : Measure (Euc n)),
       mixedSlice (J [j] v) (-X) = -mixedSlice (J [j] v) X := by
     filter_upwards [mixedSlice_ae_eq (f := fun z => J [j] v (-z.1, z.2))
@@ -562,32 +555,5 @@ theorem mixed_even_trace (n m a b : ℕ) (hna : n + 2 < 2 * a) (K : Type u) [Nor
     rw [← mixedSlice_comp_neg, hX, sobolevTrace_mixedSlice_neg]
   exact sobolevTrace_odd_zero (continuous_mixedTrace hna' hJ' hv)
     (mixedTrace_ae_eq_mixedSlice hna' hJ' hv) hsodd
-
-/-! ## The `Δ_X` trace -/
-
-/-- The (C2) trace of `Δ_X U` at `X = 0` from `H_X^{d+4} H_y^2(K)` is a `y`-jet of order two:
-each shifted jet at `[j, j]` has `X`-order `d + 2`, above half the dimension `2d + 3`, and jets
-add. It is proved from `mixed_trace` (D3) and
-`jet_add_smul` (C2) instead of taking them as hypotheses. -/
-theorem laplacian_trace_isJet (d : ℕ) (K : Type u) [NormedAddCommGroup K] [InnerProductSpace ℂ K]
-    [InnerProductSpace ℝ K] [IsScalarTower ℝ ℂ K] [CompleteSpace K]
-    (J : List (Fin (2 * d + 3)) → List (Fin 3) → Euc (2 * d + 3) × Euc 3 → K)
-    (hJ : IsMixedSobolevJet (d + 4) 2 J) :
-    IsHilbertSobolevJet 2 (fun v y =>
-      ∑ j, (mixedTrace (fun w u => J (w ++ [j, j]) u) v 0 : Euc 3 → K) y) := by
-  obtain ⟨_, -, h⟩ := mixed_trace.{u} (2 * d + 3) 3 (d + 2) 2 (by omega)
-  have hj : ∀ j : Fin (2 * d + 3),
-      IsHilbertSobolevJet 2 (fun v => ⇑(mixedTrace (fun w u => J (w ++ [j, j]) u) v 0)) :=
-    fun j => ((h K _ (hJ.shiftX [j, j] (d + 2) (by simp))).2 0).1
-  suffices hs : ∀ s : Finset (Fin (2 * d + 3)), IsHilbertSobolevJet 2 (fun v y =>
-      ∑ j ∈ s, (mixedTrace (fun w u => J (w ++ [j, j]) u) v 0 : Euc 3 → K) y) from hs Finset.univ
-  intro s
-  induction s using Finset.induction_on with
-  | empty =>
-    simp only [Finset.sum_empty]
-    exact isHilbertSobolevJet_zero 2
-  | insert j s hjs ih =>
-    simp only [Finset.sum_insert hjs]
-    exact (jet_add_smul _ _ 1 (hj j) ih).1
 
 end ThermalCrystals.Ground

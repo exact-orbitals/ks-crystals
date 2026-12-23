@@ -1,32 +1,33 @@
-import ThermalCrystals.GibbsNonvacuity.FreeResolvent
-import ThermalCrystals.GibbsCompactSpectralBasis
+module
 
-/-! # Compact interacting resolvent and sector eigenbasis
+public import ThermalCrystals.GibbsNonvacuity.FreeResolvent
+public import ThermalCrystals.GibbsCompactSpectralBasis
 
-Let `V` be a real permutation-invariant configuration potential with a Kato–Rellich
-bound `‖V u‖ ≤ ‖T u‖ / 4 + b ‖u‖` on the physical H² domain. At the shift `s = 4b + 1`
-the operator `A = V (T + s)⁻¹` has norm at most `1/2` on every fermionic spin sector,
-so `R = (T + s)⁻¹ (1 + A)⁻¹` is a compact, symmetric and injective inverse of
-`T + V + s` there. Its Hilbert eigenbasis gives a complete orthonormal family of strong
-H² eigenfunctions of `T + V` in the sector. Each energy is bounded below by three
-quarters of its kinetic form, minus `2b`.
--/
+/-!
+# The compact resolvent of an interacting Hamiltonian on a spin sector
 
-noncomputable section
+Let `V` be a real permutation-invariant potential on configurations with a Kato–Rellich bound `‖V
+u‖ ≤ ‖T u‖ / 4 + b ‖u‖` on the H² domain. At the shift `s = 4b + 1` the operator `A = V (T + s)⁻¹`
+has norm at most `1/2` on every fermionic spin sector, so `R = (T + s)⁻¹ (1 + A)⁻¹` is a compact,
+symmetric and injective inverse of `T + V + s` there. Every eigenvalue of `T + V` is at least
+three quarters of the kinetic energy of its eigenfunction, minus `2b`. -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Filter Topology
 open scoped ComplexConjugate ENNReal
 
 namespace ThermalCrystals.GibbsNonvacuity
 
-open PhysicalBoundary
+open Interacting
 
 variable {N : ℕ}
 
-/-- A configuration potential on ordered space–spin configurations. -/
+/-- A real potential on configurations of positions and spins. -/
 abbrev ConfigPot (N : ℕ) := (Fin N → Cell × Fin 2) → ℝ
 
-/-- Kato–Rellich bound, relative constant one quarter, on the physical H² domain. -/
+/-- A Kato–Rellich bound with relative constant one quarter on the H² domain: `‖V u‖ ≤ ‖T u‖ / 4 +
+b ‖u‖`. -/
 structure KatoQuarter (S : Lattice) (N : ℕ) (V : ConfigPot N) where
   b : ℝ
   b_nonneg : 0 ≤ b
@@ -37,7 +38,7 @@ structure KatoQuarter (S : Lattice) (N : ℕ) (V : ConfigPot N) where
 
 variable {S : Lattice} {V : ConfigPot N}
 
-/-- Physical potential multiplication on an L² vector whose product is L². -/
+/-- The product `V u`, when it is in L². -/
 abbrev potMul (V : ConfigPot N) (u : SpaceSpinL2 S N)
     (h : MemLp (fun x => (V x : ℂ) * u x) 2 (fermionConfigMeasure S N)) : SpaceSpinL2 S N :=
   h.toLp (fun x => (V x : ℂ) * u x)
@@ -63,11 +64,6 @@ theorem inner_potMul (u v : SpaceSpinL2 S N)
   rw [h₁, h₂]
   simp only [RCLike.inner_apply, map_mul, Complex.conj_ofReal]
   ring
-
-theorem kin_symm (u v : SpaceSpinL2 S N) (hu : sectorMemH2 S u) (hv : sectorMemH2 S v) :
-    inner ℂ u (sectorKinOp S v hv) = inner ℂ (sectorKinOp S u hu) v := by
-  rw [← sectorKin_eq_inner_kinOp S u v hu.memH1 hv, ← inner_conj_symm,
-    ← sectorKin_eq_inner_kinOp S v u hv.memH1 hu, sectorKin_conj]
 
 /-- Permutation-invariant potentials preserve every spin trace sector. -/
 theorem potMul_mem_trace (hperm : ∀ (σ : Equiv.Perm (Fin N)) x, V (x ∘ σ) = V x)
@@ -198,8 +194,6 @@ theorem KatoQuarter.R0_mem (x : SpaceSpinL2 S N) (hx : x ∈ t.space S) :
     K.R0 x ∈ t.space S :=
   freeRes_mem_trace S K.shift_pos t hx
 
-local notation "Ksp" => (t.space S : Submodule ℂ (SpaceSpinL2 S N))
-
 instance sector_complete : CompleteSpace (t.space S) :=
   (spinTrace_isClosed S t).completeSpace_coe
 
@@ -251,8 +245,8 @@ theorem sectorUnit_inv_eqn (x : t.space S) :
       1 - (-sectorPert hperm K t) := rfl
   rw [hval] at h
   have h' := congrArg Subtype.val h
-  simp only [ContinuousLinearMap.sub_apply, ContinuousLinearMap.neg_apply,
-    ContinuousLinearMap.one_apply, sub_neg_eq_add, Submodule.coe_add] at h'
+  simp only [sub_apply, neg_apply,
+    one_apply_eq_self, sub_neg_eq_add, Submodule.coe_add] at h'
   exact h'
 
 /-- The resolvent equation: `(T + V + s) R x = x`, with `R x` in H² and `V R x` in L². -/
@@ -269,7 +263,7 @@ theorem sectorRes_eqn (x : t.space S) (u : SpaceSpinL2 S N)
   rw [← hy, ← K.pert_apply, add_right_comm, kinOp_freeRes]
 
 theorem kinOp_zero (h : sectorMemH2 S (0 : SpaceSpinL2 S N)) : sectorKinOp S 0 h = 0 :=
-  eq_of_sectorCoeff S fun s n => by
+  sector_ext_coeff S fun s n => by
     rw [sectorCoeff_kinOp]
     simp [sectorCoeff]
 
@@ -290,14 +284,14 @@ theorem sectorRes_symmetric : (sectorRes hperm K t).IsSymmetric := by
   generalize ((sectorRes hperm K t x : t.space S) : SpaceSpinL2 S N) = u at *
   generalize ((sectorRes hperm K t y : t.space S) : SpaceSpinL2 S N) = v at *
   rw [← hue, ← hve, inner_add_right, inner_add_right, inner_add_left, inner_add_left,
-    inner_smul_right, inner_smul_left, kin_symm u v hu2 hv2, inner_potMul u v hum hvm,
+    inner_smul_right, inner_smul_left, sectorKinOp_symm S u v hu2 hv2, inner_potMul u v hum hvm,
     Complex.conj_ofReal]
 
 end Sector
 
 /-! ## Energies -/
 
-/-- Scalar part of the level estimate. -/
+/-- The arithmetic of `KatoQuarter.level_lower`. -/
 theorem level_lower_scalar {E Kin a v b : ℝ} (hb : 0 ≤ b) (hK : 0 ≤ Kin)
     (hv : v ≤ (1/4) * a + b) (ha : a ≤ |E| + v) (hE : Kin - v ≤ E) :
     (3/4) * Kin - 2 * b ≤ E := by
@@ -331,7 +325,7 @@ theorem KatoQuarter.level_lower (K : KatoQuarter S N V) (ψ : SpaceSpinL2 S N)
     have h2 := norm_inner_le_norm (𝕜 := ℂ) ψ W
     rw [hn, one_mul] at h2
     linarith [neg_abs_le (inner ℂ ψ W).re]
-  have hK0 := (sectorKin_self_nonneg S ψ h2.memH1).2
+  have hK0 := (sectorKin_self_nonneg S ψ).2
   exact level_lower_scalar K.b_nonneg hK0 hW hT (by rw [hkin]; linarith)
 
 end ThermalCrystals.GibbsNonvacuity

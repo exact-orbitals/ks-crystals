@@ -1,13 +1,17 @@
-import ThermalCrystals.PhysicalBoundary
+module
 
-/-! # The potential energy of each physical interacting eigenstate -/
-noncomputable section
+public import ThermalCrystals.PeriodicGreenSymbol
+public import ThermalCrystals.SectorKinetic
+public import ThermalCrystals.CanonicalGibbsWeights
+
+/-! The Coulomb energy of each interacting eigenstate. -/
+
+@[expose] public noncomputable section
 open MeasureTheory
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-/-- The graph equation makes the Coulomb potential integrable against the
-actual eigenstate density even for an arbitrary a.e. Green representative.
-Its expectation is exactly the eigenvalue minus the physical kinetic form. -/
+/-- The Coulomb potential is integrable against `|ψⱼ|²`, and its expectation is the eigenvalue
+minus the kinetic energy. -/
 theorem GibbsCell.level_coulomb_energy {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
     {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (j : ℕ) :
     let S := Λ.supercell l hl
@@ -47,4 +51,4 @@ theorem GibbsCell.level_coulomb_energy {Λ : Lattice} {M : NeutralMotif Λ} {β 
   rw [integral_congr_ae eqn, integral_sub (hd.const_mul E) ht, integral_const_mul, one,
     mul_one, kin]
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

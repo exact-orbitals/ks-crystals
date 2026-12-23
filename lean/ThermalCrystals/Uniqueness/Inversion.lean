@@ -1,25 +1,32 @@
-import ThermalCrystals.Uniqueness.Operator
+module
+
+public import ThermalCrystals.Uniqueness.Operator
+
+/-! If two Fermi–Dirac operators agree, then each eigenvector of one is a finite combination of
+eigenvectors of the other with the same shifted eigenvalue. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- Scalar FD inversion preserves the chemical-potential shift exactly. -/
+/-- Two Fermi–Dirac occupations agree if and only if the energies measured from the chemical
+potentials agree. -/
 theorem fd_eq_iff_shift {β μ μ' ε ε' : ℝ} (hβ : 0 < β) :
     fd β μ ε = fd β μ' ε' ↔ ε - μ = ε' - μ' := by
   have he (u z : ℝ) : fd β u z = fd β 0 (z - u) := by simp only [fd, sub_zero]
   rw [he μ ε, he μ' ε']
   exact (fd_strictAnti hβ 0).injective.eq_iff
 
-/-- Every strictly positive level of a summable real family is finite. -/
+/-- A summable family takes each positive value finitely often. -/
 theorem finite_positive_level {ι : Type*} {a : ι → ℝ} (ha : Summable a)
     {t : ℝ} (ht : 0 < t) : {i | a i = t}.Finite := by
   have he := ha.tendsto_cofinite_zero.eventually (eventually_lt_nhds ht)
   have hfin : {i | ¬ a i < t}.Finite := mem_cofinite.mp he
   exact hfin.subset (fun i hi => by change ¬ a i < t; rw [hi]; exact lt_irrefl _)
 
-/-- Equal trace-summable density operators give a finite expansion of each
-positive-occupation basis vector in the other basis. -/
+/-- If two operators with summable occupations agree, then each basis vector with positive
+occupation is a finite combination of vectors of the other basis with the same occupation. -/
 theorem finite_matching_expansion {H : Type*} [NormedAddCommGroup H]
     [InnerProductSpace ℂ H] [CompleteSpace H] {ι η : Type*}
     (b : HilbertBasis ι ℂ H) (c : HilbertBasis η ℂ H) (f : ι → ℝ) (a : η → ℝ)
@@ -51,8 +58,8 @@ theorem finite_matching_expansion {H : Type*} [NormedAddCommGroup H]
       _ = ∑ j ∈ hfin.toFinset, c.repr (b i) j • c j := tsum_eq_sum hz
       _ = _ := by simp_rw [c.repr_apply_apply]
 
-/-- In the FD case every coefficient in the finite expansion has the same
-shifted energy. This is spectral inversion without unbounded functional calculus. -/
+/-- For Fermi–Dirac occupations, the vectors in this combination have the same energy measured
+from the chemical potential. -/
 theorem fd_finite_matching_expansion {H : Type*} [NormedAddCommGroup H]
     [InnerProductSpace ℂ H] [CompleteSpace H] {ι η : Type*}
     (b : HilbertBasis ι ℂ H) (c : HilbertBasis η ℂ H) {β μ μ' : ℝ} (hβ : 0 < β)

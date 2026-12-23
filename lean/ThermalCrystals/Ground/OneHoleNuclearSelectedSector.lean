@@ -1,43 +1,28 @@
-import ThermalCrystals.Ground.OneHoleNuclearSelectedKinetic
+module
 
-/-! # First derivative of the selected column from the sector energy
+public import ThermalCrystals.Ground.OneHoleNuclearSelectedKinetic
+public import ThermalCrystals.Ground.OneHoleResidualAnnularPatch
 
-The labelled derivative uses one factor of the local count. The
-sector energy supplies that count plus one, on the same physical ball.
--/
+/-! The local first derivative of the selected spectator column is bounded by the count-weighted
+kinetic energy. -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
-open private lintegral_columnMeasure from ThermalCrystals.Ground.SpectatorForm
-open private selectedJet_first_energy from ThermalCrystals.Ground.OneHoleNuclearSelectedKinetic
-
-/-- The second sector cost in the weighted patch kinetic bound, including
-all occupied levels, both tag spins and every spectator label. -/
-def oneHoleNuclear_sectorEnergy (S : Lattice) {n : ℕ}
-    (y : Phys) (b : ℝ) (z : ColumnSpace S n) : ℝ≥0∞ :=
-  let U := radialCoreBall S y b
-  (∑' j : ℕ, ∑ σ : Fin 2,
-    ∫⁻ q, ENNReal.ofReal
-        ((1 + taggedCount U q) *
-          ∑ i : Fin n,
-            U.indicator (fun _ => (1 : ℝ)) (q i).1 *
-            ∑ d : Fin 3, ‖hardySectorGradient S (columnSlice z j σ) i d q‖ ^ 2)
-      ∂fermionConfigMeasure S n)
+open Interacting
 
 private theorem labelled_kinetic_le {n : ℕ} (U : Set Cell) (q : SectorConfig n)
     (g : Fin n → Fin 3 → ℂ) :
     (∑ d : Fin 3, ∑ i : Fin n,
-      U.indicator (fun _ => (1 : ℝ≥0∞)) (q i).1 * ENNReal.ofReal (taggedCount U q) *
+      U.indicator (fun _ => (1 : ℝ≥0∞)) (q i).1 * ENNReal.ofReal (electronCount U q) *
         ‖g i d‖ₑ ^ 2) ≤
-      ENNReal.ofReal ((1 + taggedCount U q) *
+      ENNReal.ofReal ((1 + electronCount U q) *
         ∑ i : Fin n, U.indicator (fun _ => (1 : ℝ)) (q i).1 * ∑ d : Fin 3, ‖g i d‖ ^ 2) := by
-  have hN := LocalBudget.taggedCount_nonneg U q
+  have hN := electronCount_nonneg U q
   have hpos (i : Fin n) : 0 ≤ U.indicator (fun _ => (1 : ℝ)) (q i).1 *
       ∑ d : Fin 3, ‖g i d‖ ^ 2 :=
     mul_nonneg (Set.indicator_nonneg (fun _ _ => zero_le_one) _)
@@ -50,20 +35,21 @@ private theorem labelled_kinetic_le {n : ℕ} (U : Set Cell) (q : SectorConfig n
     rw [← Finset.mul_sum, ENNReal.ofReal_sum_of_nonneg (fun _ _ => sq_nonneg _)]
     simp only [ENNReal.ofReal_pow (norm_nonneg _), ofReal_norm]
     exact mul_le_mul_of_nonneg_right (ENNReal.ofReal_le_ofReal
-      (by linarith : taggedCount U q ≤ 1 + taggedCount U q)) zero_le
+      (by linarith : electronCount U q ≤ 1 + electronCount U q)) zero_le
   · simp [Set.indicator_of_notMem hi]
 
-/-- Integrating the selected derivative never costs a factor depending
-on the number of particles beyond the sector energy. -/
-theorem oneHoleNuclear_countKinetic_le_sector (S : Lattice) {n : ℕ} (z : ColumnSpace S n)
+/-- The integrated selected derivative is bounded by the count-weighted kinetic energy independently
+of the particle number. -/
+theorem oneHoleNuclear_countKinetic_le_patchCost (S : Lattice) {n : ℕ} (z : ColumnSpace S n)
     (y : Phys) (r : ℝ) :
-    (∑ d, oneHoleNuclear_countKinetic S z y r d) ≤ oneHoleNuclear_sectorEnergy S y r z := by
-  let U := radialCoreBall S y r
+    (∑ d, oneHoleNuclear_countKinetic S z y r d) ≤
+      AnnularResidual.weightedKineticEnergy S (torusBall S y r) z := by
+  let U := torusBall S y r
   let χ := U.indicator (fun _ => (1 : ℝ≥0∞))
   let G (d : Fin 3) (i : Fin n) (p : ColumnIndex n) :=
     hardySectorGradient S (columnSlice z p.1 p.2.1) i d p.2.2
   let F (d : Fin 3) (i : Fin n) (p : ColumnIndex n) :=
-    χ (p.2.2 i).1 * ENNReal.ofReal (taggedCount U p.2.2) * ‖G d i p‖ₑ ^ 2
+    χ (p.2.2 i).1 * ENNReal.ofReal (electronCount U p.2.2) * ‖G d i p‖ₑ ^ 2
   have hU : MeasurableSet U := measurableSet_radialCoreBall S y r
   have hχ : Measurable χ := measurable_const.indicator hU
   have hG (d i) : Measurable (G d i) := measurable_from_prod_countable_right fun j =>
@@ -72,7 +58,7 @@ theorem oneHoleNuclear_countKinetic_le_sector (S : Lattice) {n : ℕ} (z : Colum
   have hF (d i) : Measurable (F d i) :=
     ((hχ.comp (measurable_fst.comp ((measurable_pi_apply i).comp
       (measurable_snd.comp measurable_snd)))).mul
-      (ENNReal.measurable_ofReal.comp ((measurable_taggedCount hU).comp
+      (ENNReal.measurable_ofReal.comp ((measurable_electronCount hU).comp
         (measurable_snd.comp measurable_snd)))).mul ((hG d i).eNorm.pow_const 2)
   have hM (d) : Measurable (fun p => ∑ i, F d i p) :=
     Finset.measurable_sum _ fun i _ => hF d i
@@ -86,29 +72,28 @@ theorem oneHoleNuclear_countKinetic_le_sector (S : Lattice) {n : ℕ} (z : Colum
       (lintegral_finsetSum (μ := columnMeasure S n) Finset.univ (fun d _ => hM d)).symm
     _ ≤ _ := by
       rw [lintegral_columnMeasure hAll]
-      unfold oneHoleNuclear_sectorEnergy
-      refine ENNReal.tsum_le_tsum fun j => Finset.sum_le_sum fun σ _ => lintegral_mono fun q => ?_
+      unfold AnnularResidual.weightedKineticEnergy
+      refine tsum_le_tsum fun j => Finset.sum_le_sum fun σ _ => lintegral_mono fun q => ?_
       exact labelled_kinetic_le U q (fun i d => hardySectorGradient S (columnSlice z j σ) i d q)
 
-/-- Local first derivative at the original nuclear radius. The operator
-domain supplies the gradient columns. Finiteness is used only to return a
-real bound on the integral. No uniform estimate on the residual is needed. -/
+/-- The spectator operator domain supplies a selected weak derivative at the nuclear radius and its
+energy is bounded by the weighted kinetic integral. -/
 theorem oneHoleNuclear_selected_derivative
     {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl)
     (c y : Phys) (Z : ℝ) {δ r₀ : ℝ} (hδ : 0 < δ) (hr₀ : 0 < r₀)
     (k : ℕ) (a : Fin (2 * k + 1)) (hn : spectators M l = (spectators M l - 1) + 1)
     (hfit : Transport.ChartFits (Λ.supercell l hl) (2 * r₀))
-    (hdom : SpectatorOperatorDomain E (Transport.cellPoint (Λ.supercell l hl) c)
+    (hdom : SpectatorOperatorDomain E (reducePosition (Λ.supercell l hl) c)
       (oneHoleMaskedTrace E c Z δ k a)) :
     let S := Λ.supercell l hl
     let z := oneHoleMaskedTrace E c Z δ k a
-    let T := oneHoleNuclear_sectorEnergy S y (2 * r₀) z
+    let T := AnnularResidual.weightedKineticEnergy S (torusBall S y (2 * r₀)) z
     T ≠ ∞ →
     ∃ (O : Set Phys) (J : List (Fin 3) → Phys → ColumnSpace' S (spectators M l - 1)),
       IsOpen O ∧ closedBall y (2 * r₀) ⊆ O ∧ IsHilbertSobolevJetOn O 1 J ∧
       (∀ᵐ x ∂volume.restrict (closedBall y (2 * r₀)),
         J [] x = nuclearRestCountMul S (spectators M l - 1) y (2 * r₀)
-          (singleSelection S hn z (Transport.cellPoint S x))) ∧
+          (holdOneMoreL2 S hn z (reducePosition S x))) ∧
       (∑ w : Fin 1 → Fin 3, ∫ x in closedBall y (2 * r₀),
         ‖J (List.ofFn w) x‖ ^ 2) ≤ T.toReal := by
   intro S z T hT
@@ -117,8 +102,8 @@ theorem oneHoleNuclear_selected_derivative
     ae_of_all _ fun _ => rfl, selectedJet_first_energy hr₀ hJ ENNReal.toReal_nonneg ?_⟩
   rw [ENNReal.ofReal_toReal hT]
   refine le_trans (Finset.sum_le_sum fun d _ => ?_)
-    (oneHoleNuclear_countKinetic_le_sector S z y (2 * r₀))
+    (oneHoleNuclear_countKinetic_le_patchCost S z y (2 * r₀))
   exact (oneHoleNuclear_selected_gradient_energy_eq hn z hdom.fermion hdom.memH1
-    y (by positivity) hfit d (D (tagSlot hn) d) (hD (tagSlot hn) d)).le
+    y (by positivity) hfit d (D (tagIndex hn) d) (hD (tagIndex hn) d)).le
 
 end ThermalCrystals.Ground

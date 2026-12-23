@@ -1,13 +1,17 @@
-import ThermalCrystals.LocalOccupiedSpectralRows
+module
 
-/-! # Canonical measurable orbital selection for a finite physical window block -/
-noncomputable section
+public import ThermalCrystals.LocalOccupiedSpectralRows
+
+/-! Measurable choice of the orbitals and the occupation probabilities of the trial state for a
+finite family of functions whose Gram matrix is at most one and has trace `q`. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Finset Matrix
-namespace ThermalCrystals.BlobBudget
+namespace ThermalCrystals.Crowding
 
-/-- The same measurable law and the same normalized physical orbitals give every
-positive-weight Slater its fixed count and orthonormality. Only the Gram trace
-and spatial synthesis bound enter. -/
+/-- An orthogonal matrix that diagonalizes the Gram matrix, its eigenvalues, and a distribution on
+sets of `q` orbitals with these mean occupations can be chosen measurably. The normalized orbitals
+of every set of positive probability are orthonormal. -/
 theorem measurable_window_trial {X : Type} [MeasurableSpace X] {n : ℕ} (q : ℕ)
     (S : Lattice) (w : Fin n → X → Cell → ℝ)
     (mw : ∀ i, Measurable (Function.uncurry (w i)))
@@ -23,7 +27,7 @@ theorem measurable_window_trial {X : Type} [MeasurableSpace X] {n : ℕ} (q : �
         ∀ I, 0 < (P t).prob I → I.card = q ∧ ∀ j k : I,
           (∫ θ, normalizedWindowRow w Q s j t θ * normalizedWindowRow w Q s k t θ ∂cellMeasure S) =
             if j=k then 1 else 0 := by
-  obtain ⟨Q,_,mrot,spec⟩ := measurable_window_rotation S w mw
+  obtain ⟨Q,mrot,spec⟩ := measurable_window_rotation S w mw
   let z := fun j t θ => ∑ i, Q t i j * w i t θ
   let s := fun t j => ∫ θ, z j t θ * z j t θ ∂cellMeasure S
   have ms (j) : Measurable (fun t => s t j) := measurable_window_gram S mrot j j
@@ -58,4 +62,4 @@ theorem measurable_window_trial {X : Type} [MeasurableSpace X] {n : ℕ} (q : �
   refine ⟨by by_contra ne; exact (ne_of_gt pos) (law.sector I ne),?_⟩
   exact normalizedWindowRow_occupied_inner S w t (hw t) Q s (diag t) law pos
 
-end ThermalCrystals.BlobBudget
+end ThermalCrystals.Crowding

@@ -1,28 +1,26 @@
-import ThermalCrystals.Ground.TwoHoleTailReduction
-import ThermalCrystals.Ground.GenericMultiplierPhysicalSymbols
-import ThermalCrystals.Ground.NormingLocalMultiplier
-import ThermalCrystals.Ground.PhysicalConormalGate
+module
+
+public import ThermalCrystals.Ground.TwoHoleLiftBase
+public import ThermalCrystals.Ground.MultiplierSymbols
+public import ThermalCrystals.Ground.NormingLocalMultiplier
+public import ThermalCrystals.Ground.ConormalSpectatorMultiplier
 
 /-!
-# The weighted depth masks of 2B (`twoHole_conormal_tail_2B_statement`) as conormal gate symbols
+# The weighted masks of two tagged electrons as column multipliers
 
-The 2B tail estimate uses the operator `J_i ∘ W` with `J_i = twoHoleDepthSmoothMask` and
-`W = 𝔐^p 𝔖^q = twoHoleWeightMul`. This file writes `J_i ∘ W` as the column multiplier of
-one spectator symbol, `twoHoleGateRep`, with `C¹` first derivatives
-(`twoHoleGateFirst`) and permutation symmetry (`twoHoleGateRep_perm`). These are exactly
-the inputs of `conormalGate`, so every weighted depth mask is a mask of the physical
-conormal chart (`HasPhysicalConormalCharts`), with chart constants independent of the
-weight.
+With the smooth mask `J_i` and the weight `W = 𝔐^p 𝔖^q`, the product `J_i ∘ W` is the column
+multiplier of one spectator symbol, `twoHoleWeightedMask`, with continuous first derivatives
+(`twoHoleWeightedMaskFirst`) and permutation symmetry (`twoHoleWeightedMask_perm`).
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ContDiff
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary Transport GateKinetic SpectatorSymbol
+open Interacting Transport SmoothMultiplier SpectatorSymbol
 
 namespace GroundCell
 
@@ -47,7 +45,7 @@ theorem one_le_twoHoleFieldFn (η : NeutralSmear) (c R : Phys) (Z ζ r_obs : ℝ
 
 /-- The count majorant `𝔖` as a function of the spectator cell positions. -/
 def twoHoleCountFn (c R : Phys) (y : Fin (M.q * l ^ 3 - 2) → Cell) : ℝ :=
-  twoHoleCountMajorant l (cellPoint (Λ.supercell l hl) c) (cellPoint (Λ.supercell l hl) R) y
+  twoHoleCountMajorant l (reducePosition (Λ.supercell l hl) c) (reducePosition (Λ.supercell l hl) R) y
 
 /-- The weight `𝔐^p 𝔖^q` as a function of the spectator cell positions. -/
 def twoHoleWeightFn (η : NeutralSmear) (c R : Phys) (Z ζ r_obs p_exp q_exp : ℝ)
@@ -66,7 +64,7 @@ theorem twoHoleWeightFn_smooth (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear 
   have hM : ContDiff ℝ 1 (lift S (E.twoHoleFieldFn η c R Z ζ r_obs)) :=
     patchAmplitude_smooth E.cell.green_eq η hI hJ (isCompact_closedBall _ _) (isCompact_closedBall _ _)
   have hS : ContDiff ℝ 1 (lift S (twoHoleCountFn (hl := hl) c R)) :=
-    countSmooth S l (cellPoint S c) (cellPoint S R) (M.q * l ^ 3 - 2)
+    countSmooth S l (reducePosition S c) (reducePosition S R) (M.q * l ^ 3 - 2)
   have hM' : ContDiff ℝ 1 fun x => lift S (E.twoHoleFieldFn η c R Z ζ r_obs) x ^ p_exp :=
     hM.rpow contDiff_const fun x =>
       (zero_lt_one.trans_le (E.one_le_twoHoleFieldFn η c R Z ζ r_obs _)).ne'
@@ -80,12 +78,6 @@ def twoHoleWeightRep (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.prof
     (c R : Phys) (Z ζ r_obs p_exp q_exp : ℝ) : Rep (M.q * l ^ 3 - 2) :=
   rep (Λ.supercell l hl) _ (E.twoHoleWeightFn_smooth η hη c R Z ζ r_obs p_exp q_exp)
 
-theorem twoHoleWeightMul_eq_columnMult (η : NeutralSmear) {ρ : ℝ}
-    (hη : GreenSmear ρ η.profile) (c R : Phys) (Z ζ r_obs p_exp q_exp : ℝ) :
-    E.twoHoleWeightMul η c R Z ζ r_obs p_exp q_exp =
-      twoHoleColumnMult (Λ.supercell l hl) (E.twoHoleWeightRep η hη c R Z ζ r_obs p_exp q_exp) :=
-  rfl
-
 theorem twoHoleWeightRep_perm (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile)
     (c R : Phys) (Z ζ r_obs p_exp q_exp : ℝ) (π : Equiv.Perm (Fin (M.q * l ^ 3 - 2)))
     (q : SectorConfig (M.q * l ^ 3 - 2)) :
@@ -98,7 +90,7 @@ theorem twoHoleWeightRep_perm (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear �
     (by simp : (1 : ℕ∞ω) ≤ ∞)).contDiffOn (s := closedBall R r_obs)
   have hM := patchAmplitude_perm E.cell.green_eq η hI hJ (isCompact_closedBall _ _)
     (isCompact_closedBall _ _) π q
-  have hS := twoHoleCountMajorant_perm l (cellPoint S c) (cellPoint S R) (fun i => (q i).1) π
+  have hS := twoHoleCountMajorant_perm l (reducePosition S c) (reducePosition S R) (fun i => (q i).1) π
   change E.twoHoleFieldFn η c R Z ζ r_obs (fun i => (q (π i)).1) ^ p_exp *
       twoHoleCountFn (hl := hl) c R (fun i => (q (π i)).1) ^ q_exp =
     E.twoHoleFieldFn η c R Z ζ r_obs (fun i => (q i).1) ^ p_exp *
@@ -111,11 +103,11 @@ theorem twoHoleWeightRep_perm (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear �
 
 /-- The smooth exterior mask at physical scale `δ` as a spectator symbol. -/
 def twoHoleMaskRep (c R : Phys) (δ : ℝ) : Rep (M.q * l ^ 3 - 2) :=
-  twoHoleSmoothRep (M.q * l ^ 3 - 2) (cellPoint (Λ.supercell l hl) c)
-    (cellPoint (Λ.supercell l hl) R) (δ / (l : ℝ))
+  twoHoleSmoothRep (M.q * l ^ 3 - 2) (reducePosition (Λ.supercell l hl) c)
+    (reducePosition (Λ.supercell l hl) R) (δ / (l : ℝ))
 
-theorem twoHolePhysicalSmoothMask_eq_columnMult (c R : Phys) (δ : ℝ) :
-    E.twoHolePhysicalSmoothMask c R δ =
+theorem twoHoleSmoothMask_eq_columnMult (c R : Phys) (δ : ℝ) :
+    E.twoHoleSmoothMask c R δ =
       twoHoleColumnMult (Λ.supercell l hl) (twoHoleMaskRep (hl := hl) c R δ) :=
   ContinuousLinearMap.ext fun v => (twoHoleColumnMult_smoothRep _ _ _ _ _ v).symm
 
@@ -132,34 +124,25 @@ theorem twoHoleColumnMult_mul (S : Lattice) {n : ℕ} (g h : Rep n) :
   ring
 
 /-- The symbol of the weighted depth mask `J_i ∘ W`. -/
-def twoHoleGateRep (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile)
+def twoHoleWeightedMask (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile)
     (c R : Phys) (Z ζ r_obs p_exp q_exp δ : ℝ) (i : ℕ) : Rep (M.q * l ^ 3 - 2) :=
   twoHoleMaskRep (hl := hl) c R ((8 * δ) / (2 : ℝ) ^ i) *
     E.twoHoleWeightRep η hη c R Z ζ r_obs p_exp q_exp
 
-/-- `J_i ∘ W` is the column multiplier of `twoHoleGateRep`. -/
-theorem twoHoleDepthMask_comp_weight (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile)
-    (c R : Phys) (Z ζ r_obs p_exp q_exp δ : ℝ) (i : ℕ) :
-    (E.twoHoleDepthSmoothMask c R δ i).comp (E.twoHoleWeightMul η c R Z ζ r_obs p_exp q_exp) =
-      twoHoleColumnMult (Λ.supercell l hl) (E.twoHoleGateRep η hη c R Z ζ r_obs p_exp q_exp δ i) := by
-  rw [twoHoleGateRep, twoHoleColumnMult_mul, ← twoHoleWeightMul_eq_columnMult E η hη,
-    ← twoHolePhysicalSmoothMask_eq_columnMult]
-  rfl
-
 /-- First derivatives of the weighted depth mask symbol. -/
-def twoHoleGateFirst (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile)
+def twoHoleWeightedMaskFirst (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile)
     (c R : Phys) (Z ζ r_obs p_exp q_exp δ : ℝ) (i : ℕ) :
-    FirstDerivatives (Λ.supercell l hl) (E.twoHoleGateRep η hη c R Z ζ r_obs p_exp q_exp δ i) :=
+    FirstDerivatives (Λ.supercell l hl) (E.twoHoleWeightedMask η hη c R Z ζ r_obs p_exp q_exp δ i) :=
   normingProductFirst
     (twoHoleSmoothFirstDerivatives (Λ.supercell l hl) _ _ _ _)
     (first (E.twoHoleWeightFn_smooth η hη c R Z ζ r_obs p_exp q_exp))
 
-theorem twoHoleGateRep_perm (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile)
+theorem twoHoleWeightedMask_perm (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile)
     (c R : Phys) (Z ζ r_obs p_exp q_exp δ : ℝ) (i : ℕ) (π : Equiv.Perm (Fin (M.q * l ^ 3 - 2)))
     (q : SectorConfig (M.q * l ^ 3 - 2)) :
-    E.twoHoleGateRep η hη c R Z ζ r_obs p_exp q_exp δ i (q ∘ π) =
-      E.twoHoleGateRep η hη c R Z ζ r_obs p_exp q_exp δ i q := by
-  simp only [twoHoleGateRep, ContinuousMap.mul_apply, twoHoleMaskRep, twoHoleSmoothRep_perm,
+    E.twoHoleWeightedMask η hη c R Z ζ r_obs p_exp q_exp δ i (q ∘ π) =
+      E.twoHoleWeightedMask η hη c R Z ζ r_obs p_exp q_exp δ i q := by
+  simp only [twoHoleWeightedMask, ContinuousMap.mul_apply, twoHoleMaskRep, twoHoleSmoothRep_perm,
     E.twoHoleWeightRep_perm]
 
 end GroundCell

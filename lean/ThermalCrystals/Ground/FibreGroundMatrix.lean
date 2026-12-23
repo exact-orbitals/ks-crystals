@@ -1,171 +1,36 @@
-import ThermalCrystals.Ground.CoolingGroundSpectral
-import ThermalCrystals.InverseVariationalSpectrum
+module
+
+public import ThermalCrystals.FixedPotentialEigenbasis
+public import ThermalCrystals.Ground.GroundFilling
+public import ThermalCrystals.InverseVariationalSpectrum
+public import ThermalCrystals.GridSpectralBasis
+public import ThermalCrystals.InverseCompactProducts
+public import ThermalCrystals.MeasurableEigen
 
 /-!
 # One fibre: a ground occupation matrix diagonal in an eigenbasis
 
-On one fibre, a cap-two
-operator `G` that fills every eigenvector of the fibre Hamiltonian with negative energy and
-empties every eigenvector with positive energy is the operator of a `DensityMatrix` whose
-orbitals form a complete weak eigenbasis of the fibre form, with occupation `2` below zero,
-`0` above zero and the eigenvalues of `G` on the (finite-dimensional) zero eigenspace.
-
-* `eigenbasis_of_resolvent_basis`: a Hilbert basis of eigenvectors of the shifted variational
-  inverse is a raw weak eigenbasis (the eigen part of `eigenbasis_of_variational_inverse`).
-* `fibre_ground_matrix`: the per-fibre construction.
+On one fibre let `G` be an operator with `0 ≤ G ≤ 2` that is `2` on every eigenvector of the fibre
+Hamiltonian with negative energy and `0` on every eigenvector with positive energy. Then `G` is
+the operator of a density matrix whose orbitals form a complete eigenbasis of the fibre
+Hamiltonian, with occupation `2` below zero, `0` above zero and the eigenvalues of `G` on the
+finite-dimensional zero eigenspace.
 -/
 
 open MeasureTheory Filter Topology Complex InnerProductSpace Module Module.End
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 set_option backward.isDefEq.respectTransparency false
 
 namespace ThermalCrystals.Ground
 
-open Passage Uniqueness
+open SpectralLimit Uniqueness
 
 local notation "H" => Lp ℂ 2 μcell
 
-universe u
-
-/-- A compact self-adjoint operator has a Hilbert basis of eigenvectors. -/
-private theorem exists_eigen_hilbertBasis' {E : Type u} [NormedAddCommGroup E]
-    [InnerProductSpace ℂ E] [CompleteSpace E] (T : E →L[ℂ] E)
-    (hT : IsCompactOperator T) (hs : T.IsSymmetric) :
-    ∃ (ι : Type u) (b : HilbertBasis ι ℂ E) (ev : ι → ℂ),
-      ∀ i, T (b i) = ev i • b i := by
-  classical
-  let U (μ : ℂ) := eigenspace (T : Module.End ℂ E) μ
-  have hc (μ : ℂ) : IsClosed (U μ : Set E) := T.isClosed_eigenspace μ
-  let (μ : ℂ) : CompleteSpace (U μ) := (hc μ).isComplete.completeSpace_coe
-  choose w b hb using fun μ : ℂ => exists_hilbertBasis ℂ (U μ)
-  let ι := Σ μ : ℂ, w μ
-  let v : ι → E := fun i => (b i.1 i.2 : E)
-  have ho : Orthonormal ℂ v :=
-    hs.orthogonalFamily_eigenspaces.orthonormal_sigma_orthonormal (fun μ => (b μ).orthonormal)
-  let S := Submodule.span ℂ (Set.range v)
-  have hU (μ : ℂ) : U μ ≤ S.topologicalClosure := by
-    intro y hy
-    let yU : U μ := ⟨y, hy⟩
-    have hsum : HasSum (fun j => inner ℂ (b μ j) yU • (b μ j : E)) y := by
-      have hx := ((b μ).hasSum_repr yU).map (U μ).subtypeL (U μ).subtypeL.continuous
-      change HasSum (fun j => (b μ).repr yU j • (b μ j : E)) y at hx
-      simpa only [HilbertBasis.repr_apply_apply] using hx
-    apply S.isClosed_topologicalClosure.mem_of_tendsto hsum
-    exact Eventually.of_forall fun s => Submodule.sum_mem _ fun j _ =>
-      Submodule.smul_mem _ _ (Submodule.le_topologicalClosure S
-        (Submodule.subset_span ⟨⟨μ, j⟩, rfl⟩))
-  have hd : S.topologicalClosure = ⊤ := by
-    have horth : Sᗮ ≤ (⨆ μ, U μ)ᗮ := by
-      rw [← Submodule.orthogonal_closure S]
-      exact Submodule.orthogonal_le (iSup_le hU)
-    have hz : Sᗮ = ⊥ := bot_unique (horth.trans_eq (T.orthogonalComplement_iSup_eigenspaces_eq_bot hT hs))
-    rw [← Submodule.orthogonal_orthogonal_eq_closure, hz]
-    simp
-  let B : HilbertBasis ι ℂ E := HilbertBasis.mk ho (by rw [← hd])
-  refine ⟨ι, B, fun i => i.1, fun i => ?_⟩
-  have hbi : B i = (b i.1 i.2 : E) := congrFun (HilbertBasis.coe_mk ho _) i
-  rw [hbi]
-  exact mem_eigenspace_iff.mp (b i.1 i.2).2
-
-private theorem cell_orthonormal_countable' {ι : Type*} {v : ι → H}
-    (hv : Orthonormal ℂ v) : Countable ι := by
-  classical
-  let b : HilbertBasis (Fin 3 → ℤ) ℂ H := UnitAddTorus.mFourierBasis (d := Fin 3)
-  have hc (n : Fin 3 → ℤ) : Set.Countable {i | inner ℂ (v i) (b n) ≠ 0} := by
-    simpa only [Function.support, ne_eq, sq_eq_zero_iff, norm_eq_zero] using
-      (hv.inner_products_summable (b n)).countable_support
-  apply Set.countable_univ_iff.mp
-  apply (Set.countable_iUnion hc).mono
-  intro i _
-  by_contra hi
-  have hz (n : Fin 3 → ℤ) : inner ℂ (v i) (b n) = 0 := by
-    by_contra hn
-    exact hi (Set.mem_iUnion.mpr ⟨n, hn⟩)
-  have hvi : v i = 0 := by
-    apply b.repr.injective
-    apply lp.ext
-    funext n
-    rw [show b.repr (0 : H) = 0 from map_zero b.repr]
-    change b.repr (v i) n = 0
-    rw [b.repr_apply_apply, ← inner_conj_symm (b n) (v i), hz n]
-    simp
-  have hn := hv.1 i
-  rw [hvi, norm_zero] at hn
-  exact zero_ne_one hn
-
-private theorem cell_hilbertBasis_infinite' {ι : Type*} (b : HilbertBasis ι ℂ H) :
-    Infinite ι := by
-  classical
-  by_contra hi
-  let : Finite ι := not_infinite_iff_finite.mp hi
-  let : Fintype ι := Fintype.ofFinite ι
-  let : Module.Finite ℂ H := Module.Finite.of_basis b.toOrthonormalBasis.toBasis
-  let c : HilbertBasis (Fin 3 → ℤ) ℂ H := UnitAddTorus.mFourierBasis (d := Fin 3)
-  exact Module.Finite.not_linearIndependent_of_infinite c c.orthonormal.linearIndependent
-
-/-- A compact symmetric operator on the cell space has an `ℕ`-indexed Hilbert basis of
-eigenvectors. -/
-theorem cell_eigen_hilbertBasis' (T : H →L[ℂ] H) (hT : IsCompactOperator T)
-    (hs : T.IsSymmetric) :
-    ∃ (b : HilbertBasis ℕ ℂ H) (ev : ℕ → ℂ), ∀ i, T (b i) = ev i • b i := by
-  obtain ⟨ι, b, ev, he⟩ := exists_eigen_hilbertBasis' T hT hs
-  let : Countable ι := cell_orthonormal_countable' b.orthonormal
-  let : Infinite ι := cell_hilbertBasis_infinite' b
-  let e : ℕ ≃ ι := Classical.choice inferInstance
-  have ho : Orthonormal ℂ (b ∘ e) := b.orthonormal.comp e e.injective
-  have hd : ⊤ ≤ (Submodule.span ℂ (Set.range (b ∘ e))).topologicalClosure := by
-    rw [e.surjective.range_comp]
-    exact b.dense_span.ge
-  let B := HilbertBasis.mk ho hd
-  refine ⟨B, ev ∘ e, fun i => ?_⟩
-  have hbi : B i = b (e i) := congrFun (HilbertBasis.coe_mk ho hd) i
-  rw [hbi]
-  exact he (e i)
-
-private theorem inner_raw' (f : H) {g : Cell → ℂ} (hg : MemLp g 2 μcell) :
-    inner ℂ f (hg.toLp g) = inner2 f g := by
-  simpa only [Lp.toLp_coeFn] using Uniqueness.raw_inner_toLp (Lp.memLp f) hg
-
-/-- A Hilbert basis of eigenvectors of an injective shifted variational inverse, with real
-nonzero eigenvalues, is a raw weak eigenbasis of the fibre form with the shift removed. -/
-def eigenbasisOfResolventBasis (L : Lattice) (v : Cell → ℝ) (κ : Fin 3 → ℝ) (c : ℝ)
-    (R : H →L[ℂ] H) (hd : ∀ f, FormDom v ((R f : H) : Cell → ℂ))
-    (hR : ∀ f, ∀ g : Cell → ℂ, FormDom v g →
-      form L v κ (R f) g + (c : ℂ) * inner2 (R f) g = inner2 f g)
-    (b : HilbertBasis ℕ ℂ H) (μ : ℕ → ℝ) (hμ : ∀ i, μ i ≠ 0)
-    (he : ∀ i, R (b i) = (μ i : ℂ) • b i) : Eigenbasis L v κ where
-  φ i := b i
-  ε i := (μ i)⁻¹ - c
-  memL2 i := Lp.memLp (b i)
-  orthonormal i j := by
-    rw [← inner_raw' (b i) (Lp.memLp (b j)), Lp.toLp_coeFn]
-    exact orthonormal_iff_ite.mp b.orthonormal i j
-  complete f hf horth := by
-    have hz : hf.toLp f = 0 := by
-      apply b.repr.injective
-      ext i
-      rw [map_zero]
-      change b.repr (hf.toLp f) i = 0
-      rw [b.repr_apply_apply, inner_raw', horth i]
-    have h := hf.coeFn_toLp
-    rw [hz] at h
-    exact h.symm.trans (Lp.coeFn_zero ℂ 2 μcell)
-  eigen i := by
-    let F := ((μ i : ℂ))⁻¹ • b i
-    have hμc : (μ i : ℂ) ≠ 0 := by exact_mod_cast hμ i
-    have hF : R F = b i := by
-      rw [map_smul, he i, smul_smul, inv_mul_cancel₀ hμc, one_smul]
-    refine ⟨hF ▸ hd F, fun g hg => ?_⟩
-    have hu := hR F g hg
-    rw [hF, ← inner_raw' F hg.1.1] at hu
-    change _ + _ = inner ℂ (((μ i : ℂ))⁻¹ • b i) (hg.1.1.toLp g) at hu
-    rw [inner_smul_left, inner_raw', map_inv₀, Complex.conj_ofReal] at hu
-    push_cast
-    linear_combination hu
-
+/-- The vectors of this eigenbasis are the given ones. -/
 theorem hilbertBasis_eigenbasisOfResolventBasis (L : Lattice) (v : Cell → ℝ)
     (κ : Fin 3 → ℝ) (c : ℝ) (R : H →L[ℂ] H) (hd : ∀ f, FormDom v ((R f : H) : Cell → ℂ))
     (hR : ∀ f, ∀ g : Cell → ℂ, FormDom v g →
@@ -175,38 +40,6 @@ theorem hilbertBasis_eigenbasisOfResolventBasis (L : Lattice) (v : Cell → ℝ)
     hilbertBasis (eigenbasisOfResolventBasis L v κ c R hd hR b μ hμ he) i = b i := by
   rw [hilbertBasis_apply]
   exact Lp.toLp_coeFn _ _
-
-/-- For a real L² potential every fibre has a compact, symmetric, injective shifted
-variational inverse. -/
-theorem exists_fibre_variational_inverse (L : Lattice) {v : Cell → ℝ} (hv : MemLp v 2 μcell)
-    (κ : Fin 3 → ℝ) :
-    ∃ (c : ℝ) (R : H →L[ℂ] H), IsCompactOperator R ∧ R.IsSymmetric ∧ Function.Injective R ∧
-      (∀ f, FormDom v ((R f : H) : Cell → ℂ)) ∧
-      ∀ f, ∀ g : Cell → ℂ, FormDom v g →
-        form L v κ (R f) g + (c : ℂ) * inner2 (R f) g = inner2 f g := by
-  have hp : (3 : ℝ) / 2 < 2 := by norm_num
-  have hv' : MemLp v (ENNReal.ofReal 2) μcell := by
-    rw [show ENNReal.ofReal 2 = 2 by norm_num]; exact hv
-  let W := lpNorm v (ENNReal.ofReal 2) μcell
-  have hW : 0 ≤ W := lpNorm_nonneg
-  have hn : eLpNorm v (ENNReal.ofReal 2) μcell ≤ ENNReal.ofReal W :=
-    (ofReal_lpNorm hv').ge
-  obtain ⟨D, _, hD⟩ := lp_ball_shift_all_momenta L hp hW
-  let S := D + L.kin κ 0
-  let a := kinCoercConst L / 4
-  have ha : 0 < a := div_pos (kinCoercConst_pos L) (by norm_num)
-  have h (g : Cell → ℂ) (hg : MemH1 g) := hD κ v hn g hg
-  have hlo (g : Cell → ℂ) (hg : MemH1 g) :
-      a * cellEnergy g ≤ (form L v κ g g).re + S * (inner2 g g).re := by
-    have hnon : 0 ≤ (inner2 g g).re := by
-      rw [Uniqueness.inner2_self_re hg.1]
-      exact integral_nonneg fun _ => sq_nonneg _
-    exact (le_add_of_nonneg_right hnon).trans (h g hg).2
-  obtain ⟨R, hc, hd, hR⟩ := exists_cell_variational_inverse L hp hv' κ S ha
-    (fun g hg => (h g hg).1) hlo
-  have hv1 : Integrable v μcell := hv.integrable one_le_two
-  exact ⟨S, R, hc, isSymmetric_of_variational_inverse L v κ S R hd hR,
-    injective_of_variational_inverse L hv1 κ S R hR, hd, hR⟩
 
 /-- Spin-summed Fermi–Dirac occupation at `β = 1`: at least one at nonpositive energy. -/
 private theorem one_le_fd_of_nonpos {e : ℝ} (he : e ≤ 0) : 1 ≤ fd 1 0 e := by
@@ -229,27 +62,9 @@ theorem fibre_ground_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 μc
     ∃ (D : DensityMatrix) (E : Eigenbasis L w κ), D.φ = E.φ ∧ D.operator = G ∧
       ∀ i, (E.ε i < 0 → D.n i = 2) ∧ (0 < E.ε i → D.n i = 0) := by
   classical
-  obtain ⟨c, R, hc, hs, hi, hd, hR⟩ := exists_fibre_variational_inverse L hw κ
-  obtain ⟨b, ev, he⟩ := cell_eigen_hilbertBasis' R hc hs
-  have hev0 (i : ℕ) : ev i ≠ 0 := by
-    intro h0
-    have h := he i
-    rw [h0, zero_smul, ← map_zero R] at h
-    have hn := b.orthonormal.norm_eq_one i
-    rw [hi h, norm_zero] at hn
-    exact zero_ne_one hn
-  have hreal (i : ℕ) : (((ev i).re : ℝ) : ℂ) = ev i := by
-    have hconj := hs.conj_eigenvalue_eq_self (hasEigenvalue_of_hasEigenvector
-      (show HasEigenvector (R : Module.End ℂ H) (ev i) (b i) from
-        ⟨mem_eigenspace_iff.mpr (he i), b.orthonormal.ne_zero i⟩))
-    apply Complex.ext
-    · simp
-    · have him := congrArg Complex.im hconj
-      simp only [Complex.conj_im] at him
-      simp only [Complex.ofReal_im]; linarith
-  let μ : ℕ → ℝ := fun i => (ev i).re
-  have hμ (i : ℕ) : μ i ≠ 0 := fun h => hev0 i (by rw [← hreal i]; simp [μ] at h ⊢; exact h)
-  have he' (i : ℕ) : R (b i) = (μ i : ℂ) • b i := by rw [hreal i]; exact he i
+  have hw' : MemLp w (ENNReal.ofReal 2) μcell := by rwa [ENNReal.ofReal_ofNat]
+  obtain ⟨c, R, hc, hs, hi, hd, hR⟩ := exists_variational_inverse_of_memLp L (by norm_num) hw' κ
+  obtain ⟨b, μ, hμ, he'⟩ := exists_real_eigen_hilbertBasis R hc hs hi
   let E₀ := eigenbasisOfResolventBasis L w κ c R hd hR b μ hμ he'
   have hb (i : ℕ) : hilbertBasis E₀ i = b i :=
     hilbertBasis_eigenbasisOfResolventBasis L w κ c R hd hR b μ hμ he' i
@@ -268,8 +83,8 @@ theorem fibre_ground_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 μc
       G (b j) = (((if E₀.ε j < 0 then 2 else 0 : ℝ)) : ℂ) • b j := by
     have hne : E₀.ε j ≠ 0 := fun h => hj ((hI0 j).2 h)
     rcases lt_or_gt_of_ne hne with h | h
-    · rw [if_pos h, ← hb j, (rule E₀ j).1 h]; norm_num
-    · rw [if_neg (not_lt.mpr h.le), ← hb j, (rule E₀ j).2 h]; simp
+    · rw [ite_eq_left h, ← hb j, (rule E₀ j).1 h]; norm_num
+    · rw [ite_eq_right (not_lt.mpr h.le), ← hb j, (rule E₀ j).2 h]; simp
   -- the zero eigenspace
   let f : I0 → H := fun i => b i
   have hfo : Orthonormal ℂ f := b.orthonormal.comp _ Subtype.val_injective
@@ -289,7 +104,7 @@ theorem fibre_ground_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 μc
     rw [hsum.unique hfin']
     exact Submodule.sum_mem _ fun i hi =>
       Submodule.smul_mem _ _ (Submodule.subset_span ⟨⟨i, hi⟩, rfl⟩)
-  have hGsymm := isSymmetric_of_capTwo G hG
+  have hGsymm := isSymmetric_of_occupation_bound G hG
   have hGV (x : H) (hx : x ∈ V0) : G x ∈ V0 := by
     refine hmem _ fun j hj => ?_
     have h := hGsymm (b j) x
@@ -307,7 +122,7 @@ theorem fibre_ground_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 μc
       rw [he' i, hcinv i i.2]
     exact mem_eigenspace_iff.mp (hle hx)
   -- finite-dimensional diagonalization on the zero eigenspace
-  haveI : FiniteDimensional ℂ V0 := FiniteDimensional.span_of_finite ℂ (Set.finite_range f)
+  have : FiniteDimensional ℂ V0 := FiniteDimensional.span_of_finite ℂ (Set.finite_range f)
   let Gr : V0 →ₗ[ℂ] V0 := (G : H →ₗ[ℂ] H).restrict hGV
   have hGr : Gr.IsSymmetric := hGsymm.restrict_invariant hGV
   have hcard : finrank ℂ V0 = Fintype.card I0 := finrank_span_eq_card hfo.linearIndependent
@@ -325,8 +140,8 @@ theorem fibre_ground_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 μc
     exact h'
   -- the joint eigenbasis
   let b' : ℕ → H := fun i => if h : i ∈ I0 then (u (σ ⟨i, h⟩) : H) else b i
-  have hb'in (i : ℕ) (h : i ∈ I0) : b' i = (u (σ ⟨i, h⟩) : H) := dif_pos h
-  have hb'out (i : ℕ) (h : i ∉ I0) : b' i = b i := dif_neg h
+  have hb'in (i : ℕ) (h : i ∈ I0) : b' i = (u (σ ⟨i, h⟩) : H) := dite_eq_left h
+  have hb'out (i : ℕ) (h : i ∉ I0) : b' i = b i := dite_eq_right h
   have ho' : Orthonormal ℂ b' := by
     rw [orthonormal_iff_ite]
     intro i j
@@ -335,8 +150,9 @@ theorem fibre_ground_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 μc
       congr 1
       simp [σ.injective.eq_iff, Subtype.ext_iff]
     · rw [hb'in i hi, hb'out j hj, ← inner_conj_symm, horth _ (u _).2 j hj, map_zero,
-        if_neg (fun h : i = j => hj (h ▸ hi))]
-    · rw [hb'out i hi, hb'in j hj, horth _ (u _).2 i hi, if_neg (fun h : i = j => hi (h ▸ hj))]
+        ite_eq_right (fun h : i = j => hj (h ▸ hi))]
+    · rw [hb'out i hi, hb'in j hj, horth _ (u _).2 i hi, ite_eq_right (fun h :
+        i = j => hi (h ▸ hj))]
     · rw [hb'out i hi, hb'out j hj]
       exact orthonormal_iff_ite.mp b.orthonormal i j
   have hspan : Submodule.span ℂ (Set.range b) ≤ Submodule.span ℂ (Set.range b') := by
@@ -376,7 +192,7 @@ theorem fibre_ground_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 μc
     · have hq := hG (u (σ ⟨i, h⟩) : H)
       have hnorm : ‖(u (σ ⟨i, h⟩) : H)‖ = 1 := by
         have h1 := hu_inner (σ ⟨i, h⟩) (σ ⟨i, h⟩)
-        rw [if_pos rfl] at h1
+        rw [ite_eq_left rfl] at h1
         have h2 := inner_self_eq_norm_sq (𝕜 := ℂ) (u (σ ⟨i, h⟩) : H)
         rw [h1] at h2
         have h3 : RCLike.re (1 : ℂ) = 1 := by simp
@@ -387,9 +203,9 @@ theorem fibre_ground_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 μc
         rw [hGu, inner_smul_right, inner_self_eq_norm_sq_to_K, hnorm]; simp
       rw [hin, hnorm] at hq
       simp only [Complex.ofReal_re] at hq
-      simp only [n, dif_pos h]
+      simp only [n, dite_eq_left h]
       exact ⟨hq.2.1, by linarith [hq.2.2]⟩
-    · simp only [n, dif_neg h]
+    · simp only [n, dite_eq_right h]
       split_ifs <;> norm_num
   have hn_supp : (Function.support n).Finite := by
     refine hfin.subset fun i hi => ?_
@@ -419,15 +235,15 @@ theorem fibre_ground_matrix (L : Lattice) {w : Cell → ℝ} (hw : MemLp w 2 μc
       change (μ i)⁻¹ - c = 0 at this
       linarith
     change n i = 2
-    simp only [n, dif_neg h]
-    exact if_pos hneg
+    simp only [n, dite_eq_right h]
+    exact ite_eq_left hneg
   · have h : i ∉ I0 := fun h => by
       have := (hI0 i).1 h
       change 0 < (μ i)⁻¹ - c at hpos
       change (μ i)⁻¹ - c = 0 at this
       linarith
     change n i = 0
-    simp only [n, dif_neg h]
-    exact if_neg (not_lt.mpr hpos.le)
+    simp only [n, dite_eq_right h]
+    exact ite_eq_right (not_lt.mpr hpos.le)
 
 end ThermalCrystals.Ground

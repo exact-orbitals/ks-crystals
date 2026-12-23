@@ -1,21 +1,20 @@
-import ThermalCrystals.Ground.TaggedColumn
+module
+
+public import ThermalCrystals.Ground.TaggedColumn
 
 /-!
 # Gaussian mass and frequency of the tagged column density
 
-A putative zero at a centre `c` is controlled through the Gaussian density mass `M(r) = ∫ k_r(x) n(c + x) dx`,
-`k_r(x) = exp(-|x|²/(2r²))`, and the frequency `N(r) = (r/2) ∂_r log(M(r)/r³)`. Here `n` is the
-supercell density `‖F‖²` of the actual tagged column (`GroundCell.column`), lifted
-periodically to physical space.
+A putative zero at a centre `c` is controlled through the Gaussian density mass
+`M(r) = ∫ k_r(x) n(c + x) dx`, `k_r(x) = exp(-|x|²/(2r²))`, and the frequency
+`N(r) = (r/2) ∂_r log(M(r)/r³)`. Here `n` is the supercell density `‖F‖²` of the tagged column
+(`GroundCell.column`), lifted periodically to physical space.
 
-Proved here: positivity, boundedness and monotonicity of the kernel in `r`, monotonicity of
-`M` (`GroundCell.gaussMass_mono`), and the frequency floor `N(r) ≥ -3/2` for any positive
-differentiable nondecreasing mass function (`frequency_ge_neg_three_halves`), the first
-inequality of the argument. The Rellich identity and the Hardy step are the next steps
-(`ColumnGaussRellich.lean`, `ColumnHardy.lean`).
+The Gaussian kernel and mass are nondecreasing in the radius. The logarithmic derivative of a
+positive differentiable nondecreasing mass gives the frequency floor `N(r) ≥ -3/2`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Filter
 open scoped ENNReal

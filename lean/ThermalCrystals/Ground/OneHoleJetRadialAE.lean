@@ -1,5 +1,7 @@
-import Mathlib.MeasureTheory.Constructions.HaarToSphere
-import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
+module
+
+public import Mathlib.MeasureTheory.Constructions.HaarToSphere
+public import Mathlib.MeasureTheory.Measure.Haar.InnerProductSpace
 
 /-! # Radial almost-everywhere statements in Euclidean space
 
@@ -13,7 +15,7 @@ norm is null in `ℝⁿ`, `n ≥ 1`. The proof uses the polar decomposition of L
 * `ae_radius_of_ae_euclidean_norm`: the converse.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 

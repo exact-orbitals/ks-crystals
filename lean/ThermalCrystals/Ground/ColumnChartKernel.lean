@@ -1,41 +1,34 @@
-import ThermalCrystals.Ground.ColumnHardy
-import ThermalCrystals.SharedWardChartGradient
+module
+
+public import ThermalCrystals.Ground.ColumnHardy
+public import ThermalCrystals.ForceBalanceChartGradient
 
 /-!
-# Weak gradients of localised L² kernels
+# Weak gradients of kernels in a chart
 
-The fibrewise hypothesis is the scalar product rule for the cutoff times
-the kernel. Pairing with an arbitrary L² vector transfers this identity to
-the Hilbert weak gradient. The localisation and passage to L² classes are
-independent of the choice of tagged positions.
+Let `f(x, p)` be a square-integrable function of a position `x` in the torus and a further variable
+`p`. If for almost every `p` the function `x ↦ χ(x) f(x, p)` has the weak gradient given by the
+product rule, then the same holds for `χ f` as a function of `x` with values in `L²`
+(`ColumnChart.weakGradient_of_entries`). -/
 
-Use `ColumnChart.weakGradient_of_entries` for one or two tagged positions.
-No ground cell or number of particles enters this argument.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal InnerProductSpace ContDiff ComplexConjugate
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
-open SharedWard
+open Interacting
+open ForceBalance
 
 namespace ColumnChart
-
-theorem region_measurable (S : Lattice) (b : Fin 3 → ℝ) :
-    MeasurableSet (hardyChartRegion S b) :=
-  (coordMeasurableEquiv S).measurableEmbedding.measurableSet_image.mpr
-    (MeasurableSet.univ_pi' fun _ => measurableSet_Ioc)
 
 theorem cutoff_memLp {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H]
     (S : Lattice) (b : Fin 3 → ℝ) {F : Cell → H} (hF : MemLp F 2 (cellMeasure S))
     (χ : Phys → ℝ) (smooth : ContDiff ℝ ∞ χ) (compact : HasCompactSupport χ)
     (inside : tsupport χ ⊆ hardyChartRegion S b) :
     MemLp (fun y => χ y • S.lift F y) 2 volume := by
-  have hD : MeasurableSet (hardyChartRegion S b) := region_measurable S b
+  have hD : MeasurableSet (hardyChartRegion S b) := measurableSet_hardyChartRegion S b
   have hchart : MemLp (S.lift F) 2 (volume.restrict (hardyChartRegion S b)) := by
     change MemLp (fun y => F (S.lift id y)) 2 (volume.restrict (hardyChartRegion S b))
     exact hF.comp_measurePreserving (project_chart_preserving S b)
@@ -63,7 +56,7 @@ theorem cutoff_joint_memLp {Y : Type*} [MeasurableSpace Y] {ν : Measure Y}
     MemLp (uncurry fun y p => χ y * f (S.lift id y) p) 2 (volume.prod ν) := by
   let D := hardyChartRegion S b
   let F : Phys × Y → ℂ := fun z => χ z.1 * f (S.lift id z.1) z.2
-  have hD : MeasurableSet D := region_measurable S b
+  have hD : MeasurableSet D := measurableSet_hardyChartRegion S b
   have hchart : MemLp (fun z : Phys × Y => f (S.lift id z.1) z.2) 2
       ((volume.restrict D).prod ν) := by
     change MemLp ((uncurry f) ∘ fun z : Phys × Y => (S.lift id z.1, z.2)) 2
@@ -360,25 +353,7 @@ private theorem curryL2_add_ae {Y : Type*} [MeasurableSpace Y] {ν : Measure Y} 
     ae_memLp_slice hgStrong ((memLp_two_iff_lintegral hgStrong.aestronglyMeasurable).mp hg)] with y hyf hyg
   exact curryL2_add_of_memLp hyf hyg
 
-theorem congr_ae {H : Type*} [NormedAddCommGroup H]
-    [InnerProductSpace ℂ H] {f f' : Phys → H} {g g' : Fin 3 → Phys → H}
-    (hw : HasHilbertWeakGradient f g) (hf : f =ᵐ[volume] f') (hg : ∀ a, g a =ᵐ[volume] g' a) :
-    HasHilbertWeakGradient f' g' := by
-  intro φ hφ hcs v
-  have hga : ∀ᵐ y ∂volume, ∀ a, g a y = g' a y := ae_all_iff.2 hg
-  calc
-    (∫ y, fderiv ℝ φ y v • f' y) = ∫ y, fderiv ℝ φ y v • f y :=
-      integral_congr_ae (hf.mono fun y hy => by
-        change fderiv ℝ φ y v • f' y = fderiv ℝ φ y v • f y
-        rw [hy])
-    _ = -∫ y, φ y • ∑ a, v a • g a y := hw φ hφ hcs v
-    _ = -∫ y, φ y • ∑ a, v a • g' a y := by
-      congr 1
-      apply integral_congr_ae
-      filter_upwards [hga] with y hy
-      simp_rw [hy]
-
-/-- A differentiated smooth cutoff stays in the original chart. -/
+/-- The partial derivatives of a cutoff are smooth with support in the same chart. -/
 theorem gradient_cutoff (S : Lattice) (b : Fin 3 → ℝ) (χ : Phys → ℝ)
     (smooth : ContDiff ℝ ∞ χ) (compact : HasCompactSupport χ)
     (inside : tsupport χ ⊆ hardyChartRegion S b) (a : Fin 3) :
@@ -395,7 +370,7 @@ theorem gradient_cutoff (S : Lattice) (b : Fin 3 → ℝ) (χ : Phys → ℝ)
       (g := fun w : Phys => w a) (by simp)
   · exact (tsupport_comp_subset (g := fun w : Phys => w a) (by simp) _).trans (hgts.trans inside)
 
-/-- **Generic chart lemma.** If a jointly square-integrable kernel `f : Cell → Y → ℂ` has, for
+/-- **Weak gradients in a chart.** If a jointly square-integrable kernel `f : Cell → Y → ℂ` has, for
 almost every fibre index, the chart-localized scalar weak gradient with components `gr a`, then
 the chart-localized `L²(ν)`-valued function has the Hilbert weak gradient. -/
 theorem weakGradient_of_entries {Y : Type*} [MeasurableSpace Y] {ν : Measure Y}
@@ -413,7 +388,6 @@ theorem weakGradient_of_entries {Y : Type*} [MeasurableSpace Y] {ν : Measure Y}
     HasHilbertWeakGradient (fun x => χ x • curryL2 ν f (S.lift id x))
       (fun a x => gradient χ x a • curryL2 ν f (S.lift id x) +
         χ x • curryL2 ν (gr a) (S.lift id x)) := by
-  -- Localise each kernel once, before taking L² classes.
   let cut (t : Phys → ℝ) (k : Cell → Y → ℂ) (x : Phys) (p : Y) := t x * k (S.lift id x) p
   have cut_data (t : Phys → ℝ) (ht : ContDiff ℝ ∞ t) (htc : HasCompactSupport t)
       (hti : tsupport t ⊆ hardyChartRegion S b) (k : Cell → Y → ℂ)
@@ -432,7 +406,6 @@ theorem weakGradient_of_entries {Y : Type*} [MeasurableSpace Y] {ν : Measure Y}
       with x hx
     exact curryL2_real_smul_of_memLp_raw (ν := ν)
       (f := fun (x' : Phys) (p : Y) => k (S.lift id x') p) (x := x) (t x) hx
-  -- Add the two terms of the given scalar product rule in the same L² fibre.
   let D (a : Fin 3) (x : Phys) (p : Y) :=
     cut (fun y => gradient χ y a) f x p + cut χ (gr a) x p
   have product (a : Fin 3) :
@@ -448,7 +421,7 @@ theorem weakGradient_of_entries {Y : Type*} [MeasurableSpace Y] {ν : Measure Y}
   obtain ⟨hs,hj,eq⟩ := cut_data χ smooth compact inside f hfs hfj
   have hw := hasHilbertWeakGradient_of_entries (cut χ f) D hs (fun a => (product a).1)
     hj (fun a => (product a).2.1) he
-  exact congr_ae hw eq (fun a => (product a).2.2)
+  exact weakGrad_congr hw eq (fun a => (product a).2.2)
 
 end ColumnChart
 end ThermalCrystals.Ground

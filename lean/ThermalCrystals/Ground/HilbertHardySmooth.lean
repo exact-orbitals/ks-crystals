@@ -1,24 +1,24 @@
-import ThermalCrystals.Ground.HardyOneDim
-import ThermalCrystals.Ground.PartialWaveRadialGradientBase
-import Mathlib.MeasureTheory.Constructions.HaarToSphere
+module
 
-/-! # Weighted Cartesian Hardy estimates on smooth Hilbert-valued functions -/
+public import ThermalCrystals.Ground.HardyOneDim
+public import ThermalCrystals.Ground.PartialWaveRadialGradientBase
+public import Mathlib.MeasureTheory.Constructions.HaarToSphere
 
-noncomputable section
+/-! # Weighted Hardy inequalities for smooth functions with values in a Hilbert space -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ENNReal ContDiff
 
 namespace ThermalCrystals.Ground
 
-private abbrev Space (n : ℕ) := EuclideanSpace ℝ (Fin n)
-
-/-- Lebesgue measure in an arbitrary positive dimension, in direction-first polar order. -/
-private theorem lintegral_polar_succ (m : ℕ) {G : Space (m+1) → ℝ≥0∞} (hG : Measurable G) :
-    ∫⁻ x, G x = ∫⁻ θ : sphere (0 : Space (m+1)) 1,
-      (∫⁻ r in Ioi (0 : ℝ), ENNReal.ofReal (r ^ m) * G (r • (θ : Space (m+1))))
-        ∂(volume : Measure (Space (m+1))).toSphere := by
-  let E := Space (m+1)
+/-- Lebesgue measure in polar coordinates, with the integral over the directions outside. -/
+private theorem lintegral_polar_succ (m : ℕ) {G : Euclid (m+1) → ℝ≥0∞} (hG : Measurable G) :
+    ∫⁻ x, G x = ∫⁻ θ : sphere (0 : Euclid (m+1)) 1,
+      (∫⁻ r in Ioi (0 : ℝ), ENNReal.ofReal (r ^ m) * G (r • (θ : Euclid (m+1))))
+        ∂(volume : Measure (Euclid (m+1))).toSphere := by
+  let E := Euclid (m+1)
   let μ : Measure E := volume
   have hc : MeasurableSet ({0}ᶜ : Set E) := (measurableSet_singleton 0).compl
   let F : sphere (0 : E) 1 × Ioi (0 : ℝ) → ℝ≥0∞ :=
@@ -26,7 +26,7 @@ private theorem lintegral_polar_succ (m : ℕ) {G : Space (m+1) → ℝ≥0∞} 
   have hm : Measurable F := hG.comp ((measurable_subtype_coe.comp measurable_snd).smul
     (measurable_subtype_coe.comp measurable_fst))
   have he := μ.measurePreserving_homeomorphUnitSphereProd
-  have hdim : Module.finrank ℝ E - 1 = m := by simp [E, Space]
+  have hdim : Module.finrank ℝ E - 1 = m := by simp [E, Euclid]
   rw [hdim] at he
   calc ∫⁻ x, G x = ∫⁻ x : ({0}ᶜ : Set E), G x ∂(μ.comap (↑)) := by
           rw [lintegral_subtype_comap hc G, restrict_compl_singleton]
@@ -45,16 +45,16 @@ private theorem lintegral_polar_succ (m : ℕ) {G : Space (m+1) → ℝ≥0∞} 
             (lintegral_subtype_comap measurableSet_Ioi
               (fun r : ℝ => ENNReal.ofReal (r ^ m) * G (r • (θ : E))))
 
-/-- Polar form of the weighted energy. The weight is used only away from zero. -/
-private theorem hardy_weight_polar (m : ℕ) (a : ℝ) {F : Space (m+1) → ℝ}
+/-- The weighted integral in polar coordinates. -/
+private theorem hardy_weight_polar (m : ℕ) (a : ℝ) {F : Euclid (m+1) → ℝ}
     (hm : Measurable F) :
-    ∫⁻ x, ENNReal.ofReal (F x * ‖x‖ ^ a) = ∫⁻ θ : sphere (0 : Space (m+1)) 1,
-      (∫⁻ r in Ioi (0 : ℝ), ENNReal.ofReal (F (r • (θ : Space (m+1))) * r ^ ((m:ℝ)+a)))
-        ∂(volume : Measure (Space (m+1))).toSphere := by
+    ∫⁻ x, ENNReal.ofReal (F x * ‖x‖ ^ a) = ∫⁻ θ : sphere (0 : Euclid (m+1)) 1,
+      (∫⁻ r in Ioi (0 : ℝ), ENNReal.ofReal (F (r • (θ : Euclid (m+1))) * r ^ ((m:ℝ)+a)))
+        ∂(volume : Measure (Euclid (m+1))).toSphere := by
   rw [lintegral_polar_succ m (G := fun x => ENNReal.ofReal (F x * ‖x‖ ^ a)) (ENNReal.measurable_ofReal.comp (hm.mul (measurable_norm.pow_const a)))]
   refine lintegral_congr fun θ => lintegral_congr_ae ?_
   filter_upwards [ae_restrict_mem measurableSet_Ioi] with r (hr : 0 < r)
-  have hw : ‖(θ : Space (m+1))‖ = 1 := mem_sphere_zero_iff_norm.mp θ.2
+  have hw : ‖(θ : Euclid (m+1))‖ = 1 := mem_sphere_zero_iff_norm.mp θ.2
   rw [norm_smul, Real.norm_eq_abs, abs_of_pos hr, hw, mul_one,
       ← ENNReal.ofReal_mul (pow_nonneg hr.le _), Real.rpow_add hr, Real.rpow_natCast]
   congr 1
@@ -62,8 +62,8 @@ private theorem hardy_weight_polar (m : ℕ) (a : ℝ) {F : Space (m+1) → ℝ}
 
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℝ H]
 
-/-- Cauchy–Schwarz for the directional derivative in the Euclidean orthonormal basis. -/
-private theorem cartesian_dir_sq_le {n : ℕ} (A : Space n →L[ℝ] H) (u : Space n) (hu : ‖u‖ = 1) :
+/-- The Cauchy–Schwarz inequality for a directional derivative. -/
+private theorem cartesian_dir_sq_le {n : ℕ} (A : Euclid n →L[ℝ] H) (u : Euclid n) (hu : ‖u‖ = 1) :
     ‖A u‖ ^ 2 ≤ ∑ i, ‖A (EuclideanSpace.single i (1 : ℝ))‖ ^ 2 := by
   have hex : u = ∑ i, u i • EuclideanSpace.single i (1 : ℝ) := by
     simpa using ((EuclideanSpace.basisFun (Fin n) ℝ).sum_repr u).symm
@@ -78,9 +78,8 @@ private theorem cartesian_dir_sq_le {n : ℕ} (A : Space n →L[ℝ] H) (u : Spa
   simp only [sq_abs, ← EuclideanSpace.real_norm_sq_eq, hu, one_pow, one_mul] at hcs
   exact (pow_le_pow_left₀ (norm_nonneg _) ht 2).trans hcs
 
-
-/-- The weighted Hardy step on the smooth compact core in dimension m+1.
-The Cartesian derivative square sum has no dimension-dependent normalization. -/
+/-- The weighted Hardy inequality for a continuously differentiable function of compact support in
+dimension `m + 1`. -/
 theorem hilbert_hardy_smooth_step (m : ℕ) (s : ℝ) (hs : 1 < (m : ℝ) - 2*s)
     {f : EuclideanSpace ℝ (Fin (m+1)) → H} (hf : ContDiff ℝ 1 f)
     (hc : HasCompactSupport f) :
@@ -88,7 +87,7 @@ theorem hilbert_hardy_smooth_step (m : ℕ) (s : ℝ) (hs : 1 < (m : ℝ) - 2*s)
       ENNReal.ofReal ((2 / ((m : ℝ)-2*s-1))^2) *
         ∫⁻ x, ENNReal.ofReal ((∑ i, ‖fderiv ℝ f x (EuclideanSpace.single i (1:ℝ))‖^2) *
           ‖x‖ ^ (-(2*s))) := by
-  let E := Space (m+1)
+  let E := Euclid (m+1)
   let D : E → ℝ := fun x => ∑ i, ‖fderiv ℝ f x (EuclideanSpace.single i (1:ℝ))‖^2
   have hD : Continuous D := continuous_finsetSum _ fun i _ =>
     ((hf.continuous_fderiv (by norm_num)).clm_apply continuous_const).norm.pow 2
@@ -119,66 +118,8 @@ theorem hilbert_hardy_smooth_step (m : ℕ) (s : ℝ) (hs : 1 < (m : ℝ) - 2*s)
     simpa [g, Function.comp_def] using (((hf.differentiable (by norm_num) (r • u)).hasFDerivAt).comp_hasDerivAt r
       ((hasDerivAt_id r).smul_const u)).deriv
   rw [hder]
-  -- Real powers are nonnegative on the positive half-line.
+-- real powers are nonnegative on the positive half-line
   exact ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right
     (cartesian_dir_sq_le (fderiv ℝ f (r • u)) u hu) (Real.rpow_nonneg hr.le _))
-
-
-/-- The unweighted half-line Hardy inequality from zero, with no endpoint at infinity. -/
-private theorem hardy_from_zero {g : ℝ → H} (hg : ContDiff ℝ 1 g) (h0 : g 0 = 0) :
-    (∫⁻ r in Ioi (0:ℝ), ENNReal.ofReal (‖g r‖^2 / r^2)) ≤
-      4 * ∫⁻ r in Ioi (0:ℝ), ENNReal.ofReal (‖deriv g r‖^2) := by
-  have hR : (Ioi (0:ℝ)) = ⋃ j : ℕ, Ioo 0 ((j:ℝ)+1) := by
-    ext r
-    simp only [mem_Ioi, mem_iUnion, mem_Ioo]
-    constructor
-    · intro hr
-      obtain ⟨j,hj⟩ := exists_nat_gt r
-      exact ⟨j,hr,by linarith⟩
-    · rintro ⟨j,hj,-⟩
-      exact hj
-  have hdir : Directed (· ⊆ ·) (fun j : ℕ => Ioo (0:ℝ) ((j:ℝ)+1)) :=
-    Monotone.directed_le fun i j hij => Ioo_subset_Ioo_right (by exact_mod_cast Nat.succ_le_succ hij)
-  conv_lhs => rw [hR, setLIntegral_iUnion_of_directed _ hdir]
-  refine iSup_le fun j => ?_
-  have hd := (hg.continuous_deriv (by norm_num)).norm.pow 2
-  have hi : IntegrableOn (fun r => ‖deriv g r‖^2) (Ioo 0 ((j:ℝ)+1)) :=
-    (hd.continuousOn.integrableOn_compact isCompact_Icc).mono_set Ioo_subset_Icc_self
-  refine (hardy_one_dim (by positivity : (0:ℝ)<j+1) hg.continuous.continuousOn h0
-    (fun r _ => (hg.differentiable (by norm_num) r).hasDerivAt) hi).trans ?_
-  exact mul_le_mul_right (lintegral_mono_set Ioo_subset_Ioi_self) _
-
-/-- Above the ordinary Hardy threshold one can take one further step on a smooth component
-vanishing at the origin. The radial exponents on the ray are exactly -2 and zero. -/
-theorem hilbert_hardy_vanishing_step (m : ℕ)
-    {f : EuclideanSpace ℝ (Fin (m+1)) → H} (hf : ContDiff ℝ 1 f) (h0 : f 0 = 0) :
-    ∫⁻ x, ENNReal.ofReal (‖f x‖ ^ 2 * ‖x‖ ^ (-((m:ℝ)+2))) ≤
-      4 * ∫⁻ x, ENNReal.ofReal ((∑ i, ‖fderiv ℝ f x (EuclideanSpace.single i (1:ℝ))‖^2) *
-          ‖x‖ ^ (-(m:ℝ))) := by
-  let E := Space (m+1)
-  let D : E → ℝ := fun x => ∑ i, ‖fderiv ℝ f x (EuclideanSpace.single i (1:ℝ))‖^2
-  have hD : Continuous D := continuous_finsetSum _ fun i _ =>
-    ((hf.continuous_fderiv (by norm_num)).clm_apply continuous_const).norm.pow 2
-  change _ ≤ 4 * ∫⁻ x, ENNReal.ofReal (D x * _)
-  rw [hardy_weight_polar m (-((m:ℝ)+2)) (F := fun x => ‖f x‖^2) (hf.continuous.norm.pow 2).measurable,
-      hardy_weight_polar m (-(m:ℝ)) hD.measurable, ← lintegral_const_mul' _ _ (by norm_num)]
-  refine lintegral_mono fun θ => ?_
-  let u : E := θ
-  have hu : ‖u‖ = 1 := mem_sphere_zero_iff_norm.mp θ.2
-  let g : ℝ → H := fun r => f (r • u)
-  have hg : ContDiff ℝ 1 g := hf.comp (contDiff_id.smul contDiff_const)
-  have h := hardy_from_zero hg (by simpa [g] using h0)
-  simp only [show (m:ℝ) + -((m:ℝ)+2) = -(2:ℝ) by ring, add_neg_cancel,
-    Real.rpow_zero, mul_one]
-  refine le_trans ?_ (h.trans (mul_le_mul_right (lintegral_mono fun r => ?_) _))
-  · refine le_of_eq (lintegral_congr_ae ?_)
-    filter_upwards [ae_restrict_mem measurableSet_Ioi] with r (hr : 0 < r)
-    simp [g, Real.rpow_neg hr.le, div_eq_mul_inv, u]
-  · have hder : deriv g r = fderiv ℝ f (r • u) u := by
-      simpa [g, Function.comp_def] using
-        (((hf.differentiable (by norm_num) _).hasFDerivAt).comp_hasDerivAt r
-          ((hasDerivAt_id r).smul_const u)).deriv
-    rw [hder]
-    exact ENNReal.ofReal_le_ofReal (cartesian_dir_sq_le _ _ hu)
 
 end ThermalCrystals.Ground

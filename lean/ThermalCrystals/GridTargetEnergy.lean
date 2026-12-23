@@ -1,17 +1,17 @@
-import ThermalCrystals.GridH1Calculus
-import ThermalCrystals.GridFejerInterface
+module
 
-/-!
-# Fourier energy bounds for bounded densities with integrable Laplacian
+public import ThermalCrystals.GridH1Calculus
+public import ThermalCrystals.ApproxFejer
+public import ThermalCrystals.FourierCoefficients
 
-The positive Fejer approximation justifies testing the distributional Laplacian by
-the density. This supplies a target-class H¹ estimate for the feasibility witness.
--/
+/-! A bounded density with integrable Laplacian is in `H¹`, and so is its square root if the
+density has a positive lower bound. The bounds depend only on the lattice, the density bounds and
+an `Lᵖ` norm of the Laplacian. -/
 
 open MeasureTheory Filter Topology Complex
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.GridMinimizer
 
@@ -22,14 +22,8 @@ theorem coeff_real_neg (ρ : Cell → ℝ) (n : Fin 3 → ℤ) :
   exact Eventually.of_forall fun θ => by
     simp only [neg_neg, UnitAddTorus.mFourier_neg, map_mul, conj_conj, conj_ofReal]
 
-theorem lapSymbol_neg (L : Lattice) (n : Fin 3 → ℤ) : L.lapSymbol (-n) = L.lapSymbol n := by
-  have hmom : L.momentum 0 (-n) = -L.momentum 0 n := by
-    funext i
-    simp [Lattice.momentum, Matrix.mulVec, dotProduct, Finset.sum_neg_distrib]
-  simp [Lattice.lapSymbol, Lattice.kin, hmom]
-
-/-- The kinetic Fourier sum controls the H¹ sum, with the lattice coercivity constant
-and the low-frequency L² contribution displayed explicitly. -/
+/-- The `L²` norm and the kinetic Fourier sum together bound the `H¹` norm, with an explicit
+constant. -/
 theorem memH1_of_kinetic_summable (L : Lattice) {f : Cell → ℂ} (hf : MemLp f 2 μcell)
     (hk : Summable (fun n : Fin 3 → ℤ => L.kin 0 n * ‖coeff f n‖ ^ 2)) :
     MemH1 f ∧
@@ -53,8 +47,8 @@ theorem memH1_of_kinetic_summable (L : Lattice) {f : Cell → ℂ} (hf : MemLp f
   simpa only [Summable.tsum_add ((parseval hf).summable.mul_left 7)
     (hk.mul_left (kinCoercConst L)⁻¹), tsum_mul_left, (parseval hf).tsum_eq] using ht
 
-/-- Integration against a finite Fourier polynomial, with all integrability and
-finite-support conditions carried explicitly. -/
+/-- Parseval's identity for a trigonometric polynomial obtained from `ρ` by multiplying its
+Fourier coefficients by finitely many weights. -/
 theorem finite_fourier_test (ρ g φ : Cell → ℝ)
     (hg : Integrable g μcell)
     (w : (Fin 3 → ℤ) → ℝ) (hw : (Function.support w).Finite)
@@ -102,8 +96,9 @@ theorem finite_fourier_test (ρ g φ : Cell → ℝ)
       rw [hz n hn]
       simp
 
+/-- Testing `Δρ` against such a polynomial gives `-2` times the weighted kinetic sum of `ρ`. -/
 theorem finite_laplacian_energy (L : Lattice) (ρ g φ : Cell → ℝ)
-    (hlap : IsLaplacian L ρ g) (hφg : Integrable (fun θ => φ θ * g θ) μcell)
+    (hlap : IsLaplacian L ρ g)
     (w : (Fin 3 → ℤ) → ℝ) (hw : (Function.support w).Finite)
     (hφ : ∀ θ, (φ θ : ℂ) = ∑' n : Fin 3 → ℤ,
       ((w n : ℂ) * coeff (fun x => (ρ x : ℂ)) n) * UnitAddTorus.mFourier n θ) :
@@ -143,15 +138,15 @@ theorem finite_laplacian_energy (L : Lattice) (ρ g φ : Cell → ℝ)
       ring
     _ = _ := tsum_mul_left
 
-/-- A bounded real density with integrable distributional Laplacian has finite
-Fourier kinetic energy, bounded using only the density bound and Laplacian L¹ norm. -/
+/-- If `|ρ| ≤ M`, the kinetic Fourier sum of `ρ` is at most `(M / 2) ‖Δρ‖₁`. The Laplacian is
+tested against Fejér means of `ρ`. -/
 theorem laplacian_kinetic_bound (L : Lattice) (ρ g : Cell → ℝ)
     (hlap : IsLaplacian L ρ g) {M : ℝ}
     (hρ : ∀ᵐ θ ∂μcell, |ρ θ| ≤ M) :
     Summable (fun n : Fin 3 → ℤ => L.kin 0 n * ‖coeff (fun θ => (ρ θ : ℂ)) n‖ ^ 2) ∧
       (∑' n : Fin 3 → ℤ, L.kin 0 n * ‖coeff (fun θ => (ρ θ : ℂ)) n‖ ^ 2) ≤
         (M / 2) * (∫ θ, |g θ| ∂μcell) := by
-  obtain ⟨w, hw, hwlim, hwsupp, hpoly, _⟩ := fejer_spectral_weights
+  obtain ⟨w, hw, hwlim, hwsupp, hpoly⟩ := fejer_spectral_weights
   have hρlo : ∀ᵐ θ ∂μcell, -M ≤ ρ θ := hρ.mono fun θ hθ => (abs_le.mp hθ).1
   have hρhi : ∀ᵐ θ ∂μcell, ρ θ ≤ M := hρ.mono fun θ hθ => (abs_le.mp hθ).2
   have hgj : Integrable (fun θ => |g θ|) μcell := by
@@ -167,7 +162,7 @@ theorem laplacian_kinetic_bound (L : Lattice) (ρ g : Cell → ℝ)
         (Eventually.of_forall fun θ => by simpa only [Real.norm_eq_abs] using hφb θ)
     have hφgabs : Integrable (fun θ => |fejerMean j ρ θ * g θ|) μcell := by
       simpa only [Real.norm_eq_abs] using hφg.norm
-    have he := finite_laplacian_energy L ρ g (fejerMean j ρ) hlap hφg (w j) (hwsupp j)
+    have he := finite_laplacian_energy L ρ g (fejerMean j ρ) hlap (w j) (hwsupp j)
       (hpoly j ρ hlap.1)
     refine ⟨he.1, ?_⟩
     have hb : -(∫ θ, fejerMean j ρ θ * g θ ∂μcell) ≤ M * (∫ θ, |g θ| ∂μcell) := by
@@ -200,8 +195,9 @@ theorem laplacian_kinetic_bound (L : Lattice) (ρ g : Cell → ℝ)
     mul_nonneg (kin_nonneg L 0 n) (sq_nonneg _)
   exact ⟨summable_of_sum_le hn hfin, Real.tsum_le_of_sum_le hn hfin⟩
 
+/-- A bounded density with integrable Laplacian is in `H¹`, with an explicit bound. -/
 theorem bounded_laplacian_memH1 (L : Lattice) (ρ g : Cell → ℝ)
-    (hlap : IsLaplacian L ρ g) {M : ℝ} (hM : 0 ≤ M)
+    (hlap : IsLaplacian L ρ g) {M : ℝ}
     (hρ : ∀ᵐ θ ∂μcell, |ρ θ| ≤ M) :
     MemH1 (fun θ => (ρ θ : ℂ)) ∧
       (∑' n : Fin 3 → ℤ, (1 + ∑ a : Fin 3, (n a : ℝ) ^ 2) *
@@ -225,8 +221,7 @@ theorem bounded_laplacian_memH1 (L : Lattice) (ρ g : Cell → ℝ)
   exact add_le_add (mul_le_mul_of_nonneg_left hmass (by norm_num))
     (mul_le_mul_of_nonneg_left hk.2 (inv_nonneg.mpr (kinCoercConst_pos L).le))
 
-/-- On the probability cell, an Lᵖ bound with p>1 bounds the Laplacian's L¹ norm.
-The absolute value allows arbitrary real K in the fixed node statement. -/
+/-- On the cell, which has measure one, an `Lᵖ` bound with `p > 1` bounds the `L¹` norm. -/
 theorem integral_abs_le_of_eLpNorm {g : Cell → ℝ} (hg : Integrable g μcell)
     {p K : ℝ} (hp : 1 < p) (hK : eLpNorm g (ENNReal.ofReal p) μcell ≤ ENNReal.ofReal K) :
     (∫ θ, |g θ| ∂μcell) ≤ |K| := by
@@ -241,8 +236,7 @@ theorem integral_abs_le_of_eLpNorm {g : Cell → ℝ} (hg : Integrable g μcell)
   simpa only [ENNReal.toReal_ofReal (abs_nonneg K)] using
     ENNReal.toReal_mono ENNReal.ofReal_ne_top he
 
-/-- Class-uniform H¹ size of a bounded target, with no smoothness constant hidden in
-the bound. Only L, M and the prescribed Laplacian Lᵖ bound enter. -/
+/-- The `H¹` bound for a bounded density in terms of an `Lᵖ` bound for its Laplacian, `p > 1`. -/
 theorem target_h1_bound (L : Lattice) (ρ g : Cell → ℝ) (hlap : IsLaplacian L ρ g)
     {M p K : ℝ} (hM : 0 ≤ M) (hρ : ∀ᵐ θ ∂μcell, |ρ θ| ≤ M) (hp : 1 < p)
     (hK : eLpNorm g (ENNReal.ofReal p) μcell ≤ ENNReal.ofReal K) :
@@ -250,12 +244,13 @@ theorem target_h1_bound (L : Lattice) (ρ g : Cell → ℝ) (hlap : IsLaplacian 
       (∑' n : Fin 3 → ℤ, (1 + ∑ a : Fin 3, (n a : ℝ) ^ 2) *
         ‖coeff (fun θ => (ρ θ : ℂ)) n‖ ^ 2) ≤
         7 * M ^ 2 + (kinCoercConst L)⁻¹ * ((M / 2) * |K|) := by
-  have hh := bounded_laplacian_memH1 L ρ g hlap hM hρ
+  have hh := bounded_laplacian_memH1 L ρ g hlap hρ
   refine ⟨hh.1, hh.2.trans ?_⟩
   apply add_le_add le_rfl
   apply mul_le_mul_of_nonneg_left _ (inv_nonneg.mpr (kinCoercConst_pos L).le)
   exact mul_le_mul_of_nonneg_left (integral_abs_le_of_eLpNorm hlap.2.1 hp hK) (by positivity)
 
+/-- The squared `H¹` norm is the squared `L²` norm plus the squared derivative norms. -/
 theorem h1_size_split {f : Cell → ℂ} (hf : MemH1 f) :
     (∑' n : Fin 3 → ℤ, (1 + ∑ a : Fin 3, (n a : ℝ) ^ 2) * ‖coeff f n‖ ^ 2) =
       (∫ θ, ‖f θ‖ ^ 2 ∂μcell) +
@@ -271,8 +266,8 @@ theorem h1_size_split {f : Cell → ℂ} (hf : MemH1 f) :
       rw [Summable.tsum_add (parseval hf.1).summable hs, (parseval hf.1).tsum_eq,
         Summable.tsum_finsetSum (fun a _ => axis_summable hf a)]
 
-/-- The square-root target has a class-uniform H¹ size, without any hidden bound on
-the smooth representative's derivatives. -/
+/-- The corresponding `H¹` bound for the square root of a density with values in `[m, M]`, `m >
+0`. -/
 theorem target_root_h1_bound (L : Lattice) (ρ g : Cell → ℝ) (hlap : IsLaplacian L ρ g)
     {m M p K : ℝ} (hm : 0 < m) (hρ : ∀ θ, m ≤ ρ θ ∧ ρ θ ≤ M) (hp : 1 < p)
     (hK : eLpNorm g (ENNReal.ofReal p) μcell ≤ ENNReal.ofReal K) :
@@ -311,22 +306,5 @@ theorem target_root_h1_bound (L : Lattice) (ρ g : Cell → ℝ) (hlap : IsLapla
     _ ≤ _ := by
       rw [← Finset.mul_sum]
       exact add_le_add le_rfl (mul_le_mul_of_nonneg_left (hDir.trans hh.2) (by positivity))
-
-/-- Positive bounded profiles with integrable Laplacian have actual faithful capped
-density-matrix witnesses with finite kinetic energy in every reduced fibre. -/
-theorem profile_density_witness (L : Lattice) (ρ g : Cell → ℝ) (hlap : IsLaplacian L ρ g)
-    {m M : ℝ} (hm : 0 < m) (hρ : ∀ θ, m ≤ ρ θ ∧ ρ θ ≤ M) :
-    ∃ γ : DensityMatrix, γ.density =ᵐ[μcell] ρ ∧
-      (∀ κ ∈ BZ, γ.FiniteKinetic L κ) ∧ (∀ i, 0 < γ.n i ∧ γ.n i < 1) ∧
-      Function.Injective γ.operator ∧ γ.trace = ∫ θ, ρ θ ∂μcell := by
-  have hM : 0 < M := hm.trans_le ((hρ 0).1.trans (hρ 0).2)
-  have hρabs : ∀ᵐ θ ∂μcell, |ρ θ| ≤ M := Eventually.of_forall fun θ => by
-    rw [abs_of_nonneg (hm.le.trans (hρ θ).1)]
-    exact (hρ θ).2
-  have hh := bounded_laplacian_memH1 L ρ g hlap hM.le hρabs
-  have hr := (sqrt_memH1 hh.1 hlap.1.aestronglyMeasurable hm
-    (fun θ => (hρ θ).1) (fun θ => (hρ θ).2)).1
-  exact exists_finiteKinetic_density L (fun θ => hm.trans_le (hρ θ).1)
-    hlap.1.aestronglyMeasurable hM (fun θ => (hρ θ).2) hr
 
 end ThermalCrystals.GridMinimizer

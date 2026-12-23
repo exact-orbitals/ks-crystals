@@ -1,38 +1,29 @@
-import ThermalCrystals.GibbsFarField
-import ThermalCrystals.PhysicalSpectatorRelocationSplit
-import ThermalCrystals.GibbsShortRangeLocalization
-import ThermalCrystals.PhysicalCanonicalFieldOfWeyl
-import ThermalCrystals.NewtonShellLaw
-import ThermalCrystals.SharedWardShortPairAssembly
+module
 
-/-! # The collar far-field cost
+public import ThermalCrystals.GibbsFarField
+public import ThermalCrystals.SpectatorTransferSplit
+public import ThermalCrystals.GibbsShortRangeLocalization
+public import ThermalCrystals.GibbsLocalField
+public import ThermalCrystals.NewtonShellLaw
+public import ThermalCrystals.ForceBalanceShortForceBound
+public import ThermalCrystals.CountReplacementCoulomb
 
-`CollarFarFieldCost` (piece 2 of the collar relocation cost) is proved from
-the shared far-field oscillation bound `doubleSmear_oscillation_sq`, the
-unweighted uniform collar field energy `UniformGibbsCollarEnergy` and the
-collar damping.
+/-! The far part of the cost of moving one electron out of a collar. Away from its pole the Green
+function is the doubly smeared kernel minus a constant. The far potential therefore differs from the
+potential `Ψ` of the whole configuration by finitely many nuclei and by the electrons in the window,
+whose number the weight controls. The oscillation of `Ψ` is bounded by the local field energy. -/
 
-Away from the pole, the bare Green function is the doubly smeared kernel
-`K_η` minus a constant (`green_far_ae`), so the remote potential differs from
-the full doubly smeared potential `Ψ` of the configuration only by the
-sources in the near window. Those are finitely many nuclei (a uniformly
-bounded charge) and the electrons in the window, whose count the damping
-absorbs. The oscillation of `Ψ` is bounded by the local field energy.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Filter Metric
 open scoped ENNReal ContDiff
 
-namespace ThermalCrystals.PhysicalBoundary
-open PhysicalSpectator AdjointCoulomb
-
-private abbrev Tag := Cell × Fin 2
+namespace ThermalCrystals.Interacting
+open Spectator AdjointCoulomb
 
 /-! ## The full doubly smeared potential in every particle sector -/
 
-/-- The doubly smeared potential `Σ Z K(θ - R) - Σ_j K(θ - x_j)` of a
-configuration with any number of electrons. -/
+/-- The potential `Σ Z K(θ - R) - Σⱼ K(θ - xⱼ)` of the nuclei and of `N` electrons, for a kernel
+`K`. -/
 def farFullPot {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) (K : Cell → ℝ) {N : ℕ}
     (q : SectorConfig N) (θ : Cell) : ℝ :=
   relocAllNuclear M l hl K θ - ∑ j, K (θ - (q j).1)
@@ -50,14 +41,14 @@ theorem doubleSmearPotential_chargeList {Λ : Lattice} {M : NeutralMotif Λ} {l 
       farFullPot M l hl (symmetricSmearPair (Λ.supercell l hl) G η) q θ := by
   classical
   let _ := M.fintypeSite
-  simp [doubleSmearPotential, chargeList, farFullPot, relocAllNuclear, relocNucleus, List.map_ofFn,
+  simp [doubleSmearPotential, chargeList, farFullPot, relocAllNuclear, nucleusCell, List.map_ofFn,
     List.sum_ofFn, Finset.sum_map_toList, Fintype.sum_prod_type, Function.comp_def]
   ring
 
 /-- Total nuclear charge in a window. -/
 def nearNuclearCharge {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) (U : Set Cell) : ℝ := by
   letI := M.fintypeSite
-  exact ∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (fun _ => M.charge a) (relocNucleus M l hl j a)
+  exact ∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (fun _ => M.charge a) (nucleusCell M l hl j a)
 
 theorem nearNuclearCharge_nonneg {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) (U : Set Cell) :
     0 ≤ nearNuclearCharge M l hl U := by
@@ -67,24 +58,23 @@ theorem nearNuclearCharge_nonneg {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) 
 
 /-! ## The far piece against the full potential -/
 
-/-- **Pointwise far-piece bound.** Where the bare Green function equals
-`K - m` on all remote differences, the far piece differs from the
-oscillation of the full doubly smeared potential by at most `L` per near
-source (nuclear charge, spectators in the window and the moved electron). -/
+/-- If the Green function is `K - m` at all differences outside the window, the far part of the
+cost differs from the oscillation of the full potential by at most `L` for each source in the
+window and for the moved electron. -/
 theorem farPiece_abs_le {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) {n : ℕ}
-    (G K : Cell → ℝ) (heven : ∀ d, K (-d) = K d) (m : ℝ) (U : Set Cell) (x₀ : Tag)
+    (G K : Cell → ℝ) (heven : ∀ d, K (-d) = K d) (m : ℝ) (U : Set Cell) (x₀ : SpaceSpin)
     (p : SectorConfig (n+1)) {L : ℝ}
     (he : ∀ k : Fin n, (p k.succ).1 ∉ U →
       G ((p k.succ).1 - x₀.1) = K ((p k.succ).1 - x₀.1) - m ∧
         G ((p k.succ).1 - (p 0).1) = K ((p k.succ).1 - (p 0).1) - m)
-    (hn : ∀ j a, relocNucleus M l hl j a ∉ U →
-      G (x₀.1 - relocNucleus M l hl j a) = K (x₀.1 - relocNucleus M l hl j a) - m ∧
-        G ((p 0).1 - relocNucleus M l hl j a) = K ((p 0).1 - relocNucleus M l hl j a) - m)
+    (hn : ∀ j a, nucleusCell M l hl j a ∉ U →
+      G (x₀.1 - nucleusCell M l hl j a) = K (x₀.1 - nucleusCell M l hl j a) - m ∧
+        G ((p 0).1 - nucleusCell M l hl j a) = K ((p 0).1 - nucleusCell M l hl j a) - m)
     (hL : ∀ θ ∈ U, |K (x₀.1 - θ) - K ((p 0).1 - θ)| ≤ L)
     (hL₀ : |K (x₀.1 - (p 0).1) - K 0| ≤ L) :
     |relocFarPiece G (relocWindowNuclear M l hl G Uᶜ) U n x₀ (p 0) (p ∘ Fin.succ)| ≤
       |farFullPot M l hl K p x₀.1 - farFullPot M l hl K p (p 0).1| +
-        L * (nearNuclearCharge M l hl U + tagCount U (p ∘ Fin.succ) + 1) := by
+        L * (nearNuclearCharge M l hl U + electronCountNat U (p ∘ Fin.succ) + 1) := by
   classical
   let _ := M.fintypeSite
   set t := (p 0).1 with ht
@@ -100,19 +90,19 @@ theorem farPiece_abs_le {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 �
       rw [h1, h2, ← heven (x₀.1 - _), ← heven (t - _), neg_sub, neg_sub]
       ring
   have hnuc : relocWindowNuclear M l hl G Uᶜ x₀.1 - relocWindowNuclear M l hl G Uᶜ t =
-      ∑ j : Fin 3 → Fin l, ∑ a : M.Site, Uᶜ.indicator (g j a) (relocNucleus M l hl j a) := by
+      ∑ j : Fin 3 → Fin l, ∑ a : M.Site, Uᶜ.indicator (g j a) (nucleusCell M l hl j a) := by
     unfold relocWindowNuclear
     simp only [← Finset.sum_sub_distrib]
     refine Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun a _ => ?_
-    by_cases hk : relocNucleus M l hl j a ∈ U
+    by_cases hk : nucleusCell M l hl j a ∈ U
     · simp [hk]
     · obtain ⟨h1, h2⟩ := hn j a hk
-      simp only [Set.indicator_of_mem (show relocNucleus M l hl j a ∈ Uᶜ from hk), g]
+      simp only [Set.indicator_of_mem (show nucleusCell M l hl j a ∈ Uᶜ from hk), g]
       rw [h1, h2]
       ring
   have hfull : farFullPot M l hl K p x₀.1 - farFullPot M l hl K p t =
-      (∑ j : Fin 3 → Fin l, ∑ a : M.Site, (U.indicator (g j a) (relocNucleus M l hl j a) +
-          Uᶜ.indicator (g j a) (relocNucleus M l hl j a))) -
+      (∑ j : Fin 3 → Fin l, ∑ a : M.Site, (U.indicator (g j a) (nucleusCell M l hl j a) +
+          Uᶜ.indicator (g j a) (nucleusCell M l hl j a))) -
         ((K (x₀.1 - t) - K 0) + ∑ k : Fin n, (U.indicator f (p k.succ).1 + Uᶜ.indicator f (p k.succ).1)) := by
     unfold farFullPot relocAllNuclear
     simp only [Set.indicator_self_add_compl_apply, Fin.sum_univ_succ, g, f, mul_sub,
@@ -120,70 +110,65 @@ theorem farPiece_abs_le {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 �
     ring
   have hid : relocFarPiece G (relocWindowNuclear M l hl G Uᶜ) U n x₀ (p 0) (p ∘ Fin.succ) =
       -(farFullPot M l hl K p x₀.1 - farFullPot M l hl K p t) +
-        (∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (relocNucleus M l hl j a)) -
+        (∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (nucleusCell M l hl j a)) -
         (K (x₀.1 - t) - K 0) - ∑ k : Fin n, U.indicator f (p k.succ).1 := by
     unfold relocFarPiece
     rw [hpair, hnuc, hfull]
     simp only [Finset.sum_add_distrib]
     ring
-  have bN : |∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (relocNucleus M l hl j a)| ≤
+  have bN : |∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (nucleusCell M l hl j a)| ≤
       L * nearNuclearCharge M l hl U := by
     unfold nearNuclearCharge
     rw [Finset.mul_sum]
     refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => ?_)
     rw [Finset.mul_sum]
     refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun a _ => ?_)
-    by_cases hk : relocNucleus M l hl j a ∈ U
+    by_cases hk : nucleusCell M l hl j a ∈ U
     · simp only [Set.indicator_of_mem hk, g, abs_mul, abs_of_pos (M.charge_pos a)]
       rw [mul_comm L]
       exact mul_le_mul_of_nonneg_left (hL _ hk) (M.charge_pos a).le
     · simp [hk]
-  have bE : |∑ k : Fin n, U.indicator f (p k.succ).1| ≤ L * tagCount U (p ∘ Fin.succ) := by
-    rw [tagCount_eq_sum, Finset.mul_sum]
+  have bE : |∑ k : Fin n, U.indicator f (p k.succ).1| ≤ L * electronCountNat U (p ∘ Fin.succ) := by
+    rw [electronCountNat_eq_sum, Finset.mul_sum]
     refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun k _ => ?_)
     by_cases hk : (p k.succ).1 ∈ U
     · simpa [Function.comp_apply, hk, f] using hL _ hk
     · simp [Function.comp_apply, hk]
   rw [hid]
   calc _ ≤ |farFullPot M l hl K p x₀.1 - farFullPot M l hl K p t| +
-        |∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (relocNucleus M l hl j a)| +
+        |∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (nucleusCell M l hl j a)| +
         |K (x₀.1 - t) - K 0| + |∑ k : Fin n, U.indicator f (p k.succ).1| := by
         have := abs_sub (-(farFullPot M l hl K p x₀.1 - farFullPot M l hl K p t) +
-          (∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (relocNucleus M l hl j a)) -
+          (∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (nucleusCell M l hl j a)) -
           (K (x₀.1 - t) - K 0)) (∑ k : Fin n, U.indicator f (p k.succ).1)
         have := abs_sub (-(farFullPot M l hl K p x₀.1 - farFullPot M l hl K p t) +
-          (∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (relocNucleus M l hl j a)))
+          (∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (nucleusCell M l hl j a)))
           (K (x₀.1 - t) - K 0)
         have := abs_add_le (-(farFullPot M l hl K p x₀.1 - farFullPot M l hl K p t))
-          (∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (relocNucleus M l hl j a))
+          (∑ j : Fin 3 → Fin l, ∑ a : M.Site, U.indicator (g j a) (nucleusCell M l hl j a))
         rw [abs_neg] at this
         linarith
     _ ≤ _ := by nlinarith [bN, bE, hL₀]
 
 /-! ## Counting and damping -/
 
-theorem tagCount_comp_equiv (U : Set Cell) {N N' : ℕ} (q : SectorConfig N) (σ : Fin N' ≃ Fin N) :
-    tagCount U (q ∘ σ) = tagCount U q := by
-  have h : (tagCount U (q ∘ σ) : ℝ) = tagCount U q := by
-    rw [tagCount_eq_sum, tagCount_eq_sum]
+theorem electronCountNat_comp_equiv (U : Set Cell) {N N' : ℕ} (q : SectorConfig N) (σ : Fin N' ≃ Fin N) :
+    electronCountNat U (q ∘ σ) = electronCountNat U q := by
+  have h : (electronCountNat U (q ∘ σ) : ℝ) = electronCountNat U q := by
+    rw [electronCountNat_eq_sum, electronCountNat_eq_sum]
     exact Equiv.sum_comp σ (fun k => U.indicator (fun _ => (1:ℝ)) (q k).1)
   exact_mod_cast h
 
-theorem tagCount_succ (U : Set Cell) {n : ℕ} (p : SectorConfig (n+1)) :
-    (tagCount U p : ℝ) = U.indicator (fun _ => (1:ℝ)) (p 0).1 + tagCount U (p ∘ Fin.succ) := by
-  rw [tagCount_eq_sum, tagCount_eq_sum, Fin.sum_univ_succ]
-  rfl
-
-theorem tagCount_mono' {K U : Set Cell} (h : K ⊆ U) {n : ℕ} (y : SectorConfig n) :
-    (tagCount K y : ℝ) ≤ tagCount U y := by
-  rw [tagCount_eq_sum, tagCount_eq_sum]
+theorem electronCountNat_mono' {K U : Set Cell} (h : K ⊆ U) {n : ℕ} (y : SectorConfig n) :
+    (electronCountNat K y : ℝ) ≤ electronCountNat U y := by
+  rw [electronCountNat_eq_sum, electronCountNat_eq_sum]
   exact Finset.sum_le_sum fun k _ => Set.indicator_le_indicator_of_subset h (fun _ => zero_le_one) _
 
 theorem cellWeight_sq_le {ε δ : ℝ} (hε : 0 ≤ ε) (hδ : 0 ≤ δ) {c : Cell → ℝ} {U : Set Cell}
     (hc0 : ∀ θ, 0 ≤ c θ) (hcU : ∀ θ ∈ U, δ ≤ c θ) {n : ℕ} (y : SectorConfig n) :
-    cellWeight ε c y ^ 2 ≤ Real.exp (-(2*ε*δ^4) * tagCount U y) := by
+    cellWeight ε c y ^ 2 ≤ Real.exp (-(2*ε*δ^4) * electronCountNat U y) := by
   unfold cellWeight
-  rw [← Real.exp_nat_mul, Real.exp_le_exp, tagCount_eq_sum, Finset.mul_sum]
+  rw [← Real.exp_nat_mul, Real.exp_le_exp, electronCountNat_eq_sum, Finset.mul_sum]
   have hs : ∑ i, δ^4 * U.indicator (fun _ => (1:ℝ)) (y i).1 ≤ ∑ i, c (y i).1 ^ 4 := by
     refine Finset.sum_le_sum fun i _ => ?_
     by_cases hi : (y i).1 ∈ U
@@ -205,15 +190,15 @@ theorem pow_four_exp_bound {b : ℝ} (hb : 0 < b) {x : ℝ} (hx : 0 ≤ x) :
     div_le_iff₀ (Real.exp_pos _)]
   linarith
 
-/-- **Damped sector bound.** If every far-piece value at a removed electron in
-`E` is at most `D₀ + L(Z + n_U + 1)`, the damped piece cost is bounded by
-`24e^b/b⁴·(2D₀² + 2L²(Z+1)²)`, with `b = 2εδ⁴`. -/
-theorem relocPieceCostAll_damped_le {N : ℕ} (P : (n : ℕ) → Tag → Tag → SectorConfig n → ℝ)
+/-- If the far part of the cost is at most `D₀ + L (Z + n_U + 1)`, where `n_U` is the number of
+electrons in `U`, then the weighted cost is at most `24 e^b / b⁴ (2 D₀² + 2 L² (Z + 1)²)` with `b
+= 2 ε δ⁴`. -/
+theorem relocPieceCostAll_damped_le {N : ℕ} (P : (n : ℕ) → SpaceSpin → SpaceSpin → SectorConfig n → ℝ)
     {E Kset U : Set Cell} (hEU : E ⊆ U) (hKU : Kset ⊆ U) {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
-    {c : Cell → ℝ} (hc0 : ∀ θ, 0 ≤ c θ) (hcU : ∀ θ ∈ U, δ ≤ c θ) (x₀ : Tag) (q : SectorConfig N)
+    {c : Cell → ℝ} (hc0 : ∀ θ, 0 ≤ c θ) (hcU : ∀ θ ∈ U, δ ≤ c θ) (x₀ : SpaceSpin) (q : SectorConfig N)
     {D₀ L Z : ℝ} (hZ : 0 ≤ Z)
     (hP : ∀ (n : ℕ) (σ : Fin (n+1) ≃ Fin N), ((q ∘ σ) 0).1 ∈ E →
-      |P n x₀ ((q ∘ σ) 0) ((q ∘ σ) ∘ Fin.succ)| ≤ D₀ + L * (Z + tagCount U ((q ∘ σ) ∘ Fin.succ) + 1)) :
+      |P n x₀ ((q ∘ σ) 0) ((q ∘ σ) ∘ Fin.succ)| ≤ D₀ + L * (Z + electronCountNat U ((q ∘ σ) ∘ Fin.succ) + 1)) :
     relocPieceCostAll P E Kset ε c x₀ q ≤
       ENNReal.ofReal (Real.exp (2*ε*δ^4) * (24 / (2*ε*δ^4)^4) * (2*D₀^2 + 2*L^2*(Z+1)^2)) := by
   cases N with
@@ -223,7 +208,7 @@ theorem relocPieceCostAll_damped_le {N : ℕ} (P : (n : ℕ) → Tag → Tag →
     have hb : 0 < b := by positivity
     set Q₀ := 2*D₀^2 + 2*L^2*(Z+1)^2
     have hQ : 0 ≤ Q₀ := by positivity
-    set m : ℝ := (tagCount U q : ℝ)
+    set m : ℝ := (electronCountNat U q : ℝ)
     have hm0 : 0 ≤ m := Nat.cast_nonneg _
     let X : ℝ := m^3 * Real.exp (-(b*(m-1))) * Q₀
     have term (i : Fin (n+1)) :
@@ -236,16 +221,16 @@ theorem relocPieceCostAll_damped_le {N : ℕ} (P : (n : ℕ) → Tag → Tag →
       by_cases hi : (q i).1 ∈ E
       · simp only [Set.indicator_of_mem hi, one_mul]
         apply ENNReal.ofReal_le_ofReal
-        set s : ℝ := (tagCount U (p ∘ Fin.succ) : ℝ)
+        set s : ℝ := (electronCountNat U (p ∘ Fin.succ) : ℝ)
         have hs0 : 0 ≤ s := Nat.cast_nonneg _
         have hsm : s + 1 = m := by
-          have h1 := tagCount_succ U p
+          have h1 := electronCountNat_split U p
           rw [p0, Set.indicator_of_mem (hEU hi)] at h1
-          have h2 : tagCount U p = tagCount U q := tagCount_comp_equiv U q (Equiv.swap 0 i)
+          have h2 : electronCountNat U p = electronCountNat U q := electronCountNat_comp_equiv U q (Equiv.swap 0 i)
           rw [h2] at h1
           change s + 1 = m
           linarith
-        have hK := tagCount_mono' hKU (p ∘ Fin.succ)
+        have hK := electronCountNat_mono' hKU (p ∘ Fin.succ)
         have hw := cellWeight_sq_le hε.le hδ.le hc0 hcU (p ∘ Fin.succ)
         rw [← hb_def] at hw
         have hP' := hP n (Equiv.swap 0 i) (by rw [← hp, p0]; exact hi)
@@ -262,8 +247,8 @@ theorem relocPieceCostAll_damped_le {N : ℕ} (P : (n : ℕ) → Tag → Tag →
           have h4 : D₀^2 ≤ (1+s)^2*D₀^2 := le_mul_of_one_le_left (sq_nonneg _) (by nlinarith)
           nlinarith [mul_le_mul_of_nonneg_left h3 (by positivity : (0:ℝ) ≤ 2*L^2)]
         have hwe : 0 ≤ cellWeight ε c (p ∘ Fin.succ) ^ 2 := sq_nonneg _
-        have hK' : 1 + (tagCount Kset (p ∘ Fin.succ) : ℝ) ≤ 1 + s := by linarith
-        calc (1 + (tagCount Kset (p ∘ Fin.succ) : ℝ)) * cellWeight ε c (p ∘ Fin.succ) ^ 2 *
+        have hK' : 1 + (electronCountNat Kset (p ∘ Fin.succ) : ℝ) ≤ 1 + s := by linarith
+        calc (1 + (electronCountNat Kset (p ∘ Fin.succ) : ℝ)) * cellWeight ε c (p ∘ Fin.succ) ^ 2 *
               (P n x₀ (q i) (p ∘ Fin.succ))^2
             ≤ (1 + s) * Real.exp (-b * s) * ((1+s)^2 * Q₀) := by
               apply mul_le_mul (mul_le_mul hK' hw hwe (by positivity)) hPsq (sq_nonneg _) (by positivity)
@@ -279,8 +264,8 @@ theorem relocPieceCostAll_damped_le {N : ℕ} (P : (n : ℕ) → Tag → Tag →
         by_cases hi : (q i).1 ∈ E <;> simp [hi]
       rw [this]
       apply ENNReal.ofReal_le_ofReal
-      change _ ≤ (tagCount U q : ℝ)
-      rw [tagCount_eq_sum]
+      change _ ≤ (electronCountNat U q : ℝ)
+      rw [electronCountNat_eq_sum]
       exact Finset.sum_le_sum fun k _ => Set.indicator_le_indicator_of_subset hEU (fun _ => zero_le_one) _
     change (∑ i : Fin (n+1), relocPieceTerm (P n) E Kset (cellWeight ε c) x₀ (q ∘ Equiv.swap 0 i)) ≤ _
     calc _ ≤ ∑ i : Fin (n+1), E.indicator (fun _ => (1:ℝ≥0∞)) (q i).1 * ENNReal.ofReal X :=
@@ -302,12 +287,8 @@ theorem relocPieceCostAll_damped_le {N : ℕ} (P : (n : ℕ) → Tag → Tag →
 
 /-! ## Window geometry -/
 
-theorem nearWindow_proj_sub (S : Lattice) (v w : Phys) :
-    greenProjection S (v - w) = greenProjection S v - greenProjection S w :=
-  eq_sub_of_add_eq (by rw [← projection_sum, sub_add_cancel])
-
-/-- A point outside the window of radius `ρ₁ + ρ₂` is at distance more than
-`ρ₂` from every point of the window of radius `ρ₁`, in both orders. -/
+/-- A point outside the window of radius `ρ₁ + ρ₂` has distance more than `ρ₂` from every point of
+the window of radius `ρ₁`. -/
 theorem far_of_window (S : Lattice) {ρ₁ ρ₂ : ℝ} {x y : Cell}
     (hx : x ∈ greenProjection S '' closedBall 0 ρ₁)
     (hy : y ∉ greenProjection S '' closedBall 0 (ρ₁ + ρ₂)) :
@@ -320,15 +301,15 @@ theorem far_of_window (S : Lattice) {ρ₁ ρ₂ : ℝ} {x y : Cell}
     apply hy
     refine ⟨v + w, ?_, ?_⟩
     · rw [mem_closedBall, dist_zero_right]; exact (norm_add_le _ _).trans (by linarith)
-    · rw [projection_sum, he]; abel
+    · rw [greenProjection_add, he]; abel
   · rintro ⟨w, hw, he⟩
     rw [mem_closedBall, dist_zero_right] at hw
     apply hy
     refine ⟨v - w, ?_, ?_⟩
     · rw [mem_closedBall, dist_zero_right]; exact (norm_sub_le _ _).trans (by linarith)
-    · rw [nearWindow_proj_sub, he]; abel
+    · rw [greenProjection_sub, he]; abel
 
-/-- The single-source drop on the windows: `L = 85AR²`. -/
+/-- Between points of the window of radius `3R`, the kernel changes by at most `85 A R²`. -/
 theorem window_drop (S : Lattice) {K : Cell → ℝ} {A R : ℝ} (hA : 0 ≤ A)
     (drop : ∀ v w : Phys, |K (greenProjection S v) - K (greenProjection S w)| ≤ A * (‖v‖^2 + ‖w‖^2))
     {x t : Cell} (hx : x ∈ greenProjection S '' closedBall 0 (3*R))
@@ -341,7 +322,7 @@ theorem window_drop (S : Lattice) {K : Cell → ℝ} {A R : ℝ} (hA : 0 ≤ A)
   constructor
   · rintro _ ⟨w, hw, rfl⟩
     rw [mem_closedBall, dist_zero_right] at hw
-    rw [← nearWindow_proj_sub, ← nearWindow_proj_sub]
+    rw [← greenProjection_sub, ← greenProjection_sub]
     refine (drop _ _).trans ?_
     have h1 : ‖v - w‖ ≤ 13/2*R := (norm_sub_le _ _).trans (by linarith)
     have h2 : ‖v' - w‖ ≤ 13/2*R := (norm_sub_le _ _).trans (by linarith)
@@ -350,15 +331,16 @@ theorem window_drop (S : Lattice) {K : Cell → ℝ} {A R : ℝ} (hA : 0 ≤ A)
     nlinarith
   · have h0 : (0:Cell) = greenProjection S 0 := by
       rw [greenProjection_eq]; change (0:Cell) = toCell (S.A⁻¹.mulVec 0); rw [Matrix.mulVec_zero]; rfl
-    rw [← nearWindow_proj_sub, h0]
+    rw [← greenProjection_sub, h0]
     refine (drop _ _).trans ?_
     have h1 : ‖v - v'‖ ≤ 6*R := (norm_sub_le _ _).trans (by linarith)
     have := pow_le_pow_left₀ (norm_nonneg _) h1 2
     simp only [norm_zero]
     nlinarith
 
-/-! ## The collar damping is uniformly positive on the near window -/
+/-! ## The collar function on the window -/
 
+/-- The collar function has a positive lower bound on the window, independent of the supercell. -/
 theorem collar_window_pos {R : ℝ} (hR : 0 < R) :
     ∃ δ > (0:ℝ), ∀ (S : Lattice), 4*R < greenInjectivityRadius S →
       ∀ θ ∈ collarNearWindow S R, δ ≤ collarField S (mul_pos two_pos hR) θ := by
@@ -383,16 +365,15 @@ theorem collar_window_pos {R : ℝ} (hR : 0 < R) :
 
 /-! ## The nuclear charge of the near window is uniformly bounded -/
 
-open private exists_radial_plateau from ThermalCrystals.GibbsShortRangeLocalization
-open private IntegerCoord integerCoord from ThermalCrystals.NeutralField
 
+/-- The nuclear charge in the window is bounded independently of the supercell. -/
 theorem nearNuclearCharge_bound {Λ : Lattice} (M : NeutralMotif Λ) {ρ : ℝ} (hρ : 0 < ρ) :
     ∃ Z ≥ (0:ℝ), ∀ l (hl : 1 ≤ l),
       nearNuclearCharge M l hl (greenProjection (Λ.supercell l hl) '' closedBall 0 ρ) ≤ Z := by
   classical
   let _ := M.fintypeSite
   obtain ⟨B, J, hJ, hB⟩ := exists_radial_plateau hρ
-  obtain ⟨C, hC, hbud⟩ := nuclear_cutoff_budget M B
+  obtain ⟨C, hC, hbud⟩ := nuclear_cutoff_bound M B
   refine ⟨J * C, by positivity, fun l hl => ?_⟩
   let S := Λ.supercell l hl
   have hper (θ : Cell) : 0 ≤ periodizedSmear S B.profile θ := by
@@ -418,7 +399,7 @@ theorem nearNuclearCharge_bound {Λ : Lattice} (M : NeutralMotif Λ) {ρ : ℝ} 
   unfold shortNuclearPotential at hb
   unfold nearNuclearCharge
   have key : (∑ j : Fin 3 → Fin l, ∑ a : M.Site,
-      (greenProjection S '' closedBall 0 ρ).indicator (fun _ => M.charge a) (relocNucleus M l hl j a)) ≤
+      (greenProjection S '' closedBall 0 ρ).indicator (fun _ => M.charge a) (nucleusCell M l hl j a)) ≤
       J * ∑ j : Fin 3 → Fin l, ∑ a : M.Site, M.charge a *
         periodizedSmear S B.profile (0 - toCell (toCoord S (M.nuclearPosition l j a))) := by
     rw [Finset.mul_sum]
@@ -426,7 +407,7 @@ theorem nearNuclearCharge_bound {Λ : Lattice} (M : NeutralMotif Λ) {ρ : ℝ} 
     rw [Finset.mul_sum]
     refine Finset.sum_le_sum fun a _ => ?_
     have hz := M.charge_pos a
-    by_cases hk : relocNucleus M l hl j a ∈ greenProjection S '' closedBall 0 ρ
+    by_cases hk : nucleusCell M l hl j a ∈ greenProjection S '' closedBall 0 ρ
     · rw [Set.indicator_of_mem hk]
       obtain ⟨w, hw, hwe⟩ := hk
       rw [mem_closedBall, dist_zero_right] at hw
@@ -440,42 +421,19 @@ theorem nearNuclearCharge_bound {Λ : Lattice} (M : NeutralMotif Λ) {ρ : ℝ} 
       exact mul_nonneg hJ.le (mul_nonneg hz.le (hper _))
   exact key.trans (mul_le_mul_of_nonneg_left hb hJ.le)
 
-/-! ## Almost every configuration sees the far kernel -/
+/-! ## Null sets of relative positions -/
 
-private theorem ff_tag_shift (S' : Lattice) (c : Cell) :
-    QuasiMeasurePreserving (fun x : Cell × Fin 2 => x.1 - c) (spaceSpinMeasure S') μcell := by
-  have h : MeasurePreserving (fun p : Cell => p + -c) μcell μcell := by
-    unfold μcell
-    exact measurePreserving_add_right _ _
-  have hp : QuasiMeasurePreserving Prod.fst (spaceSpinMeasure S') (cellMeasure S') :=
-    Measure.quasiMeasurePreserving_fst
-  have p : QuasiMeasurePreserving Prod.fst (spaceSpinMeasure S') μcell :=
-    ⟨measurable_fst.aemeasurable, hp.absolutelyContinuous.trans Measure.smul_absolutelyContinuous⟩
-  simpa only [sub_eq_add_neg, Function.comp_def] using h.quasiMeasurePreserving.comp p
-
-private theorem ff_tag_difference (S' : Lattice) {n : ℕ} (i j : Fin n) (hne : j ≠ i) :
-    QuasiMeasurePreserving (fun x : Fin n → Cell × Fin 2 => (x i).1 - (x j).1)
-      (fermionConfigMeasure S' n) μcell := by
-  cases n with
-  | zero => exact i.elim0
-  | succ n =>
-    obtain ⟨k,rfl⟩ := Fin.exists_succAbove_eq hne
-    let f := fun t : (Cell × Fin 2) × (Fin n → Cell × Fin 2) => t.1.1 - (t.2 k).1
-    have hf : QuasiMeasurePreserving f ((spaceSpinMeasure S').prod (fermionConfigMeasure S' n)) μcell :=
-      QuasiMeasurePreserving.prod_of_left (by fun_prop) (ae_of_all _ fun y => ff_tag_shift S' (y k).1)
-    exact hf.comp (measurePreserving_piFinSuccAbove (fun _ : Fin (n+1) => spaceSpinMeasure S') i).quasiMeasurePreserving
-
-/-- Almost every configuration has every remote difference off the
-exceptional null set of a property that holds `μcell`-a.e. -/
+/-- A property that holds almost everywhere on the cell holds at all relative positions of almost
+every configuration. -/
 theorem ae_config_far {S' : Lattice} {n : ℕ} {P : Cell → Prop} (hP : ∀ᵐ d ∂μcell, P d) (x₀ : Cell)
     (R : Finset Cell) :
     ∀ᵐ q ∂fermionConfigMeasure S' n, (∀ i k, k ≠ i → P ((q k).1 - x₀) ∧ P ((q k).1 - (q i).1)) ∧
       ∀ i, ∀ z ∈ R, P ((q i).1 - z) := by
   have h1 (k : Fin n) (c : Cell) : ∀ᵐ q ∂fermionConfigMeasure S' n, P ((q k).1 - c) :=
-    ((ff_tag_shift S' c).comp (Measure.quasiMeasurePreserving_eval
+    ((quasiMeasurePreserving_position_sub S' c).comp (Measure.quasiMeasurePreserving_eval
       (fun _ : Fin n => spaceSpinMeasure S') k)).ae hP
   have h2 (i k : Fin n) (hk : k ≠ i) : ∀ᵐ q ∂fermionConfigMeasure S' n, P ((q k).1 - (q i).1) :=
-    (ff_tag_difference S' k i (Ne.symm hk)).ae hP
+    (quasiMeasurePreserving_pair_difference S' k i (Ne.symm hk)).ae hP
   refine (ae_all_iff.2 fun i => ae_all_iff.2 fun k => ?_).and (ae_all_iff.2 fun i => ?_)
   · by_cases hk : k = i
     · exact ae_of_all _ fun _ h => absurd hk h
@@ -486,18 +444,14 @@ theorem ae_config_far {S' : Lattice} {n : ℕ} {P : Cell → Prop} (hP : ∀ᵐ 
 
 /-! ## The collar far-field cost -/
 
-/-- **`CollarFarFieldCost` holds at every positive temperature.** The proof
-uses only proved library inputs: the Euclidean Newton, Poisson and Weyl laws
-(through `physical_canonical_field_of_weyl`), the single-source drop and the
-shared oscillation bound `doubleSmear_oscillation_sq`. -/
-theorem collarFarFieldCost_proved {Λ : Lattice} (M : NeutralMotif Λ) {β : ℝ} (hβ : 0 < β) :
+/-- At every positive temperature the far part of the collar cost is bounded uniformly in the
+supercell. -/
+theorem collarFarFieldCost {Λ : Lattice} (M : NeutralMotif Λ) {β : ℝ} (hβ : 0 < β) :
     CollarFarFieldCost Λ M β := by
   classical
   let _ := M.fintypeSite
   intro R hR ε hε
-  obtain ⟨η, r, hη, hr, hall⟩ := physical_canonical_field_of_weyl M (d := R/2) (by positivity)
-    newtonEnclosedMassLaw euclidean_newton_poisson harmonicWeylLaw
-  obtain ⟨-, hcol⟩ := hall β hβ (fun _ _ => 0)
+  obtain ⟨η, r, hη, hr, hcol⟩ := gibbs_localFieldBound M hβ (R/2) (by positivity)
   obtain ⟨D, hD⟩ := hcol (closedBall 0 (4*R)) (isCompact_closedBall _ _)
   obtain ⟨A, hA, hdrop⟩ := doubleSmear_pair_drop Λ η
   obtain ⟨δ, hδ, hcpos⟩ := collar_window_pos hR
@@ -505,7 +459,7 @@ theorem collarFarFieldCost_proved {Λ : Lattice} (M : NeutralMotif Λ) {β : ℝ
   have hr0 : 0 < r := hη.radius_pos
   set h := 3/4*R with h_def
   have hh : 0 < h := by positivity
-  set sm := WardShell.smearMass η.profile
+  set sm := CubePartition.smearMass η.profile
   have hsm : 0 ≤ sm := integral_nonneg fun _ => sq_nonneg _
   set L := 85*A*R^2
   set b := 2*ε*δ^4
@@ -528,14 +482,14 @@ theorem collarFarFieldCost_proved {Λ : Lattice} (M : NeutralMotif Λ) {β : ℝ
   let W3 := greenProjection S '' closedBall 0 (3*R)
   let Pd : Cell → Prop := fun d => d ∉ greenProjection S '' closedBall 0 (2*r) → G d = K d - m
   have hPd : ∀ᵐ d ∂μcell, Pd d := by
-    filter_upwards [evenGreen_ae B.green_eq, green_far_ae S B.green_eq newtonEnclosedMassLaw hη] with d h1 h2 hd
+    filter_upwards [evenGreen_ae B.green_eq, green_far_ae S B.green_eq hη] with d h1 h2 hd
     rw [show G d = B.green d from h1]
     exact h2 hd
   let Rset : Finset Cell := Finset.univ.image
-    (fun ja : (Fin 3 → Fin l) × M.Site => relocNucleus M l hl ja.1 ja.2)
+    (fun ja : (Fin 3 → Fin l) × M.Site => nucleusCell M l hl ja.1 ja.2)
   have hx0 : ∀ᵐ x₀ ∂spaceSpinMeasure S, ∀ z ∈ Rset, Pd (x₀.1 - z) := by
     have : ∀ᵐ x₀ ∂spaceSpinMeasure S, ∀ z : Rset, Pd (x₀.1 - z) :=
-      ae_all_iff.2 fun z => (ff_tag_shift S z).ae hPd
+      ae_all_iff.2 fun z => (quasiMeasurePreserving_position_sub S z).ae hPd
     filter_upwards [this] with x₀ hx z hz using hx ⟨z, hz⟩
   filter_upwards [hx0] with x₀ hx₀ hwin
   have hx₀W : x₀.1 ∈ W3 := image_mono ball_subset_closedBall hwin
@@ -552,9 +506,8 @@ theorem collarFarFieldCost_proved {Λ : Lattice} (M : NeutralMotif Λ) {β : ℝ
   have hZl0 := nearNuclearCharge_nonneg M l hl U
   have hsupp : tsupport η.profile ⊆ closedBall 0 r :=
     closure_minimal (hη.support_ball.trans ball_subset_closedBall) isClosed_closedBall
-  -- the pointwise bound
   let F : SectorConfig (M.q*l^3) → ℝ := fun q =>
-    WardShell.fieldEnergy (closedBall 0 (4*R)) (fullSmearChart B η q 0)
+    CubePartition.fieldEnergy (closedBall 0 (4*R)) (fullSmearChart B η q 0)
   have hF0 (q : SectorConfig (M.q*l^3)) : 0 ≤ F q := integral_nonneg fun _ => sq_nonneg _
   have point : ∀ q : SectorConfig (M.q*l^3),
       ((∀ i k, k ≠ i → Pd ((q k).1 - x₀.1) ∧ Pd ((q k).1 - (q i).1)) ∧
@@ -583,7 +536,7 @@ theorem collarFarFieldCost_proved {Λ : Lattice} (M : NeutralMotif Λ) {β : ℝ
       exact this
     have hP : ∀ (n : ℕ) (σ : Fin (n+1) ≃ Fin (M.q*l^3)), ((q ∘ σ) 0).1 ∈ E →
         |relocFarPiece G (relocWindowNuclear M l hl G Uᶜ) U n x₀ ((q ∘ σ) 0) ((q ∘ σ) ∘ Fin.succ)| ≤
-          D₀ + L * (nearNuclearCharge M l hl U + tagCount U ((q ∘ σ) ∘ Fin.succ) + 1) := by
+          D₀ + L * (nearNuclearCharge M l hl U + electronCountNat U ((q ∘ σ) ∘ Fin.succ) + 1) := by
       intro n σ hσ
       have ht : ((q ∘ σ) 0).1 ∈ W3 := hEW hσ
       have hwd := window_drop S hA hdropl hx₀W ht
@@ -596,7 +549,7 @@ theorem collarFarFieldCost_proved {Λ : Lattice} (M : NeutralMotif Λ) {β : ℝ
         exact ⟨a1 (far_of_window S hx₀W hf).1, a2 (far_of_window S ht hf).1⟩
       · intro j a hk
         have hf := hfarU hk
-        have hz : relocNucleus M l hl j a ∈ Rset := Finset.mem_image.2 ⟨(j, a), Finset.mem_univ _, rfl⟩
+        have hz : nucleusCell M l hl j a ∈ Rset := Finset.mem_image.2 ⟨(j, a), Finset.mem_univ _, rfl⟩
         exact ⟨hx₀ _ hz (far_of_window S hx₀W hf).2, hq2 (σ 0) _ hz (far_of_window S ht hf).2⟩
       · rw [farFullPot_perm, farFullPot_perm]
         have := hosc (σ 0) hσ
@@ -613,7 +566,6 @@ theorem collarFarFieldCost_proved {Λ : Lattice} (M : NeutralMotif Λ) {β : ℝ
     have := mul_le_mul_of_nonneg_left hZ1 (by positivity : (0:ℝ) ≤ κ * (2*L^2))
     simp only [c₁, c₂]
     nlinarith [hF0 q]
-  -- integrate
   have hq : ∀ᵐ q ∂B.configurationLaw, (∀ i k, k ≠ i → Pd ((q k).1 - x₀.1) ∧ Pd ((q k).1 - (q i).1)) ∧
       ∀ i, ∀ z ∈ Rset, Pd ((q i).1 - z) :=
     B.configurationLaw_ac.ae_le (ae_config_far (n := M.q*l^3) (S' := S) hPd x₀.1 Rset)
@@ -627,10 +579,10 @@ theorem collarFarFieldCost_proved {Λ : Lattice} (M : NeutralMotif Λ) {β : ℝ
           lintegral_const, measure_univ, mul_one]
     _ ≤ ENNReal.ofReal c₂ + ENNReal.ofReal c₁ * (D : ℝ≥0∞) := by
         gcongr
-        exact hD l hl B 0
+        exact hD l hl B.toMixture ⟨B, rfl⟩ 0
     _ = ENNReal.ofReal (Real.sqrt (c₂ + c₁ * D) ^ 2) := by
         rw [Real.sq_sqrt (by positivity), ENNReal.ofReal_add hc₂ (by positivity), ENNReal.ofReal_mul hc₁]
         congr 2
         exact (ENNReal.ofReal_coe_nnreal).symm
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

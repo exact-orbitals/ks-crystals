@@ -1,26 +1,25 @@
-import ThermalCrystals.Ground.TwoHoleTrialEnergy
+module
 
-/-! # Variational lower bound on the physical two-hole spectator slices -/
+public import ThermalCrystals.Ground.TwoHoleTrialEnergy
 
-noncomputable section
+/-! # Variational lower bound on the two-hole spectator slices -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ENNReal InnerProductSpace
 namespace ThermalCrystals.Ground
-open PhysicalBoundary PhysicalSpectator
-open private greenProjection_add from ThermalCrystals.GreenLocalRepresentative
-open private sectorKinENN_ne_top from ThermalCrystals.Ground.SpectatorFormDensity
-open private exterior_shift from ThermalCrystals.Ground.TwoHoleEwaldShift
+open Interacting Spectator
 
 variable {S : Lattice} {n : ℕ}
 
-private theorem vacant_ae_law {C : Set (Cell × Fin 2)} (u : FermionSpace S n) (vac : VacantSpinHole C u) :
+theorem vacant_ae_law {C : Set (Cell × Fin 2)} (u : FermionSpace S n) (vac : VacantSpinHole C u) :
     ∀ᵐ q ∂twoHoleKetLaw S u.val, ∀ i, q i ∉ C := by
   apply (ae_withDensity_iff (((Lp.stronglyMeasurable u.val).measurable.norm.pow_const 2).ennreal_ofReal)).mpr
   filter_upwards [vac] with q hq hpos i hi
   exact hpos (by simp [hq ⟨i,hi⟩])
 
-private theorem torusDist_of_notMem_packet {X : Phys} {r : ℝ} {p : Cell × Fin 2}
-    (h : p ∉ twoHolePacketSet S X r) : TorusDistGe S r (p.1 - greenProjection S X) := by
+theorem torusDist_of_notMem_orbital {X : Phys} {r : ℝ} {p : Cell × Fin 2}
+    (h : p ∉ twoHoleOrbitalSupport S X r) : TorusDistGe S r (p.1 - greenProjection S X) := by
   intro v hv
   apply le_of_not_gt
   intro hsmall
@@ -36,7 +35,7 @@ variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : Grou
 local notation "L" => Λ.supercell l hl
 local notation "N" => M.q*l^3
 
-private theorem physical_coulomb_abs_bound :
+theorem coulomb_abs_bound :
     ∃ a ≥ (0:ℝ), ∃ b ≥ (0:ℝ), ∀ (w : SpaceSpinL2 L N), sectorMemH1 L w →
       (∫ q, |coulomb M l hl E.cell.green q| * ‖w q‖^2 ∂fermionConfigMeasure L N) ≤
         a*(sectorKin L w w).re + b*‖w‖^2 := by
@@ -55,9 +54,9 @@ private theorem physical_coulomb_abs_bound :
     ← TraceForm.sectorKin_re_eq L w nf] at s
   exact s
 
-/-- The smeared and regular frozen energies differ by one scalar on the exterior. All
+/-- The smeared and regular held energies differ by one scalar on the exterior. All
 spectator-dependent terms in the difference have the same neutral Ewald mean shift. -/
-private theorem exists_exterior_offset {n : ℕ} (hN : N=n+2) (g : GreenLocalRepresentative L E.cell.green)
+theorem exists_exterior_offset {n : ℕ} (hN : N=n+2) (g : GreenLocalRepresentative L E.cell.green)
     {r s : ℝ} {ρ σ : Phys → ℝ} (hρ : GreenSmear r ρ) (hσ : GreenSmear s σ)
     (c R : Cell) (x y : Phys) (Z ζ : ℝ) :
     ∃ J : ℝ, ∀ q : SectorConfig n,
@@ -72,7 +71,7 @@ private theorem exists_exterior_offset {n : ℕ} (hN : N=n+2) (g : GreenLocalRep
   let Y := R+greenProjection L y
   refine ⟨Z*twoHolePoleCorrection g x + ζ*twoHolePoleCorrection g y - E.groundEnergy -
     ((n:ℝ)*(pointShortMass ρ/(L).vol)-nuc ρ X) - ((n:ℝ)*(pointShortMass σ/(L).vol)-nuc σ Y) -
-     (smearPotential L E.cell.green (blobPairProfile ρ σ) (Y-X)-g.value (Y-X)), ?_⟩
+     (smearPotential L E.cell.green (bumpPairProfile ρ σ) (Y-X)-g.value (Y-X)), ?_⟩
   intro q he₁ he₂
   have av {b : ℝ} {f : Phys → ℝ} (h : GreenSmear b f) (W : Cell)
       (clear : ∀ i, TorusDistGe L b ((q i).1-W)) :
@@ -84,16 +83,16 @@ private theorem exists_exterior_offset {n : ℕ} (hN : N=n+2) (g : GreenLocalRep
   dsimp only [X,Y]
   ring
 
-/-- Slice lower bound for the true regular form on the common exterior; the fixed cost is
-the sum of the kinetic costs of the two normalized packets. The nuclear charges at the
-two centres, including zero at an interstitial centre, come from the actual motif. -/
+/-- Slice lower bound for the regular form on the common exterior; the fixed cost is
+the sum of the kinetic costs of the two normalized orbitals. The nuclear charges at the
+two centres, including zero at an interstitial centre, are those of the motif. -/
 theorem twoHole_regular_slice_estimates {n : ℕ} (hN : N=n+2) (g : GreenLocalRepresentative L E.cell.green)
     {c R x y : Phys} {a₁ a₂ r s δ C : ℝ} {v : ColumnSpace' L n}
     (hv : TwoHoleFormDomain (greenProjection L c) (greenProjection L R) (δ/(l:ℝ)) v)
     (hx : ‖x‖ ≤ a₁) (hy : ‖y‖ ≤ a₂)
     (h₁ : ‖toCoordCLM Λ‖*(a₁+r) < 2*δ) (h₂ : ‖toCoordCLM Λ‖*(a₂+s) < 2*δ)
     (hsep : 4*(δ/(l:ℝ)) ≤ dist (greenProjection L c) (greenProjection L R))
-    {spin₁ spin₂ : Fin 2} (f : TwoHoleTrialOrbital L (c+x) r spin₁ C) (t : TwoHoleTrialOrbital L (R+y) s spin₂ C)
+    (f : TwoHoleTrialOrbital L (c+x) r C) (t : TwoHoleTrialOrbital L (R+y) s C)
     (hr : r < greenInjectivityRadius L) (hs : s < greenInjectivityRadius L)
     (hxc : x ∈ ball 0 (greenInjectivityRadius L)) (hyR : y ∈ ball 0 (greenInjectivityRadius L))
     (hn₁ : ∀ j a, nucleusCell M l hl j a ≠ greenProjection L c →
@@ -114,7 +113,7 @@ theorem twoHole_regular_slice_estimates {n : ℕ} (hN : N=n+2) (g : GreenLocalRe
   let A := twoHoleAveragedCoulomb M l hl hN g f.ρ t.ρ (greenProjection L (c+x)) (greenProjection L (R+y))
   obtain ⟨J,hJ⟩ := E.exists_exterior_offset hN g f.radial.1 t.radial.1 X Y x y
     (twoHoleSiteCharge M l hl X) (twoHoleSiteCharge M l hl Y)
-  obtain ⟨a,ha,b,hb,absBound⟩ := E.physical_coulomb_abs_bound
+  obtain ⟨a,ha,b,hb,absBound⟩ := E.coulomb_abs_bound
   let d := a*(C/r^2+C/s^2) + b + |J|
   refine ⟨a,ha,max 0 d,le_max_left ..,?_⟩
   intro k α β
@@ -122,8 +121,8 @@ theorem twoHole_regular_slice_estimates {n : ℕ} (hN : N=n+2) (g : GreenLocalRe
   let μ := twoHoleKetLaw L u.val
   have ex : dist (c+x) c ≤ a₁ := by simpa [dist_eq_norm] using hx
   have ey : dist (R+y) R ≤ a₂ := by simpa [dist_eq_norm] using hy
-  obtain ⟨vac,vad⟩ := hv.packetVacancies k α β ex ey h₁ h₂
-  have ds := disjoint_twoHolePacketSet ex ey h₁ h₂ hsep
+  obtain ⟨vac,vad⟩ := hv.orbitalVacancies k α β ex ey h₁ h₂
+  have ds := disjoint_twoHoleOrbitalSupport ex ey h₁ h₂ hsep
   have normid := hv.norm_sq_radialInsertion k α β ex ey h₁ h₂ hsep f t
   obtain ⟨hw,kin⟩ := hv.kinetic_radialInsertion k α β ex ey h₁ h₂ hsep f t
   let w := createMode f.f (createMode t.f u)
@@ -131,7 +130,7 @@ theorem twoHole_regular_slice_estimates {n : ℕ} (hN : N=n+2) (g : GreenLocalRe
   have good : ∀ᵐ q ∂μ, (∀ i, TorusDistGe L r ((q i).1-greenProjection L (c+x))) ∧
       ∀ i, TorusDistGe L s ((q i).1-greenProjection L (R+y)) := by
     filter_upwards [vacant_ae_law u vac, vacant_ae_law u vad] with q hq hq'
-    exact ⟨fun i => torusDist_of_notMem_packet (hq i), fun i => torusDist_of_notMem_packet (hq' i)⟩
+    exact ⟨fun i => torusDist_of_notMem_orbital (hq i), fun i => torusDist_of_notMem_orbital (hq' i)⟩
   have hxπ : greenProjection L (c+x) = X+greenProjection L x := greenProjection_add ..
   have hyπ : greenProjection L (R+y) = Y+greenProjection L y := greenProjection_add ..
   have ePJ : (fun q => A q+J) =ᵐ[μ] P := by
@@ -170,7 +169,7 @@ theorem twoHole_regular_slice_estimates {n : ℕ} (hN : N=n+2) (g : GreenLocalRe
     have hq := absA.trans hab
     rw [twoHoleFullKet_norm, twoHoleFullKet_kinetic, normid, kin] at hq
     change (∫ q, |A q| ∂μ) ≤ a*((sectorKin L u.val u.val).re +
-      ((inner ℂ f.f (probeKinOp L f.f f.graph)).re+(inner ℂ t.f (probeKinOp L t.f t.graph)).re)*‖u.val‖^2)
+      ((inner ℂ f.f (kineticOrbital L f.f f.graph)).re+(inner ℂ t.f (kineticOrbital L t.f t.graph)).re)*‖u.val‖^2)
       + b*‖u.val‖^2 at hq
     have hc := mul_le_mul_of_nonneg_left cost ha
     have hd := mul_le_mul_of_nonneg_right (le_max_right 0 d) (sq_nonneg ‖u.val‖)
@@ -185,7 +184,7 @@ theorem twoHole_regular_slice_estimates {n : ℕ} (hN : N=n+2) (g : GreenLocalRe
     rw [← integral_twoHoleKetLaw]
     change -(C/r^2+C/s^2)*‖u.val‖^2 ≤ (sectorKin L u.val u.val).re + ∫ q, P q ∂μ
     change E.groundEnergy * ‖u.val‖^2 ≤ (sectorKin L u.val u.val).re +
-      ((inner ℂ f.f (probeKinOp L f.f f.graph)).re + (inner ℂ t.f (probeKinOp L t.f t.graph)).re) *
+      ((inner ℂ f.f (kineticOrbital L f.f f.graph)).re + (inner ℂ t.f (kineticOrbital L t.f t.graph)).re) *
       ‖u.val‖^2 + ∫ q, A q ∂μ at trial
     linarith only [trial, intbd, cost]
 

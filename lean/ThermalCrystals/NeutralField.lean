@@ -1,41 +1,31 @@
-import ThermalCrystals.PeriodicGreenSymbol
-import ThermalCrystals.Smooth
-import ThermalCrystals.WeakDensityFloor
-import Mathlib.Analysis.Calculus.BumpFunction.Normed
+module
 
-/-! Smeared signed configurations in physical volume. The lattice parameter below is the physical supercell lattice. -/
+public import ThermalCrystals.PeriodicGreenSymbol
+public import ThermalCrystals.RadialSmear
+public import ThermalCrystals.Smooth
+public import ThermalCrystals.ReferenceMeasure
+public import Mathlib.Analysis.Calculus.BumpFunction.Normed
+public import ThermalCrystals.CellCoordinates
+public import ThermalCrystals.CellMeasure
+
+/-! The charge density, the electrostatic potential and the electric field of finitely many
+smeared charges in the supercell. -/
 
 open MeasureTheory Filter Set Topology Metric
 open scoped ContDiff ENNReal InnerProductSpace
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
-private abbrev Reduced := Fin 3 → ℝ
-private abbrev IntegerCoord := Fin 3 → ℤ
-
-private def integerCoord (m : IntegerCoord) : Reduced := fun i => (m i : ℝ)
-
-private theorem toCell_add (x y : Reduced) : toCell (x + y) = toCell x + toCell y := by
-  funext i
-  exact AddCircle.coe_add (1 : ℝ) (x i) (y i)
-
-private theorem toCell_sub (x y : Reduced) : toCell (x - y) = toCell x - toCell y := by
-  funext i
-  exact AddCircle.coe_sub (1 : ℝ) (x i) (y i)
-
-private theorem toCell_quotient : IsOpenQuotientMap toCell := by
-  change IsOpenQuotientMap (Pi.map fun _ : Fin 3 => ((↑) : ℝ → UnitAddCircle))
-  exact IsOpenQuotientMap.piMap fun _ => QuotientAddGroup.isOpenQuotientMap_mk
-
-private def cellRepresentative (θ : Cell) : Reduced := toCell_quotient.surjective θ |>.choose
+/-- The reduced coordinates of a representative of a point of the cell. -/
+def cellRepresentative (θ : Cell) : CoordVector := isOpenQuotientMap_toCell.surjective θ |>.choose
 
 private theorem toCell_representative (θ : Cell) : toCell (cellRepresentative θ) = θ :=
-  toCell_quotient.surjective θ |>.choose_spec
+  isOpenQuotientMap_toCell.surjective θ |>.choose_spec
 
-private theorem toCell_eq_integer_shift {x y : Reduced} (h : toCell x = toCell y) :
-    ∃ m : IntegerCoord, x = y + integerCoord m := by
+private theorem toCell_eq_integer_shift {x y : CoordVector} (h : toCell x = toCell y) :
+    ∃ m : FourierMode, x = y + intVector m := by
   have hcoord (i : Fin 3) : ∃ m : ℤ, (m : ℝ) = x i - y i := by
     have hz : ((x i - y i : ℝ) : UnitAddCircle) = 0 := by
       have hi : ((x i : ℝ) : UnitAddCircle) = (y i : UnitAddCircle) := congrFun h i
@@ -46,13 +36,14 @@ private theorem toCell_eq_integer_shift {x y : Reduced} (h : toCell x = toCell y
   change x i = y i + (m i : ℝ)
   linarith [hm i]
 
-private def translateSum (f : Reduced → ℝ) (x : Reduced) : ℝ :=
-  ∑' m : IntegerCoord, f (x + integerCoord m)
+/-- The sum of the integer translates of a function. -/
+def translateSum (f : CoordVector → ℝ) (x : CoordVector) : ℝ :=
+  ∑' m : FourierMode, f (x + intVector m)
 
-private theorem translateSum_shift (f : Reduced → ℝ) (x : Reduced) (n : IntegerCoord) :
-    translateSum f (x + integerCoord n) = translateSum f x := by
+private theorem translateSum_shift (f : CoordVector → ℝ) (x : CoordVector) (n : FourierMode) :
+    translateSum f (x + intVector n) = translateSum f x := by
   unfold translateSum
-  rw [← (Equiv.addLeft n).tsum_eq (fun m : IntegerCoord => f (x + integerCoord m))]
+  rw [← (Equiv.addLeft n).tsum_eq (fun m : FourierMode => f (x + intVector m))]
   apply tsum_congr
   intro m
   congr 1
@@ -61,87 +52,86 @@ private theorem translateSum_shift (f : Reduced → ℝ) (x : Reduced) (n : Inte
   push_cast
   ring
 
-/-- Periodization of a function written in the reduced coordinates of a cell.
-For a compactly supported function the series is locally finite. -/
+/-- The sum of the lattice translates of a function on `ℝ³`, as a function on the cell. -/
 def periodizedSmear (S : Lattice) (η : Phys → ℝ) (θ : Cell) : ℝ :=
   translateSum (η ∘ fromCoord S) (cellRepresentative θ)
 
-theorem periodizedSmear_toCell (S : Lattice) (η : Phys → ℝ) (x : Reduced) :
-    periodizedSmear S η (toCell x) = ∑' m : IntegerCoord, η (fromCoord S (x + integerCoord m)) := by
+theorem periodizedSmear_toCell (S : Lattice) (η : Phys → ℝ) (x : CoordVector) :
+    periodizedSmear S η (toCell x) = ∑' m : FourierMode, η (fromCoord S (x + intVector m)) := by
   obtain ⟨m, hm⟩ := toCell_eq_integer_shift (toCell_representative (toCell x))
   unfold periodizedSmear
   rw [hm, translateSum_shift]
   rfl
 
-private theorem translateSum_bounded_support {f : Reduced → ℝ} (hf : HasCompactSupport f)
+private theorem translateSum_bounded_support {f : CoordVector → ℝ} (hf : HasCompactSupport f)
     (R : ℝ) :
-    ∃ F : Finset IntegerCoord, ∀ x : Reduced, ‖x‖ ≤ R →
-      ∀ m ∉ F, f (x + integerCoord m) = 0 := by
-  obtain ⟨C, hC⟩ := hf.isBounded.subset_closedBall (0 : Reduced)
+    ∃ F : Finset FourierMode, ∀ x : CoordVector, ‖x‖ ≤ R →
+      ∀ m ∉ F, f (x + intVector m) = 0 := by
+  obtain ⟨C, hC⟩ := hf.isBounded.subset_closedBall (0 : CoordVector)
   obtain ⟨M, hM⟩ := exists_int_gt (C + R)
   refine ⟨Fintype.piFinset (fun _ : Fin 3 => Finset.Icc (-M) M), fun x hx m hm => ?_⟩
   by_contra! hn
   apply hm
-  have hsum : ‖x + integerCoord m‖ ≤ C := by
+  have hsum : ‖x + intVector m‖ ≤ C := by
     simpa only [mem_closedBall, dist_zero_right] using hC (subset_tsupport f hn)
-  have hiNorm : ‖integerCoord m‖ ≤ C + R := by
+  have hiNorm : ‖intVector m‖ ≤ C + R := by
     calc
-      _ = ‖(x + integerCoord m) - x‖ := by rw [add_sub_cancel_left]
-      _ ≤ ‖x + integerCoord m‖ + ‖x‖ := norm_sub_le _ _
+      _ = ‖(x + intVector m) - x‖ := by rw [add_sub_cancel_left]
+      _ ≤ ‖x + intVector m‖ + ‖x‖ := norm_sub_le _ _
       _ ≤ _ := by linarith
   apply Fintype.mem_piFinset.mpr
   intro i
   have habs : |(m i : ℝ)| ≤ C + R :=
-    (by simpa only [integerCoord, Real.norm_eq_abs] using norm_le_pi_norm (integerCoord m) i :
-      |(m i : ℝ)| ≤ ‖integerCoord m‖).trans hiNorm
+    (by simpa only [intVector, Real.norm_eq_abs] using norm_le_pi_norm (intVector m) i :
+      |(m i : ℝ)| ≤ ‖intVector m‖).trans hiNorm
   refine Finset.mem_Icc.mpr ⟨?_, ?_⟩
   · exact_mod_cast (show -(M : ℝ) ≤ (m i : ℝ) by linarith [(abs_le.mp habs).1])
   · exact_mod_cast (show (m i : ℝ) ≤ (M : ℝ) by linarith [(abs_le.mp habs).2])
 
-private theorem translateSum_smooth {f : Reduced → ℝ} (hs : ContDiff ℝ ∞ f)
+private theorem translateSum_smooth {f : CoordVector → ℝ} (hs : ContDiff ℝ ∞ f)
     (hc : HasCompactSupport f) : ContDiff ℝ ∞ (translateSum f) := by
   apply contDiff_iff_contDiffAt.mpr
   intro x
   obtain ⟨F, hF⟩ := translateSum_bounded_support hc (‖x‖ + 1)
-  have hsF : ContDiff ℝ ∞ (fun y : Reduced => ∑ m ∈ F, f (y + integerCoord m)) :=
+  have hsF : ContDiff ℝ ∞ (fun y : CoordVector => ∑ m ∈ F, f (y + intVector m)) :=
     ContDiff.sum fun m _ => hs.comp (contDiff_id.add contDiff_const)
   apply hsF.contDiffAt.congr_of_eventuallyEq
-  have hnear : ∀ᶠ y : Reduced in 𝓝 x, ‖y‖ < ‖x‖ + 1 :=
+  have hnear : ∀ᶠ y : CoordVector in 𝓝 x, ‖y‖ < ‖x‖ + 1 :=
     (isOpen_lt continuous_norm continuous_const).mem_nhds (lt_add_one ‖x‖)
   filter_upwards [hnear] with y hy
   exact tsum_eq_sum (hF y hy.le)
 
-private theorem cellCube_zero_norm {x : Reduced} (hx : x ∈ cellCube 0) : ‖x‖ ≤ 1 := by
+private theorem cellCube_zero_norm {x : CoordVector} (hx : x ∈ cellCube 0) : ‖x‖ ≤ 1 := by
   apply (pi_norm_le_iff_of_nonneg (by norm_num : (0 : ℝ) ≤ 1)).mpr
   intro i
   have hi : 0 < x i ∧ x i ≤ 1 := by simpa [cellCube] using hx i
   simpa only [Real.norm_of_nonneg hi.1.le] using hi.2
 
-private theorem cellCube_translate_preimage (m : IntegerCoord) :
-    (fun x : Reduced => x + integerCoord m) ⁻¹' cellCube m = cellCube 0 := by
+private theorem cellCube_translate_preimage (m : FourierMode) :
+    (fun x : CoordVector => x + intVector m) ⁻¹' cellCube m = cellCube 0 := by
   ext x
-  simp only [mem_preimage, cellCube, mem_ofPred_eq, Pi.add_apply, integerCoord,
+  simp only [mem_preimage, cellCube, mem_ofPred_eq, Pi.add_apply, intVector,
     Pi.zero_apply, Int.cast_zero, zero_add, mem_Ioc]
   exact forall_congr' fun i => by constructor <;> intro h <;> exact ⟨by linarith [h.1], by linarith [h.2]⟩
 
-private theorem integral_translateSum {f : Reduced → ℝ} (hint : Integrable f volume)
+private theorem integral_translateSum {f : CoordVector → ℝ} (hint : Integrable f volume)
     (hc : HasCompactSupport f) :
     (∫ x in cellCube 0, translateSum f x) = ∫ x, f x := by
   classical
   obtain ⟨F, hF⟩ := translateSum_bounded_support hc 1
-  have ha (m : IntegerCoord) :
-      (∫ x in cellCube 0, f (x + integerCoord m)) = ∫ x in cellCube m, f x := by
+  have ha (m : FourierMode) :
+      (∫ x in cellCube 0, f (x + intVector m)) = ∫ x in cellCube m, f x := by
     rw [← cellCube_translate_preimage m]
-    exact (measurePreserving_add_right volume (integerCoord m)).setIntegral_preimage_emb
-      (Homeomorph.addRight (integerCoord m)).measurableEmbedding f _
-  have hcover : (⋃ m : IntegerCoord, cellCube m) = univ := by
+    exact (measurePreserving_add_right volume (intVector m)).setIntegral_preimage_emb
+      (Homeomorph.addRight (intVector m)).measurableEmbedding f _
+  have hcover : (⋃ m : FourierMode, cellCube m) = univ := by
     refine eq_univ_of_forall fun x => mem_iUnion.mpr ⟨fun i => ⌈x i⌉ - 1, fun i => ?_⟩
     constructor
     · push_cast
       linarith [Int.ceil_lt_add_one (x i)]
     · push_cast
       linarith [Int.le_ceil (x i)]
-  have hpair : Pairwise (fun m n : IntegerCoord => Disjoint (cellCube m) (cellCube n)) := by
+  have hpair : Pairwise (fun m n : FourierMode => Disjoint (cellCube m) (cellCube n)) := by
     intro m n hmn
     rw [Set.disjoint_iff]
     rintro x ⟨hm, hn⟩
@@ -153,7 +143,7 @@ private theorem integral_translateSum {f : Reduced → ℝ} (hint : Integrable f
     have hi₂ : n i < m i + 1 := by exact_mod_cast h₂
     exact le_antisymm (by omega) (by omega)
   calc
-    _ = ∫ x in cellCube 0, ∑ m ∈ F, f (x + integerCoord m) := by
+    _ = ∫ x in cellCube 0, ∑ m ∈ F, f (x + intVector m) := by
       apply setIntegral_congr_fun (measurableSet_cellCube 0)
       intro x hx
       exact tsum_eq_sum (hF x (cellCube_zero_norm hx))
@@ -161,7 +151,7 @@ private theorem integral_translateSum {f : Reduced → ℝ} (hint : Integrable f
       rw [integral_finsetSum]
       · exact Finset.sum_congr rfl fun m _ => ha m
       · intro m _
-        exact ((measurePreserving_add_right volume (integerCoord m)).integrable_comp_of_integrable hint).integrableOn
+        exact ((measurePreserving_add_right volume (intVector m)).integrable_comp_of_integrable hint).integrableOn
     _ = ∑' m, ∫ x in cellCube m, f x := by
       symm
       apply tsum_eq_sum
@@ -171,11 +161,13 @@ private theorem integral_translateSum {f : Reduced → ℝ} (hint : Integrable f
     _ = _ := by
       rw [← integral_iUnion measurableSet_cellCube hpair hint.integrableOn, hcover, Measure.restrict_univ]
 
-private def fromCoordLinear (S : Lattice) : Reduced →L[ℝ] Phys :=
+/-- The point with given reduced coordinates, as a linear map. -/
+private def fromCoordLinear (S : Lattice) : CoordVector →L[ℝ] Phys :=
   (PiLp.continuousLinearEquiv 2 ℝ (fun _ : Fin 3 => ℝ)).symm.toContinuousLinearMap.comp
     (Matrix.toLin' S.A).toContinuousLinearMap
 
-private def coordHomeomorph (S : Lattice) : Reduced ≃ₜ Phys where
+/-- The reduced coordinates as a homeomorphism. -/
+private def coordHomeomorph (S : Lattice) : CoordVector ≃ₜ Phys where
   toFun := fromCoord S
   invFun := toCoord S
   left_inv := toCoord_fromCoord S
@@ -187,23 +179,18 @@ private def coordHomeomorph (S : Lattice) : Reduced ≃ₜ Phys where
 
 theorem periodizedSmear_smooth (S : Lattice) {η : Phys → ℝ} (hη : ContDiff ℝ ∞ η)
     (hc : HasCompactSupport η) : IsSmoothCell (periodizedSmear S η) := by
-  change ContDiff ℝ ∞ (fun x : Reduced => periodizedSmear S η (toCell x))
+  change ContDiff ℝ ∞ (fun x : CoordVector => periodizedSmear S η (toCell x))
   simp_rw [periodizedSmear_toCell]
   exact translateSum_smooth (hη.comp (fromCoordLinear S).contDiff)
     (hc.comp_homeomorph (coordHomeomorph S))
 
-private theorem integral_cellMeasure {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    (S : Lattice) (f : Cell → E) :
-    (∫ x, f x ∂cellMeasure S) = S.vol • (∫ x, f x ∂μcell) := by
-  rw [cellMeasure, integral_smul_measure, ENNReal.toReal_ofReal (show 0 ≤ S.vol from abs_nonneg _)]
-
-/-- Unfold a compactly supported physically integrable function over the supercell. -/
+/-- The integral of a periodization over the cell is the integral over `ℝ³`. -/
 theorem integral_periodized_of_integrable (S : Lattice) {η : Phys → ℝ}
     (hi : Integrable η volume) (hc : HasCompactSupport η)
     (hmeas : AEStronglyMeasurable (periodizedSmear S η) μcell) :
     (∫ θ, periodizedSmear S η θ ∂cellMeasure S) = ∫ x, η x := by
   rw [integral_cellMeasure]
-  have hmp := measurePreserving_toCell_cellCube (0 : IntegerCoord)
+  have hmp := measurePreserving_toCell_cellCube (0 : FourierMode)
   have hmap := integral_map hmp.measurable.aemeasurable
     (by rw [hmp.map_eq]; exact hmeas : AEStronglyMeasurable (periodizedSmear S η)
       (Measure.map toCell (volume.restrict (cellCube 0))))
@@ -230,7 +217,7 @@ theorem periodizedSmear_mass (S : Lattice) {η : Phys → ℝ}
   integral_periodized_of_integrable S (hη.continuous.integrable_of_hasCompactSupport hc) hc
     (continuous_of_isSmoothCell (periodizedSmear_smooth S hη hc)).aestronglyMeasurable
 
-/-- A smooth, nonnegative, compactly supported radial smear of physical unit mass. -/
+/-- A smooth nonnegative radial function on `ℝ³` with compact support and integral one. -/
 structure NeutralSmear where
   profile : Phys → ℝ
   smooth : ContDiff ℝ ∞ profile
@@ -239,10 +226,20 @@ structure NeutralSmear where
   radial : ∀ x y, ‖x‖ = ‖y‖ → profile x = profile y
   mass : (∫ x, profile x) = 1
 
+/-- A smooth radial probability density with a given radius of support, as a smearing function. -/
+def GreenSmear.toNeutral {a : ℝ} {η : Phys → ℝ} (hη : GreenSmear a η) : NeutralSmear where
+  profile := η
+  smooth := hη.smooth
+  compact := hη.hasCompactSupport
+  nonneg := hη.nonneg
+  radial := hη.radial
+  mass := hη.mass_one
+
 theorem NeutralSmear.even (η : NeutralSmear) (x : Phys) : η.profile (-x) = η.profile x :=
   η.radial _ _ (norm_neg x)
 
-/-- Charge density of a finite signed configuration in reduced cell coordinates. -/
+/-- The charge density of finitely many smeared charges, given as a list of charges and positions.
+-/
 def smearedCharge (S : Lattice) (η : NeutralSmear) (X : List (ℝ × Cell)) (θ : Cell) : ℝ :=
   (X.map fun q => q.1 * periodizedSmear S η.profile (θ - q.2)).sum
 
@@ -253,7 +250,7 @@ theorem smearedCharge_append (S : Lattice) (η : NeutralSmear) (X Y : List (ℝ 
 
 private theorem isSmoothCell_sub_const {f : Cell → ℝ} (hf : IsSmoothCell f) (a : Cell) :
     IsSmoothCell (fun θ => f (θ - a)) := by
-  change ContDiff ℝ ∞ (fun x : Reduced => f (toCell x - a))
+  change ContDiff ℝ ∞ (fun x : CoordVector => f (toCell x - a))
   rw [← toCell_representative a]
   simp_rw [← toCell_sub]
   exact hf.comp (contDiff_id.sub contDiff_const)
@@ -266,6 +263,7 @@ theorem smearedCharge_smooth (S : Lattice) (η : NeutralSmear) (X : List (ℝ ×
     exact isSmoothCell_add (isSmoothCell_mul (contDiff_const (c := q.1))
       (isSmoothCell_sub_const (periodizedSmear_smooth S η.smooth η.compact) q.2)) ih
 
+/-- The integral of the charge density is the total charge. -/
 theorem smearedCharge_integral (S : Lattice) (η : NeutralSmear) (X : List (ℝ × Cell)) :
     (∫ θ, smearedCharge S η X θ ∂cellMeasure S) = (X.map Prod.fst).sum := by
   let _ : μcell.IsAddHaarMeasure := by unfold μcell; infer_instance
@@ -287,12 +285,7 @@ theorem smearedCharge_integral (S : Lattice) (η : NeutralSmear) (X : List (ℝ 
       ∂cellMeasure S) = q.1 + (X.map Prod.fst).sum
     rw [integral_add (hhead.const_mul q.1) htail, integral_const_mul, hshift, mul_one, ih]
 
-theorem smearedCharge_integral_eq_zero (S : Lattice) (η : NeutralSmear)
-    (X : List (ℝ × Cell)) (hX : (X.map Prod.fst).sum = 0) :
-    (∫ θ, smearedCharge S η X θ ∂cellMeasure S) = 0 := by
-  rw [smearedCharge_integral, hX]
-
-/-- Periodic convolution with the Green kernel, using physical cell volume. -/
+/-- The potential of the charge density: its convolution with the periodic Green function. -/
 def smearedPotential (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear)
     (X : List (ℝ × Cell)) (θ : Cell) : ℝ :=
   ∫ y, G y * smearedCharge S η X (θ - y) ∂cellMeasure S
@@ -307,6 +300,7 @@ private theorem integrable_cellMeasure {S : Lattice} {G : Cell → ℝ} (hG : In
     Integrable G (cellMeasure S) :=
   hG.smul_measure ENNReal.ofReal_ne_top
 
+/-- The potential is additive in the charges. -/
 theorem smearedPotential_append (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X Y : List (ℝ × Cell)) :
     smearedPotential S G η (X ++ Y) = smearedPotential S G η X + smearedPotential S G η Y := by
@@ -319,6 +313,7 @@ theorem smearedPotential_append (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodi
   simp only [smearedPotential, smearedCharge_append, Pi.add_apply, mul_add]
   exact integral_add (hi X) (hi Y)
 
+/-- The mean of the potential over the cell is zero. -/
 theorem smearedPotential_mean_zero (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X : List (ℝ × Cell)) :
     (∫ θ, smearedPotential S G η X θ ∂cellMeasure S) = 0 := by
@@ -342,22 +337,22 @@ theorem smearedPotential_mean_zero (S : Lattice) {G : Cell → ℝ} (hG : IsPeri
 private theorem smooth_haar_convolution {f G : Cell → ℝ} (hf : IsSmoothCell f)
     (hG : Integrable G μcell) :
     IsSmoothCell (fun θ => ∫ y, G y * f (θ - y) ∂μcell) := by
-  let C := cellCube (0 : IntegerCoord)
-  let g : Reduced → ℝ := G ∘ toCell
+  let C := cellCube (0 : FourierMode)
+  let g : CoordVector → ℝ := G ∘ toCell
   have hC : MeasurableSet C := measurableSet_cellCube 0
   have hmp : MeasurePreserving toCell (volume.restrict C) μcell := measurePreserving_toCell_cellCube 0
   have hg : IntegrableOn g C volume := hmp.integrable_comp_of_integrable hG
-  have hf' : ContDiff ℝ ∞ (Function.uncurry (fun x y : Reduced => f (toCell (x - y)))) :=
+  have hf' : ContDiff ℝ ∞ (Function.uncurry (fun x y : CoordVector => f (toCell (x - y)))) :=
     hf.comp (contDiff_fst.sub contDiff_snd)
   obtain ⟨M, hM⟩ := bounded_of_isSmoothCell hf
-  have hpos (a : Reduced → ℝ) (ha : IntegrableOn a C volume) :
-      ContDiff ℝ ∞ (fun x : Reduced =>
+  have hpos (a : CoordVector → ℝ) (ha : IntegrableOn a C volume) :
+      ContDiff ℝ ∞ (fun x : CoordVector =>
         ∫ y in C, max (a y) 0 * f (toCell (x - y))) := by
-    have hfinite : ((volume : Measure Reduced).withDensity (fun y => ENNReal.ofReal (a y))) C ≠ ⊤ := by
+    have hfinite : ((volume : Measure CoordVector).withDensity (fun y => ENNReal.ofReal (a y))) C ≠ ⊤ := by
       let _ := isFiniteMeasure_withDensity_ofReal ha.2
       have hh := measure_ne_top ((volume.restrict C).withDensity (fun y => ENNReal.ofReal (a y))) univ
       rwa [← restrict_withDensity hC, Measure.restrict_apply_univ] at hh
-    have hp := hf'.parametric_integral (μ := (volume : Measure Reduced).withDensity
+    have hp := hf'.parametric_integral (μ := (volume : Measure CoordVector).withDensity
       (fun y => ENNReal.ofReal (a y))) (k := closedBall 0 1) (s₀ := C) (isCompact_closedBall 0 1)
       (fun x hx => by simpa only [mem_closedBall, dist_zero_right] using cellCube_zero_norm hx)
       hfinite
@@ -365,7 +360,7 @@ private theorem smooth_haar_convolution {f G : Cell → ℝ} (hf : IsSmoothCell 
       ha.aemeasurable.ennreal_ofReal (Eventually.of_forall fun _ => ENNReal.ofReal_lt_top)
       _ hC, ENNReal.toReal_ofReal', smul_eq_mul] at hp
     exact hp
-  have heq (x : Reduced) :
+  have heq (x : CoordVector) :
       (∫ y, G y * f (toCell x - y) ∂μcell) =
         ∫ y in C, g y * f (toCell (x - y)) := by
     have hi : Integrable (fun y => G y * f (toCell x - y)) μcell :=
@@ -376,15 +371,15 @@ private theorem smooth_haar_convolution {f G : Cell → ℝ} (hf : IsSmoothCell 
         (Measure.map toCell (volume.restrict C)))
     rw [hmp.map_eq] at hmap
     simpa only [g, Function.comp_apply, toCell_sub] using hmap
-  change ContDiff ℝ ∞ (fun x : Reduced => ∫ y, G y * f (toCell x - y) ∂μcell)
+  change ContDiff ℝ ∞ (fun x : CoordVector => ∫ y, G y * f (toCell x - y) ∂μcell)
   simp_rw [heq]
   convert (hpos g hg).sub (hpos (-g) hg.neg) using 1
   funext x
-  have hi (a : Reduced → ℝ) (ha : IntegrableOn a C volume) :
+  have hi (a : CoordVector → ℝ) (ha : IntegrableOn a C volume) :
       IntegrableOn (fun y => max (a y) 0 * f (toCell (x - y))) C volume := by
     apply (Integrable.pos_part ha).mul_bdd
       (((continuous_of_isSmoothCell hf).comp
-        (toCell_quotient.continuous.comp (continuous_const.sub continuous_id))).aestronglyMeasurable)
+        (isOpenQuotientMap_toCell.continuous.comp (continuous_const.sub continuous_id))).aestronglyMeasurable)
     exact Eventually.of_forall fun y => hM (toCell (x - y))
   rw [← integral_sub (hi g hg) (hi (-g) hg.neg)]
   apply integral_congr_ae
@@ -395,8 +390,7 @@ private theorem smooth_haar_convolution {f G : Cell → ℝ} (hf : IsSmoothCell 
       by_cases h : 0 ≤ g y <;> simp [h, le_of_not_ge]
     rw [← sub_mul, hsplit]
 
-/-- Smoothness follows by differentiating the translated smear against the
-integrable Green kernel. The positive and negative parts give finite measures. -/
+/-- The potential is smooth. -/
 theorem smearedPotential_contDiff (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X : List (ℝ × Cell)) : IsSmoothCell (smearedPotential S G η X) := by
   unfold smearedPotential
@@ -404,32 +398,31 @@ theorem smearedPotential_contDiff (S : Lattice) {G : Cell → ℝ} (hG : IsPerio
   exact isSmoothCell_smul (contDiff_const (c := S.vol))
     (smooth_haar_convolution (smearedCharge_smooth S η X) hG.1)
 
-private theorem toCell_integerCoord (m : IntegerCoord) : toCell (integerCoord m) = 0 := by
+private theorem toCell_integerCoord (m : FourierMode) : toCell (intVector m) = 0 := by
   funext i
-  exact (AddCircle.coe_eq_zero_iff (p := (1 : ℝ))).2 ⟨m i, by simp [integerCoord, zsmul_eq_mul]⟩
+  exact (AddCircle.coe_eq_zero_iff (p := (1 : ℝ))).2 ⟨m i, by simp [intVector, zsmul_eq_mul]⟩
 
-private def reducedPartials (f : Cell → ℝ) (θ : Cell) : Reduced :=
+/-- The partial derivatives in reduced coordinates. -/
+def reducedPartials (f : Cell → ℝ) (θ : Cell) : CoordVector :=
   fun i => fderiv ℝ (f ∘ toCell) (cellRepresentative θ) (Pi.single i 1)
 
-private theorem reducedPartials_toCell (f : Cell → ℝ) (x : Reduced) :
+private theorem reducedPartials_toCell (f : Cell → ℝ) (x : CoordVector) :
     reducedPartials f (toCell x) = fun i => fderiv ℝ (f ∘ toCell) x (Pi.single i 1) := by
   obtain ⟨m, hm⟩ := toCell_eq_integer_shift (toCell_representative (toCell x))
-  have hper : (fun y => (f ∘ toCell) (y + integerCoord m)) = f ∘ toCell := by
+  have hper : (fun y => (f ∘ toCell) (y + intVector m)) = f ∘ toCell := by
     funext y
     simp [Function.comp_apply, toCell_add, toCell_integerCoord]
   funext i
   rw [reducedPartials, hm, ← fderiv_comp_add_right, hper]
 
-/-- The physical electrostatic field is `−∇φ`. In reduced coordinates the
-conversion is the negative inverse-transpose of the supercell matrix applied to
-the reduced coordinate derivatives of the potential. -/
+/-- The electric field `-∇φ` of the smeared charges, in Cartesian coordinates. -/
 def neutralField (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear)
     (X : List (ℝ × Cell)) (θ : Cell) : Phys :=
   -(WithLp.toLp 2 ((Matrix.transpose S.A⁻¹).mulVec
     (reducedPartials (smearedPotential S G η X) θ)))
 
 theorem neutralField_toCell (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear)
-    (X : List (ℝ × Cell)) (x : Reduced) :
+    (X : List (ℝ × Cell)) (x : CoordVector) :
     neutralField S G η X (toCell x) =
       -(WithLp.toLp 2 ((Matrix.transpose S.A⁻¹).mulVec
         (fun i => fderiv ℝ (smearedPotential S G η X ∘ toCell) x (Pi.single i 1)))) := by
@@ -438,18 +431,18 @@ theorem neutralField_toCell (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear)
 theorem neutralField_continuous (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X : List (ℝ × Cell)) :
     Continuous (neutralField S G η X) := by
-  apply toCell_quotient.isQuotientMap.continuous_iff.mpr
-  change Continuous (fun x : Reduced => neutralField S G η X (toCell x))
+  apply isOpenQuotientMap_toCell.isQuotientMap.continuous_iff.mpr
+  change Continuous (fun x : CoordVector => neutralField S G η X (toCell x))
   simp_rw [neutralField_toCell]
   have hf : ContDiff ℝ ∞ (smearedPotential S G η X ∘ toCell) := smearedPotential_contDiff S hG η X
-  have hp : Continuous (fun x : Reduced => fun i : Fin 3 =>
+  have hp : Continuous (fun x : CoordVector => fun i : Fin 3 =>
       fderiv ℝ (smearedPotential S G η X ∘ toCell) x (Pi.single i 1)) :=
     continuous_pi fun i => (ContinuousLinearMap.apply ℝ ℝ (Pi.single i 1)).continuous.comp
       (hf.continuous_fderiv (by simp))
   exact ((PiLp.continuous_toLp 2 (fun _ : Fin 3 => ℝ)).comp
     ((Matrix.toLin' (Matrix.transpose S.A⁻¹)).continuous_of_finiteDimensional.comp hp)).neg
 
-/-- Concatenation superposes fields, in particular for two neutral lists. -/
+/-- The field is additive in the charges. -/
 theorem neutralField_superpose (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X Y : List (ℝ × Cell)) :
     neutralField S G η (X ++ Y) = neutralField S G η X + neutralField S G η Y := by

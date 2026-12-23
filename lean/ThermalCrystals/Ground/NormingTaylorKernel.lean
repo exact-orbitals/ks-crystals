@@ -1,12 +1,14 @@
-import ThermalCrystals.Ground.NormingTaylorReproduction
+module
+
+public import ThermalCrystals.Ground.NormingTaylorReproduction
 
 /-! # Signed higher directional derivatives of compact radial averages -/
 
-noncomputable section
+@[expose] public noncomputable section
 open Metric Set MeasureTheory Filter
 open scoped ContDiff Topology Convolution
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
+open Interacting
 
 private theorem convolution_first {f k : Phys → ℝ} (hf : LocallyIntegrable f volume)
     (hk : ContDiff ℝ ∞ k) (hc : HasCompactSupport k) (x v : Phys) :
@@ -100,7 +102,7 @@ theorem norming_radial_tensor {P κ : Phys → ℝ} (sm : ContDiff ℝ ∞ P) {r
     rw [E.iteratedFDeriv_comp_left (sm.fderiv_right (m:=∞) (by simp)).contDiffAt (by simp)]
     rfl
   have cg : Continuous g := (sp.continuous_fderiv (by simp)).clm_apply continuous_const
-  rw [field,(deriv.iteratedFDeriv ℝ d).eq_of_nhds,norming_convolution_tensor cg.locallyIntegrable hκ.smooth hκ.hasCompactSupport']
+  rw [field,(deriv.iteratedFDeriv ℝ d).eq_of_nhds,norming_convolution_tensor cg.locallyIntegrable hκ.smooth hκ.hasCompactSupport]
   simp only [zero_sub]
   rw [← integral_indicator measurableSet_closedBall]
   apply integral_congr_ae

@@ -1,12 +1,17 @@
-import ThermalCrystals.Uniqueness.CellIntegrals
+module
+
+public import ThermalCrystals.Uniqueness.CellIntegrals
+
+/-! The integral of a periodic function over one cell is bounded by the integral over `ℝ³` of a
+function that agrees with it there. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- A globally integrable nonnegative physical field agreeing with a periodic
-field on one cell proves that cell field genuinely integrable and dominates its
-physical mass. The positive lattice determinant is used before cancelling it. -/
+/-- If a nonnegative integrable function on `ℝ³` agrees with a periodic function on one unit cell,
+then the periodic function is integrable on the cell, with at most the same integral. -/
 theorem cell_integral_le_global (L : Lattice) {F : Cell → ℝ} (hF : Measurable F)
     (hFn : ∀ θ, 0 ≤ F θ) {H : Phys → ℝ} (hH : Integrable H volume)
     (hHn : ∀ x, 0 ≤ H x)

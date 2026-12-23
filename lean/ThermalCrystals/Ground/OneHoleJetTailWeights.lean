@@ -1,47 +1,30 @@
-import ThermalCrystals.Ground.OneHoleJetTailBase
-import Mathlib.Analysis.Calculus.LocalExtr.Basic
+module
 
-/-! # Weighted gates of the one-tag tower
+public import ThermalCrystals.Ground.OneHoleJetTailZeroOrder
+public import Mathlib.Analysis.Calculus.LocalExtr.Basic
 
-A weighted gate is a one-hole mask times a spectator weight. Along a ladder of weights in
-which each weight and its squared gradient are dominated by the next weight, the weighted gate
-of each pad is dominated by the next pad's weighted gate: in value, and in its squared IMS
-derivatives with a uniform constant.
+/-! Adjacent field-and-count weighted masks have uniform pointwise and localization domination,
+provided the smaller weight and its squared gradient are dominated by the larger weight. -/
 
-* `FirstDerivatives.mul`: the product rule for physical first derivatives of gates.
-* `oneHole_pad_pointwise`: the pointwise cost of a one-hole mask at width `2δ/l` against
-  the mask at width `δ/l` (the argument of Sol #1's private `paddedCost`, restated publicly).
-* `columnMult_sum_sq_le_of_pointwise`: pointwise square-sum domination of multipliers gives
-  the same domination on columns (Sol #1's private `columnMult_sum_sq_le`, restated publicly).
-* `oneHole_weighted_gate_pointwise`, `oneTag_weighted_gate_costs`: the value and IMS
-  dominations of weighted gates on adjacent pads, pointwise and on the one-tag chart.
-* `oneHole_weighted_tower_dominations`: the dominations along the tower's weighted pads.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory
 
-namespace ThermalCrystals.GateKinetic
+namespace ThermalCrystals.SmoothMultiplier
 
-/-- **The product rule** for physical first derivatives of spectator gates. -/
+/-- The product rule for physical first derivatives of spectator multipliers. -/
 def FirstDerivatives.mul {N : ℕ} {S : Lattice} {a b : Rep N} (A : FirstDerivatives S a)
     (B : FirstDerivatives S b) : FirstDerivatives S (a * b) where
   d i j := A.d i j * b + a * B.d i j
   first i j q x := (A.first i j q x).mul (B.first i j q x)
 
-@[simp] theorem FirstDerivatives.mul_d {N : ℕ} {S : Lattice} {a b : Rep N}
-    (A : FirstDerivatives S a) (B : FirstDerivatives S b) (i : Fin N) (j : Fin 3) :
-    (A.mul B).d i j = A.d i j * b + a * B.d i j := rfl
-
-end ThermalCrystals.GateKinetic
+end ThermalCrystals.SmoothMultiplier
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary GateKinetic ColumnEngine
+open Interacting SmoothMultiplier ColumnRegularity
 
-/-- **Pointwise pad cost.** The one-hole mask of width `2δ/l` is at most the mask of width
-`δ/l`, and its squared spectator gradient is at most `K ‖toCoordCLM Λ‖² / (2δ)²` times the
-square of the mask of width `δ/l`. -/
+/-- The wider one-hole mask is dominated by the narrower one, and its squared gradient is bounded by
+K ‖toCoordCLM Λ‖² / (2δ)² times the square of the narrower mask. -/
 theorem oneHole_pad_pointwise :
     ∃ K ≥ (0 : ℝ), ∀ (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) (c : Cell) (δ : ℝ),
       0 < δ → ∀ (n : ℕ) (q : SectorConfig n),
@@ -109,12 +92,10 @@ theorem columnMult_sum_sq_le_of_pointwise {S : Lattice} {n : ℕ} {ι : Type*} [
       mul_le_mul_of_nonneg_right (dom _) (sq_nonneg _)
     _ = _ := by ring
 
-
-/-- **Weighted pad costs, pointwise.** Let `|W₀| ≤ W₁` with `Σ |∇W₀|² ≤ C_W W₁²`. Then the
-weighted gate `b₀ W₀` (mask width `2δ/l`) is at most the weighted gate `b₁ W₁` (mask width
-`δ/l`), and its squared gradient is at most `2 (K ‖toCoordCLM Λ‖² / (2δ)² + C_W)` times
-`(b₁ W₁)²`. -/
-theorem oneHole_weighted_gate_pointwise :
+/-- For adjacent weights |W₀| ≤ W₁ and Σ |∇W₀|² ≤ C_W W₁², the wider weighted mask is dominated by
+the narrower one, with squared gradient bound 2 (K ‖toCoordCLM Λ‖² / (2δ)² + C_W) times its square.
+-/
+theorem oneHole_weighted_cutoff_pointwise :
     ∃ K ≥ (0 : ℝ), ∀ (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) (c : Cell) (δ : ℝ),
       0 < δ → ∀ (n : ℕ) (W₀ W₁ : Rep n) (dW₀ : FirstDerivatives (Λ.supercell l hl) W₀) (CW : ℝ),
       (∀ q, |W₀ q| ≤ W₁ q) → (∀ q, (∑ i, ∑ j, (dW₀.d i j q) ^ 2) ≤ CW * (W₁ q) ^ 2) →
@@ -175,19 +156,16 @@ theorem oneHole_weighted_gate_pointwise :
             mul_le_mul_of_nonneg_left (hdW q) (by positivity)
     nlinarith [step, t1, t2]
 
-
-/-- A product of symmetric gates is symmetric. -/
+/-- A product of symmetric cutoffs is symmetric. -/
 theorem rep_mul_perm {n : ℕ} {a W : Rep n} (ha : ∀ (π : Equiv.Perm (Fin n)) q, a (q ∘ π) = a q)
     (hW : ∀ (π : Equiv.Perm (Fin n)) q, W (q ∘ π) = W q) (π : Equiv.Perm (Fin n))
     (q : SectorConfig n) : (a * W) (q ∘ π) = (a * W) q := by
   change a (q ∘ π) * W (q ∘ π) = a q * W q
   rw [ha, hW]
 
-/-- **Weighted gate costs on the one-tag chart.** For mask widths `w₀ = 2δ'/l` and
-`w₁ = δ'/l` and weights `|W₀| ≤ W₁` with `Σ |∇W₀|² ≤ C_W W₁²`, the weighted gate mask at `w₁`
-dominates the weighted gate mask at `w₀` in value, and pays its squared IMS derivatives against
-the chart embedding with constant `2 (K ‖toCoordCLM Λ‖² / (2δ')² + C_W)`. -/
-theorem oneTag_weighted_gate_costs :
+/-- The narrower weighted mask dominates the wider one in value and localization squared gradient
+with uniform constant 2 (K ‖toCoordCLM Λ‖² / (2δ)² + C_W). -/
+theorem oneTag_weighted_cutoff_costs :
     ∃ K ≥ (0 : ℝ), ∀ {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
       {E : GroundCell M l hl} {g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green}
       {z : Cell} {width shift : ℝ} (Q : E.OneHoleShiftedExteriorForm g z width shift)
@@ -198,24 +176,24 @@ theorem oneTag_weighted_gate_costs :
         (s₀ : ∀ (π : Equiv.Perm (Fin (spectators M l))) q, W₀ (q ∘ π) = W₀ q)
         (s₁ : ∀ (π : Equiv.Perm (Fin (spectators M l))) q, W₁ (q ∘ π) = W₁ q),
       (∀ q, |W₀ q| ≤ W₁ q) → (∀ q, (∑ i, ∑ j, (dW₀.d i j q) ^ 2) ≤ CW * (W₁ q) ^ 2) →
-      (∀ h, ‖(gateMask Q inj ((oneHoleSmoothFirstDerivatives (Λ.supercell l hl) (spectators M l)
+      (∀ h, ‖(multMask Q inj ((oneHoleSmoothFirstDerivatives (Λ.supercell l hl) (spectators M l)
           receiver w₀).mul dW₀) (rep_mul_perm (oneHoleSmoothRep_perm receiver w₀ _) s₀)).value h‖ ^ 2
-        ≤ ‖(gateMask Q inj ((oneHoleSmoothFirstDerivatives (Λ.supercell l hl) (spectators M l)
+        ≤ ‖(multMask Q inj ((oneHoleSmoothFirstDerivatives (Λ.supercell l hl) (spectators M l)
           receiver w₁).mul dW₁) (rep_mul_perm (oneHoleSmoothRep_perm receiver w₁ _) s₁)).value h‖ ^ 2) ∧
       ∀ f, 2 * (∑ i, ∑ k, ‖columnMult (Λ.supercell l hl)
           (((oneHoleSmoothFirstDerivatives (Λ.supercell l hl) (spectators M l) receiver w₀).mul
             dW₀).d i k) (Q.evaluation f)‖ ^ 2) ≤
         (2 * (K * ‖toCoordCLM Λ‖ ^ 2 / (2 * δ') ^ 2 + CW)) *
-          ‖(gateMask Q inj ((oneHoleSmoothFirstDerivatives (Λ.supercell l hl) (spectators M l)
+          ‖(multMask Q inj ((oneHoleSmoothFirstDerivatives (Λ.supercell l hl) (spectators M l)
             receiver w₁).mul dW₁) (rep_mul_perm (oneHoleSmoothRep_perm receiver w₁ _) s₁)).value
             ((AngularChartDomain.oneTag ((Real.sqrt 2 : ℂ) • Q.evaluation) inj).embed f)‖ ^ 2 := by
-  obtain ⟨K, hK, pt⟩ := oneHole_weighted_gate_pointwise
+  obtain ⟨K, hK, pt⟩ := oneHole_weighted_cutoff_pointwise
   refine ⟨K, hK, ?_⟩
   intro Λ M l hl E g z width shift Q inj receiver δ' w₀ w₁ hδ' h₀ h₁ W₀ W₁ dW₀ dW₁ CW s₀ s₁ hW hdW
   subst h₀ h₁
   have hp := pt Λ l hl receiver δ' hδ' (spectators M l) W₀ W₁ dW₀ CW hW hdW
   refine ⟨fun h => ?_, fun f => ?_⟩
-  · rw [gateMask_value, gateMask_value]
+  · rw [multMask_value, multMask_value]
     have := columnMult_sum_sq_le_of_pointwise (S := Λ.supercell l hl) (ι := Unit)
       (fun _ => oneHoleSmoothRep receiver ((2 * δ') / (l : ℝ)) (spectators M l) * W₀)
       (oneHoleSmoothRep receiver (δ' / (l : ℝ)) (spectators M l) * W₁) (C := 1)
@@ -224,14 +202,14 @@ theorem oneTag_weighted_gate_costs :
         rw [← sq_abs, ← sq_abs ((oneHoleSmoothRep receiver (δ' / (l : ℝ)) (spectators M l) * W₁) q)]
         exact pow_le_pow_left₀ (abs_nonneg _) (hp q).1 2) h
     simpa using this
-  · rw [gateMask_value]
+  · rw [multMask_value]
     have e2 : ‖columnMult (Λ.supercell l hl)
         (oneHoleSmoothRep receiver (δ' / (l : ℝ)) (spectators M l) * W₁)
         ((AngularChartDomain.oneTag ((Real.sqrt 2 : ℂ) • Q.evaluation) inj).embed f)‖ ^ 2 =
         2 * ‖columnMult (Λ.supercell l hl)
           (oneHoleSmoothRep receiver (δ' / (l : ℝ)) (spectators M l) * W₁) (Q.evaluation f)‖ ^ 2 := by
       change ‖columnMult (Λ.supercell l hl) _ ((Real.sqrt 2 : ℂ) • Q.evaluation f)‖ ^ 2 = _
-      rw [← gateCLM_apply _ ((Real.sqrt 2 : ℂ) • Q.evaluation f), map_smul, gateCLM_apply,
+      rw [← columnMultCLM_apply _ ((Real.sqrt 2 : ℂ) • Q.evaluation f), map_smul, columnMultCLM_apply,
         norm_smul, Complex.norm_real, Real.norm_of_nonneg (Real.sqrt_nonneg _),
         mul_pow, Real.sq_sqrt (by norm_num)]
     rw [e2]
@@ -247,22 +225,21 @@ theorem oneTag_weighted_gate_costs :
     rw [Fintype.sum_prod_type] at hsum
     nlinarith only [hsum]
 
-
-/-- A weighted gate at width `w'` lies in the plateau of the one-hole mask at width `w` once
+/-- A weighted cutoff at width `w'` lies in the plateau of the one-hole mask at width `w` once
 `2 w ≤ w'`. -/
-theorem weighted_gate_plateau (c : Cell) {w w' : ℝ} (hw : 0 < w) (hww : 2 * w ≤ w') (n : ℕ)
+theorem weighted_cutoff_plateau (c : Cell) {w w' : ℝ} (hw : 0 < w) (hww : 2 * w ≤ w') (n : ℕ)
     (W : Rep n) (q : SectorConfig n) :
     oneHoleSmoothRep c w n q * (oneHoleSmoothRep c w' n * W) q = (oneHoleSmoothRep c w' n * W) q := by
   change oneHoleSmoothRep c w n q * (oneHoleSmoothRep c w' n q * W q) =
     oneHoleSmoothRep c w' n q * W q
   rw [← mul_assoc, oneHoleSmoothRep_mul_of_scale c hw hww n q]
 
-/-- **Weighted tower dominations.** Let pad `j` carry the weighted gate with mask width
+/-- **Weighted tower dominations.** Let pad `j` carry the weighted cutoff with mask width
 `2^(N+2+(P-j)) δ / l` and weight `W j`, where `|W j| ≤ W (j+1)` and
 `Σ |∇ W j|² ≤ C_W (W (j+1))²`. Then each pad `j < P` is dominated by pad `j+1`: the mask value
-with constant one, and the squared IMS derivatives with the uniform constant
+with constant one, and the squared localization derivatives with the uniform constant
 `2 (K ‖toCoordCLM Λ‖² / (2δ)² + C_W)`. -/
-theorem oneHole_weighted_tower_dominations :
+theorem oneHole_weighted_hierarchy_dominations :
     ∃ K ≥ (0 : ℝ), ∀ {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
       {E : GroundCell M l hl} {g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green}
       {z : Cell} {width shift : ℝ} (Q : E.OneHoleShiftedExteriorForm g z width shift)
@@ -273,9 +250,9 @@ theorem oneHole_weighted_tower_dominations :
       (sW : ∀ j (π : Equiv.Perm (Fin (spectators M l))) q, W j (q ∘ π) = W j q) (CW : ℝ),
       (∀ j < P, ∀ q, |W j q| ≤ W (j+1) q) →
       (∀ j < P, ∀ q, (∑ i, ∑ k, ((dW j).d i k q) ^ 2) ≤ CW * (W (j+1) q) ^ 2) →
-      ∀ (R : ℕ → OneTagPhysicalRow (AngularChartDomain.oneTag ((Real.sqrt 2 : ℂ) • Q.evaluation) inj)
+      ∀ (R : ℕ → OneTagRow (AngularChartDomain.oneTag ((Real.sqrt 2 : ℂ) • Q.evaluation) inj)
         kTop openU Z κ σ C₁ C₂ u),
-      (∀ j, (R j).J = gateMask Q inj ((oneHoleSmoothFirstDerivatives (Λ.supercell l hl)
+      (∀ j, (R j).J = multMask Q inj ((oneHoleSmoothFirstDerivatives (Λ.supercell l hl)
           (spectators M l) receiver (2 ^ (N + 2 + (P - j)) * (δ / (l : ℝ)))).mul (dW j))
           (rep_mul_perm (oneHoleSmoothRep_perm receiver (2 ^ (N + 2 + (P - j)) * (δ / (l : ℝ))) _)
             (sW j))) →
@@ -288,7 +265,7 @@ theorem oneHole_weighted_tower_dominations :
           (2 * (K * ‖toCoordCLM Λ‖ ^ 2 / (2 * δ) ^ 2 + CW)) *
           ‖(R (j+1)).J.value
             ((AngularChartDomain.oneTag ((Real.sqrt 2 : ℂ) • Q.evaluation) inj).embed f)‖ ^ 2 := by
-  obtain ⟨K, hK, cost⟩ := oneTag_weighted_gate_costs
+  obtain ⟨K, hK, cost⟩ := oneTag_weighted_cutoff_costs
   refine ⟨K, hK, ?_⟩
   intro Λ M l hl E g z width shift Q inj receiver δ hδ N P kTop U openU Z κ σ C₁ C₂ u W dW sW CW
     hW hdW R hJ hIMS j hj

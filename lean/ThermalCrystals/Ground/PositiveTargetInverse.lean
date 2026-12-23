@@ -1,45 +1,37 @@
-import ThermalCrystals.Ground.CoolingGroundField
-import ThermalCrystals.Ground.GaugeLocal
-import ThermalCrystals.Ground.Contact
-import ThermalCrystals.Ground.WeakCellL3Bridge
+module
+
+public import ThermalCrystals.Ground.CoolingGroundField
+public import ThermalCrystals.Ground.LocalGauge
+public import ThermalCrystals.Ground.DensityFloor
+public import ThermalCrystals.PrimitiveMotifNuclearBounds
 
 /-!
-# The positive-target ground inverse, reduced to the cooling bound
+# The ground-state inverse for a density with a positive minimum
 
-For a continuous `W^{2,2}` target
-with a positive floor and filling `q`, the cooling limit of the fixed-target warm inverses is a
-ground occupation at filling `q` whose density is the target and whose cubic residual is finite.
-
-The only input not proved here is the β-uniform a priori bound `FixedTargetCoolingBound A n g`
-It is a definition of this development, not a published theorem.
-It is a hypothesis of each statement below, which are reductions.
-
-* `positive_target_ground_inverse_of_cooling_bound`: the inverse statement, with the cubic
-  residual for the same witness, given the bound for the target and its Laplacian.
--/
+A continuous density with a positive minimum and a Laplacian in `L²` is the density of a ground
+state at Fermi level zero, with a potential `v` in `L²` such that `v - Δn/(4n)` is in `L³`. The
+potential is a limit of the potentials at positive temperature as the temperature tends to zero. -/
 
 open MeasureTheory Filter Set Topology
 open scoped ENNReal
 
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Ground
 
-/-- **Positive-target ground inverse, given the cooling bound.** A continuous target `n` with a
-positive floor, filling `q` and Laplacian `g ∈ L²`, for which the fixed-target cooling family
-obeys the β-uniform bound, is the density of a ground occupation at filling `q` and chemical
-level `0` of an `L²` potential `v` whose cubic residual `v - g / (4 n)` is in `L³`. -/
+/-- Let `n` be continuous with a positive minimum, with integral `q` and Laplacian `g ∈ L²`, and let
+the potentials that represent `n` at positive temperature obey the bound that is uniform in the
+temperature. Then some `v ∈ L²` represents `n` in the ground state with Fermi level zero, and
+`v - g/(4n)` is in `L³`. -/
 theorem positive_target_ground_inverse_of_cooling_bound (A : Lattice) {q : ℝ} {n g : Cell → ℝ}
     (hn : Continuous n) (hfloor : ∃ c > (0 : ℝ), ∀ x, c ≤ n x)
     (hmass : A.vol * (∫ x, n x ∂μcell) = q) (lap : IsLaplacian A n g) (hg : MemLp g 2 μcell)
-    (bound : FixedTargetCoolingBound A n g) :
-    ∃ (v : Cell → ℝ) (μ : ℝ) (G : GroundOccupation A v μ q),
+    (bound : CoolingBound A n g) :
+    ∃ (v : Cell → ℝ) (G : GroundOccupation A v 0 q),
       MemLp v 2 μcell ∧ G.density =ᵐ[μcell] n ∧
         MemLp (fun x => v x - g x / (4 * n x)) 3 μcell := by
   obtain ⟨c, hc, hcn⟩ := hfloor
   subst hmass
   obtain ⟨w, G, hw, hwr, hG⟩ := cooling_ground_occupation A hn hc hcn lap hg bound
-  exact ⟨w, 0, G, hw, hG, hwr⟩
-
-variable {Λ : Lattice}
+  exact ⟨w, G, hw, hG, hwr⟩
 
 end ThermalCrystals.Ground

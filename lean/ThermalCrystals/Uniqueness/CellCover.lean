@@ -1,12 +1,16 @@
-import ThermalCrystals.Uniqueness.KatoEuclidean
+module
+
+public import ThermalCrystals.Uniqueness.KatoLocal
+
+/-! Every compact subset of `ℝ³` is covered by finitely many unit cells of the lattice. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal ContDiff
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 open ThermalCrystals
 
-/-- Every compact physical set meets only a finite covering family of the
-existing lattice cells. The unit-ball cover is transferred by compactness. -/
+/-- A compact subset of `ℝ³` is covered by finitely many unit cells. -/
 theorem compact_subset_cells (L : Lattice) {K : Set Phys} (hK : IsCompact K) :
     ∃ s : Finset (Fin 3 → ℤ), K ⊆ ⋃ m ∈ s, fromCoord L '' cellCube m := by
   classical
@@ -21,9 +25,8 @@ theorem compact_subset_cells (L : Lattice) {K : Set Phys} (hK : IsCompact K) :
   obtain ⟨hmc,hym⟩ := mem_iUnion.mp hm
   exact mem_iUnion.mpr ⟨m,mem_iUnion.mpr ⟨Finset.mem_biUnion.mpr ⟨x,hxt,hmc⟩,hym⟩⟩
 
-/-- A finite physical cell cover bounds a periodic nonnegative integral by its
-single-cell integral. The lattice determinant and covering multiplicity remain
-visible; no hidden normalized/physical measure identification is used. -/
+/-- The integral of a periodic nonnegative function over a set covered by finitely many cells is
+at most the number of these cells times the integral over one cell. -/
 theorem setLIntegral_lift_cover_le (L : Lattice) {K : Set Phys}
     (s : Finset (Fin 3 → ℤ)) (hcover : K ⊆ ⋃ m ∈ s, fromCoord L '' cellCube m)
     {F : Cell → ℝ≥0∞} (hF : Measurable F) :
@@ -40,10 +43,9 @@ theorem setLIntegral_lift_cover_le (L : Lattice) {K : Set Phys}
       Finset.sum_congr rfl fun m _ => setLIntegral_lift_cellImage L m hF
     _ = _ := by simp
 
-/-- A compact smooth physical cutoff equal to one on a fundamental cell, with
-uniform value and derivative bounds. Its support has a finite cell cover by
-`compact_subset_cells`; it is not postulated as an analytic input. -/
-theorem exists_physical_cell_cutoff (L : Lattice) :
+/-- A smooth cutoff with compact support, equal to one on a unit cell, with values in `[0,1]` and
+a bounded derivative. -/
+theorem exists_cell_cutoff (L : Lattice) :
     ∃ (χ : Phys → ℝ) (B : ℝ), ContDiff ℝ ∞ χ ∧ HasCompactSupport χ ∧ 0 ≤ B ∧
       (∀ x, 0 ≤ χ x ∧ χ x ≤ 1 ∧ ‖fderiv ℝ χ x‖ ≤ B) ∧
       ∀ x ∈ fromCoord L '' cellCube 0, χ x = 1 := by

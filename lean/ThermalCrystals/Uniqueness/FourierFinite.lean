@@ -1,8 +1,13 @@
-import ThermalCrystals.Uniqueness.Forms
-import ThermalCrystals.ProbeFree
+module
+
+public import ThermalCrystals.Uniqueness.Forms
+public import ThermalCrystals.FreeElectrons
+
+/-! Fourier coefficients, `L²` norm and kinetic energy of a trigonometric polynomial. -/
+
 open MeasureTheory Filter Set Topology Complex
 open scoped ENNReal ContDiff ComplexConjugate
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
 theorem coeff_finset_sum {ι : Type*} (s : Finset ι) (f : ι → Cell → ℂ)
@@ -36,10 +41,10 @@ theorem coeff_fourier_sum (s : Finset (Fin 3 → ℤ)) (a : (Fin 3 → ℤ) → 
       apply Finset.sum_congr rfl
       intro n hn
       change coeff (a n • (fun θ => UnitAddTorus.mFourier n θ)) k = _
-      rw [coeff_smul (memH1_mFourier n).1, coeff_mFourier]
+      rw [coeff_smul, coeff_mFourier]
     _ = _ := by simp [mul_ite]
 
-/-- Finite Fourier Parseval with actual single-cell norm integrals. -/
+/-- Parseval's identity for a trigonometric polynomial. -/
 theorem integral_norm_fourier_sum (s : Finset (Fin 3 → ℤ)) (a : (Fin 3 → ℤ) → ℂ) :
     (∫ θ, ‖∑ n ∈ s, a n * UnitAddTorus.mFourier n θ‖ ^ 2 ∂μcell) = ∑ n ∈ s, ‖a n‖ ^ 2 := by
   classical
@@ -50,8 +55,8 @@ theorem integral_norm_fourier_sum (s : Finset (Fin 3 → ℤ)) (a : (Fin 3 → �
       tsum_eq_sum fun k hk => by rw [coeff_fourier_sum, ite_eq_right hk]; simp
     _ = _ := Finset.sum_congr rfl fun k hk => by rw [coeff_fourier_sum, ite_eq_left hk]
 
-/-- The finite physical gradient has exactly the existing kinetic-symbol
-energy. This checks the half-gradient and momentum normalizations together. -/
+/-- The kinetic energy of a trigonometric polynomial is the sum of the kinetic energies of its
+modes. -/
 theorem half_gradient_fourier_sum (L : Lattice) (s : Finset (Fin 3 → ℤ))
     (a : (Fin 3 → ℤ) → ℂ) :
     (1/2 : ℝ) * (∑ j : Fin 3, (∫ θ,

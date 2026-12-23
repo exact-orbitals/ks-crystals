@@ -1,5 +1,7 @@
-import ThermalCrystals.Ground.TaggedColumn
-import ThermalCrystals.ClampedChargePeriodicity
+module
+
+public import ThermalCrystals.Ground.TaggedColumn
+public import ThermalCrystals.ClampedChargePeriodicity
 
 /-!
 # Unfolding a periodic density on the reduced torus
@@ -9,15 +11,16 @@ its pushforward under that covering.  The proof averages test functions over the
 kernel and uses a measurable section of the covering.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
+/-- The points of the torus with `l • t = 0`. -/
 private def foldPeriods (l : ℕ) : AddSubgroup Cell where
   carrier := {t | l • t = 0}
   zero_mem' := nsmul_zero _
@@ -31,11 +34,12 @@ private theorem finite_foldPeriods {l : ℕ} (hl : 1 ≤ l) :
   intro x hx i
   exact congrFun hx i
 
+/-- A measurable section of `x ↦ l • x`. -/
 private noncomputable def foldSection (l : ℕ) (x : Cell) : Cell :=
   fun i => DivisibleBy.div (x i) (l : ℤ)
 
 private theorem measurable_foldSection (l : ℕ) : Measurable (foldSection l) := by
-  apply measurable_pi_lambda
+  apply Measurable.of_eval
   intro i
   change Measurable fun x : Cell =>
     (((((l : ℤ) : ℝ))⁻¹ * (AddCircle.equivIco (1 : ℝ) 0 (x i) : ℝ) : ℝ) : UnitAddCircle)
@@ -50,6 +54,7 @@ private theorem nsmul_foldSection {l : ℕ} (hl : 1 ≤ l) (x : Cell) :
   simpa only [natCast_zsmul] using
     DivisibleBy.div_cancel (x i) (show (l : ℤ) ≠ 0 by exact_mod_cast (show l ≠ 0 by omega))
 
+/-- The sum of `g` over the translates by the points with `l • t = 0`. -/
 private noncomputable def foldAverage (l : ℕ) [Fintype (foldPeriods l)]
     (g : Cell → ℝ≥0∞) (x : Cell) : ℝ≥0∞ :=
   ∑ t : foldPeriods l, g (x + (t : Cell))
@@ -72,6 +77,8 @@ private theorem foldAverage_translate (l : ℕ) [Fintype (foldPeriods l)]
   simp_rw [heq]
   exact Equiv.sum_comp (Equiv.addRight t) a
 
+/-- The function on the torus whose value at `l • x` is the sum of `g` over the translates of `x`.
+-/
 private noncomputable def foldDescent (l : ℕ) [Fintype (foldPeriods l)]
     (g : Cell → ℝ≥0∞) (θ : Cell) : ℝ≥0∞ :=
   foldAverage l g (foldSection l θ)
@@ -136,8 +143,8 @@ theorem torus_fold_density {l : ℕ} (hl : 1 ≤ l) {ρ v : Cell → ℝ≥0∞}
     ρ =ᵐ[μcell] fun x => v (l • x) := by
   classical
   let _ : μcell.IsAddHaarMeasure := by unfold μcell; infer_instance
-  letI : Finite (foldPeriods l) := (finite_foldPeriods hl).to_subtype
-  letI : Fintype (foldPeriods l) := Fintype.ofFinite _
+  let _ : Finite (foldPeriods l) := (finite_foldPeriods hl).to_subtype
+  let _ : Fintype (foldPeriods l) := Fintype.ofFinite _
   have hq : Measurable fun x : Cell => l • x := (cellFold_preserving l hl).measurable
   have hvq : Measurable (fun x : Cell => v (l • x)) := hv.comp hq
   refine (withDensity_eq_iff_of_sigmaFinite (μ := μcell) (f := ρ)

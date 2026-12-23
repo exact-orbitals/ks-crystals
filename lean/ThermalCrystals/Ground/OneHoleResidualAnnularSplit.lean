@@ -1,20 +1,21 @@
-import ThermalCrystals.Ground.OneHoleResidualAnnularTranslated
+module
 
-/-! # Uniform forcing after separating the actual commutator -/
+public import ThermalCrystals.Ground.OneHoleResidualAnnularTranslated
 
-noncomputable section
+/-! # The residual of the trace without the commutator -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Filter Metric Set
 open scoped Topology
 
 namespace ThermalCrystals.Ground.AnnularResidual
 
-open PhysicalBoundary Transport GibbsNonvacuity
+open Interacting Transport GibbsNonvacuity
 
-/-- The bounded part of the source uses the original jet and increment.
-The remaining column is the fixed-cell trace correction at the same width. -/
-theorem split_forcing (hJet : oneHole_trace_jet_statement)
-    (hIncrement : oneHole_uniform_residual_increment_statement)
+/-- The residual of the trace is `F - w`, where `F` is bounded uniformly and `w` is the commutator
+with the mask applied to the trace with the mask width `δ/4`. -/
+theorem split_forcing
     {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) (ρ_c Z δ : ℝ)
     (hc : OneHoleCentre M c ρ_c Z) (hδ : 0 < δ) (k : ℕ) :
     ∃ (C : ℝ) (L : ℕ), 0 ≤ C ∧ ∀ l (hl : 1 ≤ l), L ≤ l →
@@ -25,14 +26,14 @@ theorem split_forcing (hJet : oneHole_trace_jet_statement)
         let v := oneHoleMaskedTrace E c Z (δ/4) k a
         ∃ F w : ColumnSpace S n, ‖F‖ ≤ C ∧
           IsOneHoleSpectatorResidual E c u (F - w) ∧
-          ∀ j σ, columnSlice w j σ = commutatorSlice (cellPoint S c) (δ/(l:ℝ)) v j σ := by
-  obtain ⟨r, CK, CQ, CH, LJ, hr, -, hCK, -, -, hJ⟩ := hJet M c ρ_c Z δ hc hδ k
-  obtain ⟨rI, CI, LI, hrI, -, hCI, hI⟩ := hIncrement M c ρ_c Z δ hc hδ k
-  obtain ⟨LM, hM⟩ := exists_commutator_limit hJet M c ρ_c Z δ hc hδ k
+          ∀ j σ, columnSlice w j σ = commutatorSlice (reducePosition S c) (δ/(l:ℝ)) v j σ := by
+  obtain ⟨r, CK, CQ, CH, LJ, hr, -, hCK, -, -, hJ⟩ := one_tag_trace_jet M c ρ_c Z δ hc hδ k
+  obtain ⟨rI, CI, LI, hrI, -, hCI, hI⟩ := one_tag_residual_increment M c ρ_c Z δ hc hδ k
+  obtain ⟨LM, hM⟩ := exists_commutator_limit M c ρ_c Z δ hc hδ k
   obtain ⟨N, hN, LN, hNuc⟩ := exists_oneHoleNuclearPart_zero_bound M c hc
   obtain ⟨D, hD, hBase⟩ := oneHoleResidualJetBase_average_bound k
-  obtain ⟨LG, hG⟩ := annular_graph M c ρ_c Z δ hc hδ k
-  let κ := oneHoleCuspRate Z k
+  obtain ⟨LG, hG⟩ := annular_graph M c ρ_c Z δ hc k
+  let κ := twoHoleKappa Z k
   let A := ((2 * (k : ℝ) + 3) * (1 / 2 + |κ|) + (κ ^ 2 / 2 + N)) * Real.sqrt (D * CK)
   refine ⟨A + CI + 1, max (max LJ LI) (max LM (max LN LG)), by dsimp [A]; positivity, ?_⟩
   intro l hl hL E a S n u v
@@ -43,14 +44,14 @@ theorem split_forcing (hJet : oneHole_trace_jet_statement)
   obtain ⟨-, hDom, -, J, hJetJ, -, hProfile, hZero, hNorm, -⟩ :=
     hJ l hl (le_of_max_le_left hLL) E a
   obtain ⟨w, hw, lim⟩ := hM l hl (le_of_max_le_left hLR) E a
-  obtain ⟨K⟩ := oneHoleFrozenPotential_kato E (cellPoint S c)
+  obtain ⟨K⟩ := oneHoleHeldPotential_kato E (reducePosition S c)
   let G := oneHoleSpectatorColumnGraph K E.groundEnergy
   have hClosed : IsClosed (G : Set (ColumnSpace S n × ColumnSpace S n)) :=
     isClosed_oneHoleSpectatorColumnGraph K E.groundEnergy
   have hConv : Convex ℝ (G : Set (ColumnSpace S n × ColumnSpace S n)) :=
     (G.restrictScalars ℝ).convex
   have hRow := hG l hl (le_of_max_le_right hLNG) E g a K
-  let b := κ ^ 2 / 2 + oneHoleNuclearPart M l hl g (cellPoint S c) 0
+  let b := κ ^ 2 / 2 + oneHoleNuclearPart M l hl g (reducePosition S c) 0
   have hb : |b| ≤ κ ^ 2 / 2 + N := by
     exact (abs_add_le _ _).trans (by
       rw [abs_of_nonneg (by positivity : 0 ≤ κ ^ 2 / 2)]

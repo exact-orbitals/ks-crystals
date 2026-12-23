@@ -1,49 +1,42 @@
-import ThermalCrystals.RestoredWardField
+module
 
-/-! The tagged increment is oriented from the old physical position to the anchor. -/
+public import ThermalCrystals.PotentialIncrementBound
+public import ThermalCrystals.PeriodicGreenSymbol
+public import ThermalCrystals.SectorKinetic
+public import ThermalCrystals.CanonicalGibbsWeights
 
-noncomputable section
+/-! The change of the smeared Coulomb energy of one electron, when it moves from its old position
+to a new one, equals the difference of the smeared potential of all charges at the two positions,
+corrected for the field of the electron itself. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Filter
 open scoped ContDiff Convolution
 
 set_option maxHeartbeats 1000000
 
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-private abbrev red (S : Lattice) (u : Phys) := toCell (toCoord S u)
+/-- The projection of a point of `ℝ³` to the torus. -/
+abbrev reducePosition (S : Lattice) (u : Phys) := toCell (toCoord S u)
 
-private lemma red_sub (S : Lattice) (u v : Phys) : red S (u-v) = red S u - red S v := by
-  have h : toCoord S (u-v) = toCoord S u - toCoord S v := Matrix.mulVec_sub _ _ _
-  rw [red, h]
-  rfl
-
-private lemma red_add (S : Lattice) (u v : Phys) : red S (u+v) = red S u + red S v := by
-  have h : toCoord S (u+v) = toCoord S u + toCoord S v := Matrix.mulVec_add _ _ _
-  rw [red, h]
-  rfl
-
-private instance : μcell.IsAddHaarMeasure := by unfold μcell; infer_instance
-private instance : μcell.IsNegInvariant := ⟨(measurePreserving_pi (fun _ : Fin 3 => AddCircle.haarAddCircle)
-  (fun _ => AddCircle.haarAddCircle) (fun _ => Measure.measurePreserving_neg
-    (AddCircle.haarAddCircle : Measure UnitAddCircle))).map_eq⟩
-
-private lemma probe_integrable (S : Lattice) (η : NeutralSmear) {f : Cell → ℝ}
+private lemma smear_mul_integrable (S : Lattice) (η : NeutralSmear) {f : Cell → ℝ}
     (hf : Integrable f μcell) :
-    Integrable (fun r => η.profile r * f (red S r)) volume := by
+    Integrable (fun r => η.profile r * f (reducePosition S r)) volume := by
   have hc : Integrable f (ENNReal.ofReal S.vol • μcell) := hf.smul_measure ENNReal.ofReal_ne_top
   have hl : LocallyIntegrable (S.lift f) volume := locallyIntegrable_lift_of_cell S hc
   have hi := LocallyIntegrable.integrable_smul_left_of_hasCompactSupport
     (𝕜 := ℝ) (g := η.profile) hl η.smooth.continuous η.compact
   exact hi
 
-/-- Fold a smooth compactly supported physical probe against an arbitrary integrable
-cell representative. The physical measure includes the lattice volume. -/
+/-- The integral over `ℝ³` of a smooth compactly supported function times a periodic function is
+the integral over the cell of its periodization times that function. -/
 theorem periodized_probe_pair (S : Lattice) (η : NeutralSmear) {F : Cell → ℝ}
     (hF : Integrable F μcell) :
-    (∫ r, η.profile r * F (red S r)) =
+    (∫ r, η.profile r * F (reducePosition S r)) =
       ∫ θ, periodizedSmear S η.profile θ * F θ ∂cellMeasure S := by
-  let g := fun r => η.profile r * F (red S r)
-  have hi : Integrable g volume := probe_integrable S η hF
+  let g := fun r => η.profile r * F (reducePosition S r)
+  have hi : Integrable g volume := smear_mul_integrable S η hF
   have hc : HasCompactSupport g := η.compact.mul_right
   have eqn : periodizedSmear S g = fun θ => periodizedSmear S η.profile θ * F θ := by
     funext θ
@@ -71,7 +64,8 @@ theorem periodized_probe_pair (S : Lattice) (η : NeutralSmear) {F : Cell → �
     exact hp.aestronglyMeasurable.mul hF.aestronglyMeasurable
   simpa only [eqn] using (integral_periodized_of_integrable S hi hc hmeas).symm
 
-private def singletonKernel (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) : Cell → ℝ :=
+/-- The potential of one smeared unit charge at the origin of the torus. -/
+def singletonKernel (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) : Cell → ℝ :=
   smearedPotential S G η [(1,0)]
 
 private lemma kernel_formula (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) (q : Cell) :
@@ -79,55 +73,56 @@ private lemma kernel_formula (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear
       ∫ θ, G θ * periodizedSmear S η.profile (q-θ) ∂cellMeasure S := by
   simp [singletonKernel, smearedPotential, smearedCharge]
 
-private lemma kernel_probe (S : Lattice) {G : Cell → ℝ} (hG : Integrable G μcell)
+private lemma integral_smear_mul_sub (S : Lattice) {G : Cell → ℝ} (hG : Integrable G μcell)
     (η : NeutralSmear) (q : Cell) :
-    (∫ r, η.profile r * G (q-red S r)) = singletonKernel S G η q := by
+    (∫ r, η.profile r * G (q-reducePosition S r)) = singletonKernel S G η q := by
   rw [periodized_probe_pair S η (hG.comp_sub_left q), kernel_formula, cellMeasure,
     integral_smul_measure, integral_smul_measure]
   congr 1
   rw [← integral_sub_left_eq_self (fun t => G t * periodizedSmear S η.profile (q-t)) μcell q]
   simp only [sub_sub_cancel, mul_comm]
 
-private lemma reflected_probe (S : Lattice) {G : Cell → ℝ} (hG : Integrable G μcell)
+private lemma integral_smear_mul_add (S : Lattice) {G : Cell → ℝ} (hG : Integrable G μcell)
     (η : NeutralSmear) (q : Cell) :
-    (∫ r, η.profile r * G (q+red S r)) = singletonKernel S G η q := by
-  rw [← kernel_probe S hG η q, ← integral_neg_eq_self (fun r => η.profile r * G (q+red S r)) volume]
+    (∫ r, η.profile r * G (q+reducePosition S r)) = singletonKernel S G η q := by
+  rw [← integral_smear_mul_sub S hG η q, ← integral_neg_eq_self (fun r => η.profile r * G (q+reducePosition S r)) volume]
   simp only [η.even]
   congr 1
   funext r
-  have hn : red S (-r) = -red S r := by
+  have hn : reducePosition S (-r) = -reducePosition S r := by
     change toCell (S.A⁻¹.mulVec (-_)) = _
     rw [Matrix.mulVec_neg]
     rfl
   rw [hn, ← sub_eq_add_neg]
 
-/-- After translating to the tag, the outer smearing of the unit-source field
-is exactly the twice-smeared torus self potential, including its normalization. -/
+/-- Smearing the potential of a smeared unit charge once more gives the interaction of two smeared
+unit charges. -/
 theorem singleton_chart_probe (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (y z : Phys) :
-    (∫ t, η.profile (t-z) * singletonKernel S G η (red S (t-y))) = restoredSelf S G η (z-y) := by
+    (∫ t, η.profile (t-z) * singletonKernel S G η (reducePosition S (t-y))) = selfInteraction S G η (z-y) := by
   let k := singletonKernel S G η
-  let q := red S (z-y)
+  let q := reducePosition S (z-y)
   have hc : Continuous k := continuous_of_isSmoothCell
     (smearedPotential_contDiff S hG η [(1,0)])
   have hi : Integrable (fun θ : Cell => k (θ+q)) μcell :=
     (hc.comp (continuous_id.add continuous_const)).integrable_of_hasCompactSupport (.of_compactSpace _)
   let w := fun θ => periodizedSmear S η.profile (θ-q) * k θ
   have ht := integral_add_right_eq_self (μ := volume)
-    (fun t : Phys => η.profile (t-z) * k (red S (t-y))) z
+    (fun t : Phys => η.profile (t-z) * k (reducePosition S (t-y))) z
   have htor : (∫ θ, w (θ+q) ∂cellMeasure S) = ∫ θ, w θ ∂cellMeasure S := by
     simp only [cellMeasure, integral_smul_measure, integral_add_right_eq_self]
   calc
-    _ = ∫ r, η.profile ((r+z)-z) * k (red S ((r+z)-y)) := ht.symm
-    _ = ∫ r, η.profile r * k (red S r + q) := by
+    _ = ∫ r, η.profile ((r+z)-z) * k (reducePosition S ((r+z)-y)) := ht.symm
+    _ = ∫ r, η.profile r * k (reducePosition S r + q) := by
       apply integral_congr_ae
       filter_upwards with r
-      rw [add_sub_cancel_right, show r+z-y = r+(z-y) by abel, red_add]
+      rw [add_sub_cancel_right, show r+z-y = r+(z-y) by abel, reducePosition, toCell_toCoord_add]
     _ = ∫ θ, periodizedSmear S η.profile θ * k (θ+q) ∂cellMeasure S :=
       periodized_probe_pair S η (F := fun θ => k (θ+q)) hi
     _ = ∫ θ, w (θ+q) ∂cellMeasure S := by simp only [w, add_sub_cancel_right]
     _ = _ := htor
 
+/-- Integration against a periodic Green function, as a functional on continuous functions. -/
 private def greenPair {S : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen S G) :
     C(Cell, ℂ) →L[ℂ] ℂ :=
   let L : C(Cell, ℂ) →ₗ[ℂ] ℂ := {
@@ -148,8 +143,8 @@ private def greenPair {S : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen S G
       rw [norm_mul]
       exact mul_le_mul_of_nonneg_left (f.norm_coe_le_norm θ) (norm_nonneg _))
 
-/-- All weak Green representatives give the same pairing with every continuous test.
-Only integrability is required of the representative. -/
+/-- Two periodic Green functions of the same lattice have the same integral against every
+continuous function. -/
 theorem continuous_green_test {S : Lattice} {G H : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (hH : IsPeriodicGreen S H) {f : Cell → ℝ} (hf : Continuous f) :
     (∫ θ, G θ * f θ ∂cellMeasure S) = ∫ θ, H θ * f θ ∂cellMeasure S := by
@@ -185,7 +180,7 @@ private lemma kernel_even (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen
   let p := periodizedSmear S η.profile
   calc
     _ = singletonKernel S H η (-q) := agree _
-    _ = ∫ r, η.profile r * H (-q+red S r) := (reflected_probe S hH.1 η (-q)).symm
+    _ = ∫ r, η.profile r * H (-q+reducePosition S r) := (integral_smear_mul_add S hH.1 η (-q)).symm
     _ = ∫ θ, p θ * H (-q+θ) ∂cellMeasure S :=
       periodized_probe_pair S η (F := fun θ => H (-q+θ)) (hH.1.comp_add_left (-q))
     _ = ∫ θ, p θ * H (q-θ) ∂cellMeasure S := by
@@ -193,34 +188,34 @@ private lemma kernel_even (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen
       filter_upwards [hcell] with θ hθ
       exact congrArg (fun u : ℝ => p θ * u)
         ((congrArg H (show -q+θ = -(q-θ) by abel)).trans hθ)
-    _ = ∫ r, η.profile r * H (q-red S r) :=
+    _ = ∫ r, η.profile r * H (q-reducePosition S r) :=
       (periodized_probe_pair S η (F := fun θ => H (q-θ)) (hH.1.comp_sub_left q)).symm
-    _ = singletonKernel S H η q := kernel_probe S hH.1 η q
+    _ = singletonKernel S H η q := integral_smear_mul_sub S hH.1 η q
     _ = _ := (agree q).symm
 
 set_option maxHeartbeats 250000 in
-/-- The first physical convolution commutes with the oriented frozen Hamiltonian.
-Reflection of the original representative is needed only inside an integral. -/
+/-- Smearing the potential that the other charges create at electron `i` gives the potential of
+the other smeared charges. -/
 theorem taggedGreenPotential_eq_tagKernel {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ}
     {hl : 1 ≤ l} {β : ℝ} (B : GibbsCell M β l hl) (η : NeutralSmear)
     (x : SectorConfig (M.q*l^3)) (i : Fin (M.q*l^3)) (v : Phys) :
     let S := Λ.supercell l hl
     B.taggedGreenPotential η.profile x i v =
-      tagPotential M hl (singletonKernel S B.green η) x i (red S v) := by
+      tagPotential M hl (singletonKernel S B.green η) x i (reducePosition S v) := by
   classical
   let _ := M.fintypeSite
   intro S
   let n := M.q*l^3
-  let q := red S v
-  let f (a b : Fin n) (r : Phys) := if a = i then B.green ((q-(x b).1)-red S r)
-    else if b = i then B.green (((x a).1-q)+red S r) else 0
+  let q := reducePosition S v
+  let f (a b : Fin n) (r : Phys) := if a = i then B.green ((q-(x b).1)-reducePosition S r)
+    else if b = i then B.green (((x a).1-q)+reducePosition S r) else 0
   let nucleus (j : Fin 3 → Fin l) (a : M.Site) := toCell (toCoord S (M.nuclearPosition l j a))
   let g (j : Fin 3 → Fin l) (a : M.Site) (r : Phys) :=
-    M.charge a * B.green ((q-nucleus j a)-red S r)
-  have ifwd (w : Cell) : Integrable (fun r => η.profile r * B.green (w-red S r)) volume :=
-    probe_integrable S η (f := fun θ => B.green (w-θ)) (B.green_eq.1.comp_sub_left w)
-  have irev (w : Cell) : Integrable (fun r => η.profile r * B.green (w+red S r)) volume :=
-    probe_integrable S η (f := fun θ => B.green (w+θ)) (B.green_eq.1.comp_add_left w)
+    M.charge a * B.green ((q-nucleus j a)-reducePosition S r)
+  have ifwd (w : Cell) : Integrable (fun r => η.profile r * B.green (w-reducePosition S r)) volume :=
+    smear_mul_integrable S η (f := fun θ => B.green (w-θ)) (B.green_eq.1.comp_sub_left w)
+  have irev (w : Cell) : Integrable (fun r => η.profile r * B.green (w+reducePosition S r)) volume :=
+    smear_mul_integrable S η (f := fun θ => B.green (w+θ)) (B.green_eq.1.comp_add_left w)
   have ifn (a b : Fin n) : Integrable (fun r => η.profile r * f a b r) volume := by
     by_cases ha : a = i
     · simpa only [f, ha, ite_true] using ifwd (q-(x b).1)
@@ -234,30 +229,30 @@ theorem taggedGreenPotential_eq_tagKernel {Λ : Lattice} {M : NeutralMotif Λ} {
       (if a = i then singletonKernel S B.green η (q-(x b).1)
        else if b = i then singletonKernel S B.green η ((x a).1-q) else 0) := by
     by_cases ha : a = i
-    · simpa [f, ha] using kernel_probe S B.green_eq.1 η (q-(x b).1)
+    · simpa [f, ha] using integral_smear_mul_sub S B.green_eq.1 η (q-(x b).1)
     · by_cases hb : b = i
-      · simpa [f, ha, hb] using reflected_probe S B.green_eq.1 η ((x a).1-q)
+      · simpa [f, ha, hb] using integral_smear_mul_add S B.green_eq.1 η ((x a).1-q)
       · simp [f, ha, hb]
   have wg (j) (a) : (∫ r, η.profile r * g j a r) =
       M.charge a * singletonKernel S B.green η (q-nucleus j a) := by
     simp only [g, mul_left_comm (η.profile _) (M.charge a), integral_const_mul,
-      kernel_probe S B.green_eq.1]
-  have key (r : Phys) : η.profile r * tagPotential M hl B.green x i (red S (v-r)) =
+      integral_smear_mul_sub S B.green_eq.1]
+  have key (r : Phys) : η.profile r * tagPotential M hl B.green x i (reducePosition S (v-r)) =
       (∑ a : Fin n, ∑ b ∈ Finset.Iio a, η.profile r * f a b r) -
       ∑ j : Fin 3 → Fin l, ∑ a : M.Site, η.profile r * g j a r := by
-    rw [red_sub]
+    rw [reducePosition, toCell_toCoord_sub]
     unfold tagPotential
     simp only [mul_sub, Finset.mul_sum]
     apply congrArg₂ (fun A B : ℝ => A-B)
     · apply Finset.sum_congr rfl; intro a _
       apply Finset.sum_congr rfl; intro b _
-      have fr : red S v-red S r-(x b).1 = (q-(x b).1)-red S r := by dsimp only [q]; abel
-      have rv : (x a).1-(red S v-red S r) = (x a).1-q+red S r := by dsimp only [q]; abel
+      have fr : reducePosition S v-reducePosition S r-(x b).1 = (q-(x b).1)-reducePosition S r := by dsimp only [q]; abel
+      have rv : (x a).1-(reducePosition S v-reducePosition S r) = (x a).1-q+reducePosition S r := by dsimp only [q]; abel
       simp only [f, fr, rv]
     · apply Finset.sum_congr rfl; intro j _
       apply Finset.sum_congr rfl; intro a _
-      simp only [g, q, nucleus, S, sub_right_comm (red (Λ.supercell l hl) v) (red (Λ.supercell l hl) r)]
-  change (∫ r, η.profile r * tagPotential M hl B.green x i (red S (v-r))) = _
+      simp only [g, q, nucleus, S, sub_right_comm (reducePosition (Λ.supercell l hl) v) (reducePosition (Λ.supercell l hl) r)]
+  change (∫ r, η.profile r * tagPotential M hl B.green x i (reducePosition S (v-r))) = _
   simp_rw [key]
   rw [integral_sub
     (integrable_finsetSum _ fun a _ => integrable_finsetSum _ fun b _ => ifn a b)
@@ -289,17 +284,17 @@ private lemma superpose (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S
     rw [smearedPotential_append S hG, Pi.add_apply, singleton_charge, ih]
     simp
 
-private lemma full_eq_snapshot {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ}
+private lemma smearedPotential_eq_neg_configuration {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ}
     {hl : 1 ≤ l} {β : ℝ} (B : GibbsCell M β l hl) (η : NeutralSmear)
     (x : SectorConfig (M.q*l^3)) (q : Cell) :
     let S := Λ.supercell l hl
     smearedPotential S B.green η (chargeList M hl x) q =
-      - snapshotPotential M hl (singletonKernel S B.green η) x q := by
+      - configurationPotential M hl (singletonKernel S B.green η) x q := by
   classical
   let _ := M.fintypeSite
   intro S
   rw [superpose S B.green_eq]
-  simp [chargeList, snapshotPotential, List.map_ofFn, List.sum_ofFn, Finset.sum_map_toList, Fintype.sum_prod_type,
+  simp [chargeList, configurationPotential, List.map_ofFn, List.sum_ofFn, Finset.sum_map_toList, Fintype.sum_prod_type,
     Function.comp_def]
   ring
 
@@ -309,37 +304,37 @@ private lemma chart_split {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1
     (anchor : toCell (a + toCoord (Λ.supercell l hl) y) = (x i).1) (t : Phys) :
     let S := Λ.supercell l hl
     B.taggedGreenPotential η.profile x i (fromCoord S a + t) =
-      -fullSmearChart B η x a t - singletonKernel S B.green η (red S (t-y)) := by
+      -fullSmearChart B η x a t - singletonKernel S B.green η (reducePosition S (t-y)) := by
   intro S
-  have cv (u : Phys) : red S (fromCoord S a + u) = toCell (a + toCoord S u) := by
-    rw [red_add]
-    change toCell (toCoord S (fromCoord S a)) + _ = _
+  have cv (u : Phys) : reducePosition S (fromCoord S a + u) = toCell (a + toCoord S u) := by
+    rw [reducePosition, toCell_toCoord_add]
     rw [toCoord_fromCoord]
     rfl
   rw [taggedGreenPotential_eq_tagKernel,
-    tagPotential_eq_snapshot_sub_self M hl _ (kernel_even S B.green_eq η), cv]
+    tagPotential_eq_configuration_sub_self M hl _ (kernel_even S B.green_eq η), cv]
   unfold fullSmearChart
-  rw [full_eq_snapshot, neg_neg, ← anchor, red_sub]
+  rw [smearedPotential_eq_neg_configuration, neg_neg, ← anchor, reducePosition, toCell_toCoord_sub]
   congr 2
-  change (toCell a + red S t) - (toCell a + red S y) = red S t - red S y
+  change (toCell a + reducePosition S t) - (toCell a + reducePosition S y) = reducePosition S t - reducePosition S y
   abel
 
-/-- The restored Ward work equals the new-minus-old doubly smeared frozen-tag
-Hamiltonian increment, for the weak Green representative carried by the Gibbs cell. -/
+/-- The change of the smeared potential along the move from `y` to `z`, corrected for the field of
+the electron itself, equals the twice-smeared change of the interaction of electron `i` with all
+other charges. -/
 theorem restoredMove_eq_smeared_tag_increment {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ}
     {hl : 1 ≤ l} {β : ℝ} (B : GibbsCell M β l hl) (η : NeutralSmear)
     (x : SectorConfig (M.q*l^3)) (i : Fin (M.q*l^3)) (a : Fin 3 → ℝ) (y z : Phys)
     (tag : toCell (a + toCoord (Λ.supercell l hl) y) = (x i).1) :
     let S := Λ.supercell l hl
-    WardShell.restoredMove η.profile (fullSmearChart B η x a) (restoredSelf S B.green η) y z =
+    CubePartition.restoredMove η.profile (fullSmearChart B η x a) (selfInteraction S B.green η) y z =
       ∫ t, B.taggedGreenPotential η.profile x i (fromCoord S a + t) *
         (η.profile (t-z) - η.profile (t-y)) := by
   intro S
-  let k := fun t => singletonKernel S B.green η (red S (t-y))
+  let k := fun t => singletonKernel S B.green η (reducePosition S (t-y))
   let φ := fullSmearChart B η x a
   let ψ := fun t => B.taggedGreenPotential η.profile x i (fromCoord S a+t)
   have split (t) : ψ t = -φ t-k t := chart_split B η x i a y tag t
-  have hred : Continuous (red S) := (IsOpenQuotientMap.piMap
+  have hred : Continuous (reducePosition S) := (IsOpenQuotientMap.piMap
     (fun _ : Fin 3 => QuotientAddGroup.isOpenQuotientMap_mk :
       ∀ _ : Fin 3, IsOpenQuotientMap (fun x : ℝ => (x : UnitAddCircle)))).continuous.comp
         ((Matrix.toLin' S.A⁻¹).continuous_of_finiteDimensional.comp
@@ -366,16 +361,17 @@ theorem restoredMove_eq_smeared_tag_increment {Λ : Lattice} {M : NeutralMotif �
     simp_rw [split, mul_sub, mul_neg]
     have hi : Integrable (fun t => -(η.profile (t-p)*φ t)) volume := (integ φ hφ p).neg
     rw [integral_sub hi (integ k hk p), integral_neg]
-  have self (p : Phys) : W k p = restoredSelf S B.green η (p-y) :=
+  have self (p : Phys) : W k p = selfInteraction S B.green η (p-y) :=
     singleton_chart_probe S B.green_eq η y p
   change (∫ t, φ t * (η.profile (t-y)-η.profile (t-z))) +
-    (restoredSelf S B.green η 0 - restoredSelf S B.green η (z-y)) =
+    (selfInteraction S B.green η 0 - selfInteraction S B.green η (z-y)) =
     ∫ t, ψ t * (η.profile (t-z)-η.profile (t-y))
   rw [diff φ hφ, diff ψ hψ, rel z, rel y, self z, self y, sub_self]
   ring
 
-/-- Direct Hamiltonian version. The position-independent spectator energy cancels
-under the second smearing because the old and new probes have the same mass. -/
+/-- The same identity for the full Coulomb energy as a function of the position of electron `i`.
+The energy of the other electrons cancels, because the old and the new smear have the same mass.
+-/
 theorem restoredMove_eq_smeared_coulomb_increment {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ}
     {hl : 1 ≤ l} {β : ℝ} (B : GibbsCell M β l hl) (η : NeutralSmear)
     (x : SectorConfig (M.q*l^3)) (i : Fin (M.q*l^3)) (a : Fin 3 → ℝ) (y z : Phys)
@@ -383,7 +379,7 @@ theorem restoredMove_eq_smeared_coulomb_increment {Λ : Lattice} {M : NeutralMot
     let S := Λ.supercell l hl
     let H := S.lift (fun q => coulomb M l hl B.green (moveTag x i q))
     let V := η.profile ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] H
-    WardShell.restoredMove η.profile (fullSmearChart B η x a) (restoredSelf S B.green η) y z =
+    CubePartition.restoredMove η.profile (fullSmearChart B η x a) (selfInteraction S B.green η) y z =
       ∫ t, V (fromCoord S a + t) * (η.profile (t-z) - η.profile (t-y)) := by
   intro S H V
   rw [restoredMove_eq_smeared_tag_increment B η x i a y z tag]
@@ -421,10 +417,9 @@ theorem restoredMove_eq_smeared_coulomb_increment {Λ : Lattice} {M : NeutralMot
       rw [shift, add_mul]
     _ = _ := (integral_add hw (hd.const_mul C)).trans (by rw [zero, add_zero])
 
-/-- The Ward shell's chosen physical input maps back to its torus point, even
-on a fundamental-domain seam. -/
+/-- The lift of a point of the torus to the neighbourhood of `a` projects to that point. -/
 theorem chart_inputPoint (S : Lattice) (a : Fin 3 → ℝ) (x : Cell) :
-    toCell (a + toCoord S (WardShell.inputPoint S (toCell a) x)) = x := by
+    toCell (a + toCoord S (CubePartition.inputPoint S (toCell a) x)) = x := by
   let r : Fin 3 → ℝ := fun d => AddCircle.equivIco 1 (-(1/2)) (x d-toCell a d)
   change toCell (a + toCoord S (fromCoord S r)) = x
   rw [toCoord_fromCoord]
@@ -435,24 +430,25 @@ theorem chart_inputPoint (S : Lattice) (a : Fin 3 → ℝ) (x : Cell) :
   change toCell a d + (x d-toCell a d) = x d
   abel
 
-/-- Specialization to the actual old position in the truncated Ward shell sum. -/
+/-- The identity `restoredMove_eq_smeared_coulomb_increment` at the present position of electron
+`i`. -/
 theorem shell_input_restoredMove_eq_smeared_coulomb_increment {Λ : Lattice} {M : NeutralMotif Λ}
     {l : ℕ} {hl : 1 ≤ l} {β : ℝ} (B : GibbsCell M β l hl) (η : NeutralSmear)
     (x : SectorConfig (M.q*l^3)) (i : Fin (M.q*l^3)) (a : Fin 3 → ℝ) (z : Phys) :
     let S := Λ.supercell l hl
-    let y := WardShell.inputPoint S (toCell a) (x i).1
+    let y := CubePartition.inputPoint S (toCell a) (x i).1
     let H := S.lift (fun q => coulomb M l hl B.green (moveTag x i q))
     let V := η.profile ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] H
-    WardShell.restoredMove η.profile (fullSmearChart B η x a) (restoredSelf S B.green η) y z =
+    CubePartition.restoredMove η.profile (fullSmearChart B η x a) (selfInteraction S B.green η) y z =
       ∫ t, V (fromCoord S a + t) * (η.profile (t-z) - η.profile (t-y)) :=
   restoredMove_eq_smeared_coulomb_increment B η x i a _ z (chart_inputPoint _ a _)
 
-/-- Source-by-source form of the same singleton potential used in the
-oriented Ward work. -/
+/-- The potential of a list of smeared charges is the sum of the potentials of the single charges.
+-/
 theorem smearedPotential_sources (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X : List (ℝ × Cell)) (q : Cell) :
     smearedPotential S G η X q =
       (X.map fun p => p.1 * smearedPotential S G η [(1,0)] (q-p.2)).sum :=
   superpose S hG η X q
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

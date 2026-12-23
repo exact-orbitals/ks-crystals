@@ -1,24 +1,27 @@
-import ThermalCrystals.Ground.OneHoleResidualAnnularPatch
+module
 
-/-! # Choosing the interior equation before the physical patch -/
+public import ThermalCrystals.Ground.OneHoleResidualAnnularPatch
 
-noncomputable section
+/-! The equation on the exterior of a smaller collar holds over the support of the target mask and
+its derivatives. -/
+
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.Ground.AnnularResidual
 
-open PhysicalBoundary PhysicalSpectator GateKinetic Transport
+open Interacting Spectator SmoothMultiplier Transport
 
 /-- The equation outside the smaller collar applies on the entire support
 of the target mask and its derivatives. The field patch may be chosen
 after the smaller width is fixed. -/
 theorem interior_width (Λ : Lattice) {d : ℝ} (hd : 0 < d) :
     ∃ e : ℝ, 0 < e ∧ 2 * e ≤ d ∧
-      s3aBoxConst Λ * (2 * e) < oneHolePhysRadius Λ d ∧
+      nuclearBoxConst Λ * (2 * e) < oneHolePhysRadius Λ d ∧
       oneHolePhysRadius Λ e ≤ oneHolePhysRadius Λ d := by
   let R := oneHolePhysRadius Λ d
-  let A := s3aBoxConst Λ
+  let A := nuclearBoxConst Λ
   have hr : 0 < R := oneHolePhysRadius_pos Λ hd
-  have ha : 0 < A := s3aBoxConst_pos Λ
+  have ha : 0 < A := nuclearBoxConst_pos Λ
   let e := min (R / 2) (R / (4 * A))
   have he : 0 < e := lt_min (by positivity) (by positivity)
   have left : e ≤ R / 2 := min_le_left _ _

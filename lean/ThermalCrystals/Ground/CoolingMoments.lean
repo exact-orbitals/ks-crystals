@@ -1,25 +1,24 @@
-import ThermalCrystals.ContinuumTargetMomentMajorant
+module
+
+public import ThermalCrystals.PrescribedDensityGammaEnergy
 
 /-!
-# Cooling-uniform polynomial Fermi moments at an exact target
+# Moments of the thermal occupations, uniformly in the temperature
 
-Fermi decay controls all
-positive energy moments, and the bottom energy bounds the negative ones, uniformly for β ≥ b.
-
-* `cooling_moment_majorant`: for every power `p`, every exact zero-gauge representation of a
-  target in a positive bounded H² class has a zone-integrable majorant of the fibre moments
-  `Σ_n fd(ε_n)(1+|ε_n|)^p`, with one bound on its zone integral for all β ≥ b.
-  No measurable choice of eigenvectors is needed: the majorant is built from the zone trace and
-  the kinetic trace.
+`cooling_moment_majorant`: let `n` be a density with `0 < m ≤ n ≤ M` and a bound on `Δn` in `L²`,
+represented at inverse temperature `β ≥ b` and chemical potential zero. For every power `p` the
+sums `Σ_n fd(ε_n) (1 + |ε_n|)^p` over the bands have an integrable majorant on the zone, whose
+integral is bounded uniformly in `β` and `n`. The decay of the Fermi function controls the
+positive energies, and the lower bound of the spectrum controls the negative ones.
 -/
 
 open MeasureTheory Filter Set
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Ground
-open ContinuumTarget
+open PrescribedDensity
 
-/-- Elementary split of a polynomial weight at a bounded-below energy. -/
+/-- A bound of `(1 + |ε|)^p` by a constant and the positive part of `ε`, for `ε ≥ -A`. -/
 theorem one_add_abs_pow_le {A ε : ℝ} (hA : 0 ≤ A) (hε : -A ≤ ε) (p : ℕ) :
     (1 + |ε|)^p ≤ ((1 + A)^p + 2^p) + 2^p * (max ε 0)^p := by
   by_cases h0 : 0 ≤ ε
@@ -36,9 +35,9 @@ theorem one_add_abs_pow_le {A ε : ℝ} (hA : 0 ≤ A) (hε : -A ≤ ε) (p : �
     have : (1 + -ε)^p ≤ (1 + A)^p := pow_le_pow_left₀ (by linarith) (by linarith) p
     nlinarith [pow_nonneg (show (0:ℝ) ≤ 2 by norm_num) p, pow_nonneg (le_refl (0:ℝ)) p]
 
-/-- Cooling-uniform integrable majorant of every polynomial Fermi moment of the fibres of an
-exact zero-gauge representation, for all targets in a positive bounded H² class and all
-β ≥ b. -/
+/-- For all densities with `m ≤ d ≤ M` and `Δd` bounded in `L²`, and all `β ≥ b`, the sums
+`Σ_n fd(ε_n) (1 + |ε_n|)^p` over the bands of a representing potential have a majorant on the zone
+whose integral is at most one constant `C`. -/
 theorem cooling_moment_majorant (L : Lattice) {b m M K : ℝ} (hb : 0 < b) (hm : 0 < m) (p : ℕ) :
     ∃ C ≥ (0:ℝ), ∀ {β : ℝ}, b ≤ β → ∀ {v d l : Cell → ℝ}, MemLp v 2 μcell →
       IsLaplacian L d l → (∀ x, m ≤ d x ∧ d x ≤ M) → eLpNorm l 2 μcell ≤ ENNReal.ofReal K →
@@ -46,8 +45,8 @@ theorem cooling_moment_majorant (L : Lattice) {b m M K : ℝ} (hb : 0 < b) (hm :
       IntegrableOn G BZ ∧ (∫ k in BZ, G k) ≤ C ∧ (∀ k, 0 ≤ G k) ∧ ∀ k ∈ BZ,
       Summable (fun n => fd β 0 ((B.E k).ε n) * (1 + |(B.E k).ε n|)^p) ∧
       (∑' n, fd β 0 ((B.E k).ε n) * (1 + |(B.E k).ε n|)^p) ≤ G k := by
-  obtain ⟨A,hA,ground⟩ := exact_target_gamma_lower L (M:=M) (K:=K) hb hm
-  obtain ⟨P,hP,budget⟩ := exact_target_energy_budget L (M:=M) (K:=K) hb hm
+  obtain ⟨A,hA,low⟩ := represented_eigenvalue_lower L (M:=M) (K:=K) hb hm
+  obtain ⟨P,hP,budget⟩ := represented_energy_bound L (M:=M) (K:=K) hb hm
   obtain ⟨D,hD,pos⟩ := positive_trace_le_mass_kinetic L p
   let N := L.vol * |M|
   have hN : 0 ≤ N := mul_nonneg (vol_pos L).le (abs_nonneg _)
@@ -56,8 +55,7 @@ theorem cooling_moment_majorant (L : Lattice) {b m M K : ℝ} (hb : 0 < b) (hm :
   let H := 2^p * (D/b^p)
   have hH : 0 ≤ H := by positivity
   refine ⟨c*N + H*(1+N+P),by positivity,fun {β} hbβ {v d l} hv hl hbox hK B => ?_⟩
-  obtain ⟨i,_,lo,_,_,_,_,diam,_⟩ := ground hbβ hv hl hbox hK B
-  obtain ⟨iT,kb,_,_⟩ := budget hbβ hv hl hbox hK B
+  obtain ⟨iT,kb,_⟩ := budget hbβ hv hl hbox hK B
   let ν := volume.restrict BZ
   let : IsProbabilityMeasure ν := ⟨by simp [ν,volume_BZ]⟩
   let tr k := ∑' n, fd β 0 ((B.E k).ε n)
@@ -88,7 +86,7 @@ theorem cooling_moment_majorant (L : Lattice) {b m M K : ℝ} (hb : 0 < b) (hm :
     have st : Summable w :=
       (Uniqueness.GibbsFormBounds.of_memLp_two hv).occupation hk E (hb.trans_le hbβ) 0 |>.1
     have dom n : w n*(1 + |E.ε n|)^p ≤ c * w n + 2^p * (w n*(max (E.ε n) 0)^p) := by
-      have h := one_add_abs_pow_le hA (lo.trans (diam k hk n)) p
+      have h := one_add_abs_pow_le hA (low hbβ hv hl hbox hK B k hk n) p
       have := mul_le_mul_of_nonneg_left h (hw n)
       dsimp only [c]; linarith
     have sj := (st.mul_left c).add (sm.mul_left (2^p))

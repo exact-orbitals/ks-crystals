@@ -1,8 +1,10 @@
-import ThermalCrystals.Ground.AxisBootstrapRescale
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapRescale
 
 /-! # Source terms vanish in the weak equation for each blow-up coefficient -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff Asymptotics
 namespace ThermalCrystals.Ground.AxisBootstrap
@@ -18,8 +20,9 @@ private theorem volumeMass_cancel (d : ℕ) {t : ℝ} (ht : 0<t) :
   rw [mul_pow]
   field_simp [ht.ne']
 
-theorem VanishingBudget.rescaled_source_test {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    {f : Chart d → E} {β L : ℝ} (hL : 0<L) (hf : IntegrableOn f (ball 0 L)) (hs : VanishingBudget f β)
+/-- The rescaled and tested Poisson source vanishes at the specified order. -/
+theorem VanishingSource.rescaled_source_test {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    {f : Chart d → E} {β L : ℝ} (hL : 0<L) (hf : IntegrableOn f (ball 0 L)) (hs : VanishingSource f β)
     (φ : Chart d → ℝ) {C : ℝ} (hC : 0≤C) (hφ : ∀ z, ‖φ z‖≤C) :
     (fun t : ℝ => t^2 • ∫ z in ball 0 2, φ z • f (t•z)) =o[𝓝[>] 0] fun t => t^β := by
   apply Asymptotics.IsLittleO.of_bound
@@ -49,8 +52,8 @@ theorem VanishingBudget.rescaled_source_test {d : ℕ} {E : Type*} [NormedAddCom
   calc _ ≤ t^2*((t^(dimension d))⁻¹*(C*_)) :=
          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (hbnd.trans (mul_le_mul_of_nonneg_left mass hC))
            (by positivity)) (sq_nonneg t)
-       _ = C*budget d q p h a b c t := by
-         unfold budget poleBudget regularBudget
+       _ = C*totalBound d q p h a b c t := by
+         unfold totalBound poleEnvelope regularEnvelope
          linear_combination C*((a*(4*(2*t))^q+c*(4*(2*t))^h)*chartPoleConstant d)*poleMass_cancel d ht +
            C*(b*(4*(2*t))^p*volumeConstant d)*volumeMass_cancel d ht
        _ ≤ (C+1)*(δ*t^β) := (mul_le_mul_of_nonneg_left hcst hC).trans

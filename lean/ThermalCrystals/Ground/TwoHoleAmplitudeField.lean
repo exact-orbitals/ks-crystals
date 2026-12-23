@@ -1,24 +1,26 @@
-import ThermalCrystals.Ground.TwoHoleCountMajorant
-import ThermalCrystals.GibbsFieldProfile
-import ThermalCrystals.GreenLocalRepresentative
-import Mathlib.Analysis.Calculus.ContDiff.WithLp
+module
 
-/-! # The frozen field of the spectator charges
+public import ThermalCrystals.Ground.TwoHoleCountMajorant
+public import ThermalCrystals.GibbsFieldProfile
+public import ThermalCrystals.GreenLocalRepresentative
+public import Mathlib.Analysis.Calculus.ContDiff.WithLp
+
+/-! # The field of the spectators
 
 After removing the two selected electrons, the configuration-dependent part of
-the regular smeared field is exactly the sum of translates of one physical
-electron field. Differentiation in one spectator slot sees only that summand.
+the regular smeared field is exactly the sum of translates of one
+electron field. The derivative in the position of one spectator acts on its own summand only.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped BigOperators ContDiff
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
-/-- Physical smeared field of one electron at the origin, including its periodic background. -/
+/-- Smeared field of one electron at the origin, including its periodic background. -/
 def twoHoleElectronKernel (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) : Phys → Phys :=
   S.lift (neutralField S G η [(-1,0)])
 
@@ -35,25 +37,16 @@ theorem twoHole_smearField_smooth (S : Lattice) {G : Cell → ℝ} (hG : IsPerio
     exact ((PiLp.contDiff_toLp (p := 2) (𝕜 := ℝ)).comp (L.contDiff.comp hp)).neg
   exact ho.comp (toCoordCLM S).contDiff
 
-private theorem physicalProjection_sub (S : Lattice) (t y : Phys) :
-    greenProjection S (t-y) = greenProjection S t - greenProjection S y := by
-  have h := (toCoordCLM S).map_sub t y
-  change toCoord S (t-y) = toCoord S t - toCoord S y at h
-  change toCell (toCoord S (t-y)) = _
-  rw [h]
-  funext i
-  apply AddCircle.coe_sub
-
 private theorem single_field (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) (y t : Phys) :
     neutralField S G η [(-1,greenProjection S y)] (greenProjection S t) = twoHoleElectronKernel S G η (t-y) := by
   change _ = neutralField S G η [(-1,0)] (greenProjection S (t-y))
-  rw [physicalProjection_sub]
+  rw [greenProjection_sub]
   apply field_translate_of_potential
   intro q
   simp only [smearedPotential, smearedCharge, List.map_cons, List.map_nil,
     List.sum_cons, List.sum_nil, add_zero, sub_zero, sub_right_comm q _ _]
 
-/-- The genuine field of the spectator electron list is a sum, with the electron sign
+/-- The field of the spectator electron list is a sum, with the electron sign
 already included in each kernel. This holds at every point, including a cell seam. -/
 theorem twoHole_electronField_eq_sum (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) {n : ℕ} (q : Fin n → Phys) (t : Phys) :
@@ -73,21 +66,21 @@ theorem twoHole_electronField_eq_sum (S : Lattice) {G : Cell → ℝ} (hG : IsPe
     rw [h, single_field, ih (fun i => q i.succ)]
 
 /-- Regular ionic and other fixed scalar corrections may be included in the external field.
-The selected tag–tag field is separate from this frozen spectator multiplier. -/
-def twoHoleFrozenField (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) (ionic : Phys → Phys)
+The selected tag–tag field is separate from this spectator multiplier. -/
+def twoHoleSpectatorField (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) (ionic : Phys → Phys)
     {n : ℕ} (q : Fin n → Phys) (t : Phys) : Phys :=
   ionic t + neutralField S G η (List.ofFn fun i => (-1, greenProjection S (q i))) (greenProjection S t)
 
-theorem twoHoleFrozenField_spectator_fderiv (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
+theorem twoHoleSpectatorField_spectator_fderiv (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (ionic : Phys → Phys) {n : ℕ} (q : Fin n → Phys) (i : Fin n) (t : Phys) :
-    fderiv ℝ (fun z => twoHoleFrozenField S G η ionic (Function.update q i z) t) (q i) =
+    fderiv ℝ (fun z => twoHoleSpectatorField S G η ionic (Function.update q i z) t) (q i) =
       -fderiv ℝ (twoHoleElectronKernel S G η) (t-q i) := by
   classical
   let K := twoHoleElectronKernel S G η
   let B := ionic t + ∑ j ∈ Finset.univ.erase i, K (t-q j)
-  have eqn : (fun z => twoHoleFrozenField S G η ionic (Function.update q i z) t) = fun z => B + K (t-z) := by
+  have eqn : (fun z => twoHoleSpectatorField S G η ionic (Function.update q i z) t) = fun z => B + K (t-z) := by
     funext z
-    rw [twoHoleFrozenField, twoHole_electronField_eq_sum S hG, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ i)]
+    rw [twoHoleSpectatorField, twoHole_electronField_eq_sum S hG, ← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ i)]
     simp only [Function.update_self]
     have eqrest : (∑ j ∈ Finset.univ.erase i, K (t-Function.update q i z j)) =
         ∑ j ∈ Finset.univ.erase i, K (t-q j) :=
@@ -101,15 +94,14 @@ theorem twoHoleFrozenField_spectator_fderiv (S : Lattice) {G : Cell → ℝ} (hG
   ext y
   simp [K]
 
-
 /-- Joint smoothness in the displaced spectator and the observation position on the patch.
 The regular ionic contribution needs smoothness only on this observation patch. -/
-theorem twoHoleFrozenField_slot_contDiffOn (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
+theorem twoHoleSpectatorField_coordinate_contDiffOn (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) {ionic : Phys → Phys} {O : Set Phys} (hi : ContDiffOn ℝ 1 ionic O)
     {n : ℕ} (q : Fin n → Phys) (i : Fin n) (U : Set Phys) :
-    ContDiffOn ℝ 1 (fun yt : Phys × Phys => twoHoleFrozenField S G η ionic
+    ContDiffOn ℝ 1 (fun yt : Phys × Phys => twoHoleSpectatorField S G η ionic
       (Function.update q i yt.1) yt.2) (U ×ˢ O) := by
-  simp_rw [twoHoleFrozenField, twoHole_electronField_eq_sum S hG]
+  simp_rw [twoHoleSpectatorField, twoHole_electronField_eq_sum S hG]
   apply (hi.comp contDiff_snd.contDiffOn (fun _ (h : _ ∈ U ×ˢ O) => h.2)).add
   apply ContDiff.contDiffOn
   apply ContDiff.sum
@@ -118,9 +110,9 @@ theorem twoHoleFrozenField_slot_contDiffOn (S : Lattice) {G : Cell → ℝ} (hG 
     (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin n => Phys) j).contDiff.comp ((contDiff_update 1 q i).comp contDiff_fst)
   exact ((twoHole_smearField_smooth S hG η [(-1,0)]).of_le (by simp : (1 : ℕ∞ω) ≤ ∞)).comp (contDiff_snd.sub hu)
 
-/-- A physical inverse-sixth-power tail is dominated by the smooth periodic count kernel,
+/-- An inverse-sixth-power tail is dominated by the smooth periodic count kernel,
 using any physical lift of the displacement. -/
-theorem twoHoleCountKernel_ge_physical (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) (c y : Phys) :
+theorem twoHoleCountKernel_ge (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) (c y : Phys) :
     ((1 + (Real.pi * ‖toCoordCLM Λ‖ * ‖y-c‖)^2)⁻¹)^3 ≤
       twoHoleCountKernel l (greenProjection (Λ.supercell l hl) c) (greenProjection (Λ.supercell l hl) y) := by
   let S := Λ.supercell l hl
@@ -138,7 +130,7 @@ theorem twoHoleCountKernel_ge_physical (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) (
   have hcoord (i : Fin 3) : (1 + K^2)⁻¹ ≤
       (1 + (l:ℝ)^2 * circleSinSq (greenProjection S y i - greenProjection S c i))⁻¹ := by
     have hc' : greenProjection S y i - greenProjection S c i = ((u i : ℝ) : UnitAddCircle) :=
-      (congrFun (physicalProjection_sub S y c) i).symm
+      (congrFun (greenProjection_sub S y c) i).symm
     rw [hc', circleSinSq_coe, ← mul_pow]
     apply (inv_le_inv₀ (by positivity) (by positivity)).mpr
     exact add_le_add (le_refl (1:ℝ)) ((sq_abs ((l:ℝ)*Real.sin (Real.pi*u i))).symm ▸ pow_le_pow_left₀ (abs_nonneg _) (hc i) 2)
@@ -172,7 +164,7 @@ theorem twoHoleCountKernel_ge_on_patch (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l)
   calc
     _ ≤ (K*(1+(D*‖t+v-c‖)^2)⁻¹)^3 := pow_le_pow_left₀ (by positivity) h _
     _ = _ := mul_pow ..
-    _ ≤ _ := mul_le_mul_of_nonneg_left (twoHoleCountKernel_ge_physical Λ l hl c (t+v)) (by dsimp [K]; positivity)
+    _ ≤ _ := mul_le_mul_of_nonneg_left (twoHoleCountKernel_ge Λ l hl c (t+v)) (by dsimp [K]; positivity)
 
 /-- The constant squared Hessian background of order `l⁻⁶` also fits the count kernel. -/
 theorem twoHoleCountKernel_ge_supercell_background (l : ℕ) (hl : 1 ≤ l) (c q : Cell) :
@@ -197,18 +189,18 @@ theorem twoHoleCountKernel_ge_supercell_background (l : ℕ) (hl : 1 ≤ l) (c q
     _ = 8*((1+(l:ℝ)^2)⁻¹)^3 := by ring
     _ ≤ _ := mul_le_mul_of_nonneg_left hprod (by norm_num)
 
-/-- With a squared physical bound on the single-electron Hessian, the configuration-gradient
-bound sums the actual spectator derivatives with no factor equal to the number of particles. -/
-theorem twoHoleFrozenField_gradient_le_count (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l)
+/-- With a squared bound on the single-electron Hessian, the configuration-gradient
+bound sums the spectator derivatives with no factor equal to the number of particles. -/
+theorem twoHoleSpectatorField_gradient_le_count (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l)
     {G : Cell → ℝ} (hG : IsPeriodicGreen (Λ.supercell l hl) G) (η : NeutralSmear)
     (ionic : Phys → Phys) (c R t : Phys) {n : ℕ} (q : Fin n → Phys) {C : ℝ} (hC : 0 ≤ C)
     (kernel : ∀ i, ‖fderiv ℝ (twoHoleElectronKernel (Λ.supercell l hl) G η) (t-q i)‖^2 ≤
       C * (twoHoleCountKernel l (greenProjection (Λ.supercell l hl) c) (greenProjection (Λ.supercell l hl) (q i)) +
            twoHoleCountKernel l (greenProjection (Λ.supercell l hl) R) (greenProjection (Λ.supercell l hl) (q i)))) :
-    ∑ i, ‖fderiv ℝ (fun z => twoHoleFrozenField (Λ.supercell l hl) G η ionic (Function.update q i z) t) (q i)‖^2 ≤
+    ∑ i, ‖fderiv ℝ (fun z => twoHoleSpectatorField (Λ.supercell l hl) G η ionic (Function.update q i z) t) (q i)‖^2 ≤
       C * twoHoleCountMajorant l (greenProjection (Λ.supercell l hl) c) (greenProjection (Λ.supercell l hl) R)
         (fun i => greenProjection (Λ.supercell l hl) (q i)) := by
-  simp_rw [twoHoleFrozenField_spectator_fderiv _ hG, norm_neg]
+  simp_rw [twoHoleSpectatorField_spectator_fderiv _ hG, norm_neg]
   exact (Finset.sum_le_sum (fun i _ => kernel i)).trans <| by
     rw [← Finset.mul_sum]
     exact mul_le_mul_of_nonneg_left (le_add_of_nonneg_left zero_le_one) hC

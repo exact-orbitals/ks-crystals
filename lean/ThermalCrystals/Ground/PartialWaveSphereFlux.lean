@@ -1,45 +1,50 @@
-import ThermalCrystals.Ground.PartialWaveSphereFluxBase
-import ThermalCrystals.Ground.PartialWaveRadialGradientPolar
+module
+
+public import ThermalCrystals.Ground.PartialWaveSphereFluxBase
+public import ThermalCrystals.Ground.PartialWaveRadialGradientPolar
+public import ThermalCrystals.Ground.MixedSobolevPointValue
 
 /-! # Flux of a smooth Euclidean test through concentric spheres -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 open scoped ContDiff InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
 /-- The directional flux through the radius-`r` sphere in the lifted dimension. -/
-def radialFluxTest (d : ℕ) (φ : PartialWaveSpace d → ℝ) (v : PartialWaveSpace d) (r : ℝ) : ℝ :=
-  r^(2*d+2) * ∫ u : sphere (0:PartialWaveSpace d) 1,
-    inner ℝ v (u : PartialWaveSpace d) * φ (r • (u : PartialWaveSpace d))
-      ∂(volume : Measure (PartialWaveSpace d)).toSphere
+def radialFluxTest (d : ℕ) (φ : MixedSobolev.PartialWaveSpace d → ℝ) (v : MixedSobolev.PartialWaveSpace d) (r : ℝ) : ℝ :=
+  r^(2*d+2) * ∫ u : sphere (0:MixedSobolev.PartialWaveSpace d) 1,
+    inner ℝ v (u : MixedSobolev.PartialWaveSpace d) * φ (r • (u : MixedSobolev.PartialWaveSpace d))
+      ∂(volume : Measure (MixedSobolev.PartialWaveSpace d)).toSphere
 
-theorem contDiff_radialFluxTest (d : ℕ) {φ : PartialWaveSpace d → ℝ} (hφ : ContDiff ℝ ∞ φ)
-    (v : PartialWaveSpace d) : ContDiff ℝ ∞ (radialFluxTest d φ v) := by
+theorem contDiff_radialFluxTest (d : ℕ) {φ : MixedSobolev.PartialWaveSpace d → ℝ} (hφ : ContDiff ℝ ∞ φ)
+    (v : MixedSobolev.PartialWaveSpace d) : ContDiff ℝ ∞ (radialFluxTest d φ v) := by
   apply (contDiff_id.pow _).mul
-  apply sphere_parametric_smooth (F := fun p : ℝ × PartialWaveSpace d =>
+  apply sphere_parametric_smooth (F := fun p : ℝ × MixedSobolev.PartialWaveSpace d =>
     inner ℝ v p.2 * φ (p.1 • p.2))
   exact (contDiff_const.inner ℝ contDiff_snd).mul (hφ.comp (contDiff_fst.smul contDiff_snd))
 
-private def radialFluxD (d : ℕ) (φ : PartialWaveSpace d → ℝ) (v : PartialWaveSpace d) (r : ℝ) :=
-  r^(2*d+2) * ∫ u : sphere (0:PartialWaveSpace d) 1,
-    fderiv ℝ φ (r • (u : PartialWaveSpace d)) v ∂(volume : Measure (PartialWaveSpace d)).toSphere
+/-- The integral of the Cartesian directional derivative over the unit sphere, scaled by the radial
+surface Jacobian. -/
+private def radialFluxD (d : ℕ) (φ : MixedSobolev.PartialWaveSpace d → ℝ) (v : MixedSobolev.PartialWaveSpace d) (r : ℝ) :=
+  r^(2*d+2) * ∫ u : sphere (0:MixedSobolev.PartialWaveSpace d) 1,
+    fderiv ℝ φ (r • (u : MixedSobolev.PartialWaveSpace d)) v ∂(volume : Measure (MixedSobolev.PartialWaveSpace d)).toSphere
 
-private theorem contDiff_radialFluxD (d : ℕ) {φ : PartialWaveSpace d → ℝ} (hφ : ContDiff ℝ ∞ φ)
-    (v : PartialWaveSpace d) : ContDiff ℝ ∞ (radialFluxD d φ v) := by
+private theorem contDiff_radialFluxD (d : ℕ) {φ : MixedSobolev.PartialWaveSpace d → ℝ} (hφ : ContDiff ℝ ∞ φ)
+    (v : MixedSobolev.PartialWaveSpace d) : ContDiff ℝ ∞ (radialFluxD d φ v) := by
   apply (contDiff_id.pow _).mul
-  apply sphere_parametric_smooth (F := fun p : ℝ × PartialWaveSpace d => fderiv ℝ φ (p.1 • p.2) v)
+  apply sphere_parametric_smooth (F := fun p : ℝ × MixedSobolev.PartialWaveSpace d => fderiv ℝ φ (p.1 • p.2) v)
   exact ((hφ.fderiv_right (m := ∞) (by simp)).clm_apply contDiff_const).comp
     (contDiff_fst.smul contDiff_snd)
 
 /-- Integration by parts on the full lifted Euclidean space, expressed on positive radii. -/
-private theorem weak_radialFluxD (d : ℕ) {φ : PartialWaveSpace d → ℝ} (hφ : ContDiff ℝ ∞ φ)
-    (hc : HasCompactSupport φ) (v : PartialWaveSpace d) {η : ℝ → ℝ} (hη : ContDiff ℝ ∞ η)
+private theorem weak_radialFluxD (d : ℕ) {φ : MixedSobolev.PartialWaveSpace d → ℝ} (hφ : ContDiff ℝ ∞ φ)
+    (hc : HasCompactSupport φ) (v : MixedSobolev.PartialWaveSpace d) {η : ℝ → ℝ} (hη : ContDiff ℝ ∞ η)
     (hs : tsupport η ⊆ Ioi 0) :
     (∫ r in Ioi (0:ℝ), η r * radialFluxD d φ v r) =
       -∫ r in Ioi (0:ℝ), deriv η r * radialFluxTest d φ v r := by
-  let E := PartialWaveSpace d
+  let E := MixedSobolev.PartialWaveSpace d
   let T (x : E) := η ‖x‖
   have hT : ContDiff ℝ ∞ T := contDiff_flux_radial_test d hη hs
   have hD (f : E → ℝ) (hf : ContDiff ℝ ∞ f) : Continuous (fun x => fderiv ℝ f x v) :=
@@ -68,11 +73,11 @@ private theorem weak_radialFluxD (d : ℕ) {φ : PartialWaveSpace d → ℝ} (h�
 
 /-- Differentiating the angular flux gives the spherical integral of the directional
 derivative. The factor is the Euclidean polar Jacobian in dimension `2d+3`. -/
-theorem ae_deriv_radialFluxTest (d : ℕ) {φ : PartialWaveSpace d → ℝ}
-    (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (v : PartialWaveSpace d) :
+theorem ae_deriv_radialFluxTest (d : ℕ) {φ : MixedSobolev.PartialWaveSpace d → ℝ}
+    (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (v : MixedSobolev.PartialWaveSpace d) :
     ∀ᵐ r ∂volume.restrict (Ioi (0:ℝ)), deriv (radialFluxTest d φ v) r =
-      r^(2*d+2) * ∫ u : sphere (0:PartialWaveSpace d) 1,
-        fderiv ℝ φ (r • (u:PartialWaveSpace d)) v ∂(volume : Measure (PartialWaveSpace d)).toSphere := by
+      r^(2*d+2) * ∫ u : sphere (0:MixedSobolev.PartialWaveSpace d) 1,
+        fderiv ℝ φ (r • (u:MixedSobolev.PartialWaveSpace d)) v ∂(volume : Measure (MixedSobolev.PartialWaveSpace d)).toSphere := by
   let F := radialFluxTest d φ v
   let D := radialFluxD d φ v
   have hF : ContDiff ℝ ∞ F := contDiff_radialFluxTest d hφ v

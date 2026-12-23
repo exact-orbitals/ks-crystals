@@ -1,25 +1,22 @@
-import ThermalCrystals.Ground.TaggedGraph
-import ThermalCrystals.Ground.TwoHoleMultiplierIMS
-import ThermalCrystals.SharedCountCalibratedForm
+module
 
-/-! # Occupied IMS before the tag–spectator split
+public import ThermalCrystals.Ground.TaggedGraph
+public import ThermalCrystals.Ground.TwoHoleMultiplierIMS
+public import ThermalCrystals.CountCalibratedForm
 
-The ground equation is tested against the square of the actual configuration
-gate, using its physical (H^1) eigen-form pairing. The gate need not
-be symmetric across the selected tag and all spectators. The localization
-loss sums over every particle variable.
--/
+/-! The occupied eigen-form equation gives the localization identity for a real C¹ multiplier on all
+particle coordinates. -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory
 open scoped InnerProductSpace ComplexConjugate
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary GateKinetic
+open Interacting SmoothMultiplier
 
-/-- The original occupied level, localized by any real configuration gate with
-continuous first derivatives, pays exactly the full configuration IMS loss. -/
+/-- Localization of an occupied eigenvector by a real C¹ configuration multiplier gives the full
+configuration localization identity. -/
 theorem GroundCell.occupied_configuration_ims {Λ : Lattice} {M : NeutralMotif Λ}
     {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl) {k : ℕ} (hk : E.weight k ≠ 0)
     {g : Rep (M.q*l^3)} (D : FirstDerivatives (Λ.supercell l hl) g) :

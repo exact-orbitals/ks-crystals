@@ -1,57 +1,62 @@
-import ThermalCrystals.WeightedShellCoulombBank
+module
 
-/-! # Fourier columns of the full Coulomb commutator
+public import ThermalCrystals.WeightedShellCoulombSum
+public import ThermalCrystals.L2Norm
 
-Finiteness of the positive weighted bank sum gives square integrability
-of each actual joint replacement kernel. The resulting Fourier columns
-represent the Hamiltonian commutator of the original shell-gated ket. -/
+/-!
+# The Coulomb term as a square-summable family of Fourier modes
 
-noncomputable section
+The kernel of the Coulomb term is square integrable for each cube and orbital. Its Fourier
+coefficients in the position of the replaced electron are states whose squared norms have a finite
+sum. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Filter
 open scoped ENNReal
-namespace ThermalCrystals.PhysicalBoundary
-open WardShell TaggedHessian PhysicalSpectator RadialCountGate GateKinetic
+namespace ThermalCrystals.Interacting
+open CubePartition TaggedHessian Spectator RadialCountCutoff SmoothMultiplier
 
-private theorem bank_entry_ne_top {ι : Type*} (L : Finset ι) {i : ι} (hi : i ∈ L)
+private theorem term_ne_top_of_sum {ι : Type*} (L : Finset ι) {i : ι} (hi : i ∈ L)
     (f : ι → ℝ≥0∞) (h : (∑ j ∈ L, f j) ≠ ⊤) : f i ≠ ⊤ :=
   (lt_of_le_of_lt (Finset.single_le_sum (f := f) (fun _ _ => zero_le) hi) h.lt_top).ne
 
-private theorem price_entry_ne_top {a b : ℝ≥0∞} (ha : a ≠ 0) (h : a*b ≠ ⊤) : b ≠ ⊤ := by
+private theorem right_ne_top_of_mul {a b : ℝ≥0∞} (ha : a ≠ 0) (h : a*b ≠ ⊤) : b ≠ ⊤ := by
   rintro rfl
   exact h (ENNReal.mul_top ha)
 
 private theorem cubeCoulombMass_ne_top {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
-    {β : ℝ} (B : GibbsCell M β l hl) {y : Phys} {a R h₀ A : ℝ} (ha : 0 < a) {m : ℕ}
+    {β : ℝ} (B : StateMixture M β l hl) {y : Phys} {a R h₀ A : ℝ} (ha : 0 < a) {m : ℕ}
     (Q : WeightedShellBanks (Λ.supercell l hl) y R h₀ A m) (s : Fin 2)
-    (trace : ∀ (F : Finset ℕ) (J : ℕ), (∑ t ∈ Finset.range J, ENNReal.ofReal (canonicalGibbs B.levels t) *
-      (((M.q*l^3:ℕ):ℝ≥0∞)*∑ j ∈ F, coulombBankMass B ha Q s j t)) ≠ ⊤)
-    (j t : ℕ) {c : Index} (hc : c ∈ labels R (weightedShellSpacing h₀ (weightedShellCap j) m))
-    (k : Fin (8*2^j)) : cubeCoulombMass B ha Q s j t c k ≠ ⊤ := by
+    (trace : ∀ (F : Finset ℕ) (J : ℕ), (∑ t ∈ Finset.range J, ENNReal.ofReal (B.weight t) *
+      (((M.q*l^3:ℕ):ℝ≥0∞)*∑ j ∈ F, shellCoulombMass B.toGibbsCell ha Q s j t)) ≠ ⊤)
+    (j : ℕ) {t : ℕ} (ht : B.weight t ≠ 0) {c : FourierMode}
+    (hc : c ∈ labels R (weightedShellSpacing h₀ (weightedShellCap j) m))
+    (k : Fin (8*2^j)) : cubeCoulombMass B.toGibbsCell ha Q s j t c k ≠ ⊤ := by
   let N := M.q*l^3
   have n0 : (N:ℝ≥0∞) ≠ 0 := by exact_mod_cast (Nat.ne_of_gt (show 0 < N from particles_pos M hl))
-  have p0 := (ENNReal.ofReal_pos.mpr (canonicalGibbs_pos B.levels t)).ne'
-  have e := bank_entry_ne_top _ (Finset.self_mem_range_succ t) _ (trace {j} (t+1))
+  have p0 := (ENNReal.ofReal_pos.mpr ((B.weight_nonneg t).lt_of_ne' ht)).ne'
+  have e := term_ne_top_of_sum _ (Finset.self_mem_range_succ t) _ (trace {j} (t+1))
   simp only [Finset.sum_singleton] at e
-  have finite := price_entry_ne_top n0 (price_entry_ne_top p0 e)
+  have finite := right_ne_top_of_mul n0 (right_ne_top_of_mul p0 e)
   have cap : ENNReal.ofReal ((weightedShellCap j)^m) ≠ 0 :=
     (ENNReal.ofReal_pos.mpr (pow_pos (zero_lt_one.trans_le (weightedShellCap_one_le j)) _)).ne'
-  have sum := price_entry_ne_top cap finite
-  have one := bank_entry_ne_top _ hc _ sum
+  have sum := right_ne_top_of_mul cap finite
+  have one := term_ne_top_of_sum _ hc _ sum
   have inv : (((8*2^j:ℕ):ℝ≥0∞))⁻¹ ≠ 0 := ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
-  exact bank_entry_ne_top _ (Finset.mem_univ k) _ (price_entry_ne_top inv one)
+  exact term_ne_top_of_sum _ (Finset.mem_univ k) _ (right_ne_top_of_mul inv one)
 
-/-- Construct the Fourier coefficients of one physical cube kernel and
-bound their squared norm by the counted joint mass. -/
+/-- The Fourier coefficients of the kernel for one cube and one orbital, with a bound of the sum
+of their squared norms. -/
 theorem cube_coulomb_columns {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} {β : ℝ}
     (B : GibbsCell M β l hl) {y : Phys} {a R h₀ A : ℝ} (ha : 0 < a) (hh₀ : 0 < h₀)
     (cover : 3*(R+5*h₀) ≤ a) {m : ℕ} (Q : WeightedShellBanks (Λ.supercell l hl) y R h₀ A m)
-    (s : Fin 2) (j t : ℕ) {c : Index} (hc : c ∈ labels R (weightedShellSpacing h₀ (weightedShellCap j) m))
+    (s : Fin 2) (j t : ℕ) {c : FourierMode} (hc : c ∈ labels R (weightedShellSpacing h₀ (weightedShellCap j) m))
     (k : Fin (8*2^j)) (fin : cubeCoulombMass B ha Q s j t c k ≠ ⊤) :
     let S := Λ.supercell l hl
     let N := M.q*l^3
     let g := (Q.cube j c s).g k
     let θ := shellCubeCutoff S (toCell (toCoord S y)) (weightedShellSpacing h₀ (weightedShellCap j) m) c
-    let u := physicalShell S N (physicalCountProfile S y ha).val j (B.fermionKet t)
+    let u := countShell S N (countProfile_cartesian S y ha).val j (B.fermionKet t)
     ∃ X : (Fin 3 → ℤ) → FermionSpace S N,
       (∀ p v, inner ℂ v (X p) = replacementKernel S (cutoffPlaneWave S θ s p) g (coulomb M l hl B.green) v u) ∧
       Summable (fun p => ‖X p‖^2) ∧ ENNReal.ofReal (∑' p, ‖X p‖^2) ≤
@@ -66,12 +71,12 @@ theorem cube_coulomb_columns {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl 
   have mk : AEStronglyMeasurable K (μ.prod ν) :=
     relocKernel_aestronglyMeasurable S (particles_pos M hl)
       (coulomb_aestronglyMeasurable M l hl B.green_eq.1.aestronglyMeasurable) g θ u
-  have hc1 (q : SectorConfig N) : 1 ≤ ENNReal.ofReal (max 1 (taggedCount U q)) :=
+  have hc1 (q : SectorConfig N) : 1 ≤ ENNReal.ofReal (max 1 (electronCount U q)) :=
     ENNReal.one_le_ofReal.mpr (le_max_left ..)
   have joint : MemLp K 2 (μ.prod ν) := by
     refine (memLp_two_iff_integrable_sq_norm mk).mpr ⟨mk.norm.pow 2,?_⟩
     rw [hasFiniteIntegral_iff_ofReal (.of_forall fun _ => sq_nonneg _)]
-    simp only [← enorm_sq_eq]
+    simp only [← enorm_sq_eq_ofReal]
     rw [lintegral_prod _ (mk.aemeasurable.eNorm.pow_const 2)]
     refine lt_of_le_of_lt (b := mass) (lintegral_mono fun q => ?_) fin.lt_top
     calc _ = 1*(∫⁻ r, ‖K (q,r)‖ₑ^2 ∂ν) := (one_mul _).symm
@@ -88,26 +93,25 @@ theorem cube_coulomb_columns {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl 
   rw [ENNReal.ofReal_mul (Nat.cast_nonneg _),ENNReal.ofReal_natCast]
   apply mul_le_mul' le_rfl
   refine (ofReal_integral_le_lintegral_of_ae_nonneg _ (.of_forall fun q =>
-    mul_nonneg (taggedCount_le U q).1 (integral_nonneg fun _ => sq_nonneg _))).trans ?_
+    mul_nonneg (electronCount_le U q).1 (integral_nonneg fun _ => sq_nonneg _))).trans ?_
   apply lintegral_mono
   intro q
-  change ENNReal.ofReal (taggedCount U q * ∫ r, ‖K (q,r)‖^2 ∂ν) ≤
-    ENNReal.ofReal (max 1 (taggedCount U q)) * ∫⁻ r, ‖K (q,r)‖ₑ^2 ∂ν
-  rw [ENNReal.ofReal_mul (taggedCount_le U q).1]
+  change ENNReal.ofReal (electronCount U q * ∫ r, ‖K (q,r)‖^2 ∂ν) ≤
+    ENNReal.ofReal (max 1 (electronCount U q)) * ∫⁻ r, ‖K (q,r)‖ₑ^2 ∂ν
+  rw [ENNReal.ofReal_mul (electronCount_le U q).1]
   apply mul_le_mul' (ENNReal.ofReal_le_ofReal (le_max_right ..))
   refine (ofReal_integral_le_lintegral_of_ae_nonneg _ (.of_forall fun _ => sq_nonneg _)).trans_eq ?_
-  exact lintegral_congr fun r => (enorm_sq_eq (K (q,r))).symm
+  exact lintegral_congr fun r => (enorm_sq_eq_ofReal (K (q,r))).symm
 
-
-private theorem real_bank_le {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} {β : ℝ}
+private theorem real_coulomb_sum_le {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} {β : ℝ}
     (B : GibbsCell M β l hl) {y : Phys} {a R h₀ A : ℝ} (ha : 0 < a) {m : ℕ}
     (Q : WeightedShellBanks (Λ.supercell l hl) y R h₀ A m) (s : Fin 2) (j t : ℕ)
-    (v : Index → Fin (8*2^j) → ℝ) (nn : ∀ c k, 0 ≤ v c k)
+    (v : FourierMode → Fin (8*2^j) → ℝ) (nn : ∀ c k, 0 ≤ v c k)
     (bd : ∀ c ∈ labels R (weightedShellSpacing h₀ (weightedShellCap j) m), ∀ k,
       ENNReal.ofReal (v c k) ≤ ((M.q*l^3:ℕ):ℝ≥0∞)*cubeCoulombMass B ha Q s j t c k) :
     let L := labels R (weightedShellSpacing h₀ (weightedShellCap j) m)
     ENNReal.ofReal ((weightedShellCap j)^m * ∑ c ∈ L, (((8*2^j:ℕ):ℝ))⁻¹ * ∑ k, v c k) ≤
-      ((M.q*l^3:ℕ):ℝ≥0∞)*coulombBankMass B ha Q s j t := by
+      ((M.q*l^3:ℕ):ℝ≥0∞)*shellCoulombMass B ha Q s j t := by
   intro L
   let n := 8*2^j
   let N := ((M.q*l^3:ℕ):ℝ≥0∞)
@@ -124,66 +128,66 @@ private theorem real_bank_le {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl 
     ENNReal.ofReal_sum_of_nonneg (fun k _ => nn c k),mul_left_comm N,Finset.mul_sum _ _ N]
   exact mul_le_mul' le_rfl (Finset.sum_le_sum fun k _ => bd c hc k)
 
-
-/-- The full Coulomb commutator admits Fourier columns on each physical
-cube. Their squared norms, summed over every frequency and both spins,
-have the transfer budget of the unmodified finite Gibbs trace. -/
-theorem weighted_gibbs_coulomb_columns (Λ : Lattice) (M : NeutralMotif Λ) (η : NeutralSmear)
-    {ρ R h₀ A a : ℝ} (hη : GreenSmear ρ η.profile) (hN : NewtonEnclosedMassLaw)
+/-- The Fourier coefficients exist for all cubes and orbitals and all levels of positive weight.
+Their squared norms, summed over the frequencies and spins, the cubes and shells and finitely many
+levels of the mixture, are bounded by the weighted kinetic energy, a moment of the electron count
+and the mean field energy in a larger ball. -/
+theorem weighted_coulomb_columns (Λ : Lattice) (M : NeutralMotif Λ) (η : NeutralSmear)
+    {ρ R h₀ A a : ℝ} (hη : GreenSmear ρ η.profile)
     (hρa : 2*ρ ≤ a) (ha : 0 < a) (hR : 0 ≤ R) (hA : 0 ≤ A)
     (hh₀ : 0 < h₀) (cover : 3*(R+5*h₀) ≤ a) (m : ℕ) :
     ∃ b₀ H C : ℝ, 0 < b₀ ∧ 0 ≤ H ∧ 0 ≤ C ∧ ∀ (b : ℝ) (hb : 0 < b), b₀ ≤ b → ∀ᶠ l in atTop,
-      ∀ (hl : 1 ≤ l) (β : ℝ) (B : GibbsCell M β l hl) (y : Phys) (Q : WeightedShellBanks (Λ.supercell l hl) y R h₀ A m),
+      ∀ (hl : 1 ≤ l) (β : ℝ) (B : StateMixture M β l hl) (y : Phys) (Q : WeightedShellBanks (Λ.supercell l hl) y R h₀ A m),
       let S := Λ.supercell l hl
       let N := M.q*l^3
       let k := weightedShellDegree m
-      let ζ := (physicalCountProfile S y hb).val
-      let χ := (physicalCountProfile S y ha).val
+      let ζ := (countProfile_cartesian S y hb).val
+      let χ := (countProfile_cartesian S y ha).val
       let h j := weightedShellSpacing h₀ (weightedShellCap j) m
       let θ j c := shellCubeCutoff S (toCell (toCoord S y)) (h j) c
-      ∃ X : (j t : ℕ) → Index → Fin (8*2^j) → Fin 2 × (Fin 3 → ℤ) → FermionSpace S N,
-        (∀ j t c, c ∈ labels R (h j) → ∀ k e v, inner ℂ v (X j t c k e) =
+      ∃ X : (j t : ℕ) → FourierMode → Fin (8*2^j) → Fin 2 × (Fin 3 → ℤ) → FermionSpace S N,
+        (∀ j t, B.weight t ≠ 0 → ∀ c ∈ labels R (h j), ∀ k e v, inner ℂ v (X j t c k e) =
           replacementKernel S (cutoffPlaneWave S (θ j c) e.1 e.2) ((Q.cube j c e.1).g k)
-            (coulomb M l hl B.green) v (physicalShell S N χ j (B.fermionKet t))) ∧
+            (coulomb M l hl B.green) v (countShell S N χ j (B.fermionKet t))) ∧
         (∀ j t c k, Summable (fun e => ‖X j t c k e‖^2)) ∧
-        ∀ (F : Finset ℕ) (J : ℕ), (∑ t ∈ Finset.range J, canonicalGibbs B.levels t * ∑ j ∈ F,
+        ∀ (F : Finset ℕ) (J : ℕ), (∑ t ∈ Finset.range J, B.weight t * ∑ j ∈ F,
           (weightedShellCap j)^m * ∑ c ∈ labels R (h j), (((8*2^j:ℕ):ℝ))⁻¹ * ∑ k, ∑' e, ‖X j t c k e‖^2) ≤
-          H+C*((∑ t ∈ Finset.range J, canonicalGibbs B.levels t * (WardPilot.weightedKinetic S ζ ζ k (B.ψ t) +
-             WardPilot.moment S (countWindow S y b) (2*(k+2)+1) (B.ψ t))) +
-            (∫⁻ x, ENNReal.ofReal (fieldEnergy (Metric.closedBall 0 b) (fullSmearChart B η x (toCoord S y)))
+          H+C*((∑ t ∈ Finset.range J, B.weight t * (WeightedDerivatives.weightedKinetic S ζ ζ k (B.ψ t) +
+             WeightedDerivatives.moment S (countWindow S y b) (2*(k+2)+1) (B.ψ t))) +
+            (∫⁻ x, ENNReal.ofReal (fieldEnergy (Metric.closedBall 0 b) (fullSmearChart B.toGibbsCell η x (toCoord S y)))
               ∂B.configurationLaw).toReal) := by
-  obtain ⟨b₀,H,C,hb₀,hH,hC,work⟩ := weighted_gibbs_coulomb_bank Λ M η hη hN hρa ha hR hA hh₀ cover m
+  obtain ⟨b₀,H,C,hb₀,hH,hC,work⟩ := weighted_coulomb_sum Λ M η hη hρa ha hR hA hh₀ cover m
   refine ⟨b₀,2*H,2*C,hb₀,by positivity,by positivity,?_⟩
   intro b hb bb
-  filter_upwards [work b hb bb,eventually_fit Λ (mul_pos two_pos hb)] with l bank fit
+  filter_upwards [work b hb bb,eventually_fit Λ (ρ := 2 * b)] with l coulombBound fit
   intro hl β B y Q S N k ζ χ h θ
-  let p := canonicalGibbs B.levels
-  let G (J : ℕ) := (∑ t ∈ Finset.range J, p t*(WardPilot.weightedKinetic S ζ ζ k (B.ψ t) +
-    WardPilot.moment S (countWindow S y b) (2*(k+2)+1) (B.ψ t))) +
-    (∫⁻ x, ENNReal.ofReal (fieldEnergy (Metric.closedBall 0 b) (fullSmearChart B η x (toCoord S y))) ∂B.configurationLaw).toReal
+  let p := B.weight
+  let G (J : ℕ) := (∑ t ∈ Finset.range J, p t*(WeightedDerivatives.weightedKinetic S ζ ζ k (B.ψ t) +
+    WeightedDerivatives.moment S (countWindow S y b) (2*(k+2)+1) (B.ψ t))) +
+    (∫⁻ x, ENNReal.ofReal (fieldEnergy (Metric.closedBall 0 b) (fullSmearChart B.toGibbsCell η x (toCoord S y))) ∂B.configurationLaw).toReal
   have G0 (J) : 0 ≤ G J := by
     have z0 (x) : 0 ≤ ζ x := profile_nonneg S y hb (fit hl) x
-    exact add_nonneg (Finset.sum_nonneg fun t _ => mul_nonneg (canonicalGibbs_pos _ _).le
+    exact add_nonneg (Finset.sum_nonneg fun t _ => mul_nonneg (B.weight_nonneg _)
       (add_nonneg (weightedKinetic_nonneg _ _ _ z0 z0 _) (moment_nonneg _ _ _))) ENNReal.toReal_nonneg
-  let u (j t) := physicalShell S N χ j (B.fermionKet t)
-  have build (j t : ℕ) (c : Index) (s : Fin 2) (v : Fin (8*2^j)) :
+  let u (j t) := countShell S N χ j (B.fermionKet t)
+  have build (j t : ℕ) (c : FourierMode) (s : Fin 2) (v : Fin (8*2^j)) :
       ∃ Y : (Fin 3 → ℤ) → FermionSpace S N, Summable (fun q => ‖Y q‖^2) ∧
-        (c ∈ labels R (h j) → (∀ q z, inner ℂ z (Y q) =
+        (B.weight t ≠ 0 → c ∈ labels R (h j) → (∀ q z, inner ℂ z (Y q) =
           replacementKernel S (cutoffPlaneWave S (θ j c) s q) ((Q.cube j c s).g v)
             (coulomb M l hl B.green) z (u j t)) ∧
-          ENNReal.ofReal (∑' q, ‖Y q‖^2) ≤ (N:ℝ≥0∞)*cubeCoulombMass B ha Q s j t c v) := by
-    by_cases hc : c ∈ labels R (h j)
+          ENNReal.ofReal (∑' q, ‖Y q‖^2) ≤ (N:ℝ≥0∞)*cubeCoulombMass B.toGibbsCell ha Q s j t c v) := by
+    by_cases hc : B.weight t ≠ 0 ∧ c ∈ labels R (h j)
     · have fin := cubeCoulombMass_ne_top B ha Q s
-        (fun F J => (lt_of_le_of_lt (bank hl β B y Q s F J) ENNReal.ofReal_lt_top).ne) j t hc v
-      obtain ⟨Y,rep,sm,bd⟩ := cube_coulomb_columns B ha hh₀ cover Q s j t hc v fin
-      exact ⟨Y,sm,fun _ => ⟨rep,bd⟩⟩
-    · exact ⟨0,by simp,fun hc' => (hc hc').elim⟩
+        (fun F J => (lt_of_le_of_lt (coulombBound hl β B y Q s F J) ENNReal.ofReal_lt_top).ne) j hc.1 hc.2 v
+      obtain ⟨Y,rep,sm,bd⟩ := cube_coulomb_columns B.toGibbsCell ha hh₀ cover Q s j t hc.2 v fin
+      exact ⟨Y,sm,fun _ _ => ⟨rep,bd⟩⟩
+    · exact ⟨0,by simp,fun ht hc' => (hc ⟨ht,hc'⟩).elim⟩
   choose Y sm prop using build
-  let X (j t : ℕ) (c : Index) (v : Fin (8*2^j)) (e : Fin 2 × (Fin 3 → ℤ)) := Y j t c e.1 v e.2
+  let X (j t : ℕ) (c : FourierMode) (v : Fin (8*2^j)) (e : Fin 2 × (Fin 3 → ℤ)) := Y j t c e.1 v e.2
   have spins (j t c v) := fin_prod_tsum (fun e => ‖X j t c v e‖^2) (fun _ => sq_nonneg _) (fun s => sm j t c s v)
-  refine ⟨X,fun j t c hc v e => (prop j t c e.1 v hc).1 e.2,fun j t c v => (spins j t c v).1,?_⟩
+  refine ⟨X,fun j t ht c hc v e => (prop j t c e.1 v ht hc).1 e.2,fun j t c v => (spins j t c v).1,?_⟩
   intro F J
-  let value (s : Fin 2) (j t : ℕ) (c : Index) (v : Fin (8*2^j)) := ∑' q, ‖Y j t c s v q‖^2
+  let value (s : Fin 2) (j t : ℕ) (c : FourierMode) (v : Fin (8*2^j)) := ∑' q, ‖Y j t c s v q‖^2
   let shell (s : Fin 2) (j t : ℕ) := (weightedShellCap j)^m * ∑ c ∈ labels R (h j),
     (((8*2^j:ℕ):ℝ))⁻¹ * ∑ v, value s j t c v
   let total (s : Fin 2) := ∑ t ∈ Finset.range J, p t*∑ j ∈ F, shell s j t
@@ -195,14 +199,16 @@ theorem weighted_gibbs_coulomb_columns (Λ : Lattice) (M : NeutralMotif Λ) (η 
       (Finset.sum_nonneg fun v _ => v0 s j t c v))
   have fixed (s) : total s ≤ H+C*G J := by
     apply (ENNReal.ofReal_le_ofReal_iff (add_nonneg hH (mul_nonneg hC (G0 J)))).mp
-    refine le_trans ?_ (bank hl β B y Q s F J)
+    refine le_trans ?_ (coulombBound hl β B y Q s F J)
     dsimp only [total]
-    rw [ENNReal.ofReal_sum_of_nonneg (fun t _ => mul_nonneg (canonicalGibbs_pos _ _).le
+    rw [ENNReal.ofReal_sum_of_nonneg (fun t _ => mul_nonneg (B.weight_nonneg _)
       (Finset.sum_nonneg fun j _ => s0 s j t))]
     refine Finset.sum_le_sum fun t _ => ?_
-    rw [ENNReal.ofReal_mul (canonicalGibbs_pos _ _).le,ENNReal.ofReal_sum_of_nonneg (fun j _ => s0 s j t),Finset.mul_sum _ _ (N:ℝ≥0∞)]
+    by_cases ht : B.weight t = 0
+    · simp [ht]
+    rw [ENNReal.ofReal_mul (B.weight_nonneg _),ENNReal.ofReal_sum_of_nonneg (fun j _ => s0 s j t),Finset.mul_sum _ _ (N:ℝ≥0∞)]
     refine mul_le_mul' le_rfl (Finset.sum_le_sum fun j _ => ?_)
-    exact real_bank_le B ha Q s j t (value s j t) (v0 s j t) (fun c hc v => (prop j t c s v hc).2)
+    exact real_coulomb_sum_le B.toGibbsCell ha Q s j t (value s j t) (v0 s j t) (fun c hc v => (prop j t c s v ht hc).2)
   have eq (j t c v) : ∑' e, ‖X j t c v e‖^2 = value 0 j t c v + value 1 j t c v := by
     rw [(spins j t c v).2,Fin.sum_univ_two]
   calc _ = total 0 + total 1 := by
@@ -211,4 +217,4 @@ theorem weighted_gibbs_coulomb_columns (Λ : Lattice) (M : NeutralMotif Λ) (η 
        _ ≤ (H+C*G J)+(H+C*G J) := add_le_add (fixed 0) (fixed 1)
        _ = _ := by change _ = 2*H+2*C*G J; ring
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

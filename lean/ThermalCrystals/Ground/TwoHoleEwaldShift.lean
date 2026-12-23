@@ -1,11 +1,13 @@
-import ThermalCrystals.Ground.TwoHoleGreenAverage
+module
+
+public import ThermalCrystals.Ground.TwoHoleGreenAverage
 
 /-! # The two-orbital conducting-Ewald shift at the exterior -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
+open Interacting
 
 variable {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l)
 local notation "S" => Λ.supercell l hl
@@ -28,7 +30,7 @@ def twoHoleSmearTagIncrement {n : ℕ} {G : Cell → ℝ} (g : GreenLocalReprese
     ∑ j : Fin 3 → Fin l, ∑ s : M.Site, M.charge s *
       (smearPotential S G ρ (X-nucleusCell M l hl j s) - g.value (X-nucleusCell M l hl j s))
 
-private theorem exterior_shift {G : Cell → ℝ} (hG : IsPeriodicGreen S G) (g : GreenLocalRepresentative S G)
+theorem exterior_shift {G : Cell → ℝ} (hG : IsPeriodicGreen S G) (g : GreenLocalRepresentative S G)
     {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) {z : Cell} (hd : TorusDistGe S r z) :
     smearPotential S G ρ z - g.value z = pointShortMass ρ / (S).vol := by
   have h := (twoHole_pointSplitRep hG g).2 _ _ hρ z (hd.ne_zero hρ.radius_pos)
@@ -84,15 +86,15 @@ theorem twoHoleSmearTagIncrement_le {n : ℕ} (hN : M.q*l^3 = n+2)
   push_cast at sum
   linarith
 
-/-- Full smeared frozen energy. Each one-tag term includes all other nuclei and spectators.
+/-- Full smeared held energy. Each one-tag term includes all other nuclei and spectators.
 The two-orbital interaction appears once and carries the convolution of the two smear profiles. -/
 def twoHoleAveragedCoulomb {n : ℕ} (hN : M.q*l^3 = n+2) {G : Cell → ℝ} (g : GreenLocalRepresentative S G)
     (ρ σ : Phys → ℝ) (X Y : Cell) (q : Fin n → Cell × Fin 2) : ℝ :=
-  twoHoleFrozenCoulomb M l hl hN g.value X Y q +
+  twoHoleCoulombPotential M l hl hN g.value X Y q +
     twoHoleSmearTagIncrement M l hl g ρ X q + twoHoleSmearTagIncrement M l hl g σ Y q +
-    (smearPotential S G (blobPairProfile ρ σ) (Y-X) - g.value (Y-X))
+    (smearPotential S G (bumpPairProfile ρ σ) (Y-X) - g.value (Y-X))
 
-/-- The physical two-insertion conducting-Ewald comparison. The one-body shifts contribute
+/-- The two-insertion conducting-Ewald comparison. The one-body shifts contribute
 `−2(m₁+m₂)` and the mutually interacting pair contributes `m₁+m₂` once. -/
 theorem GroundCell.twoHoleAveragedCoulomb_le (E : GroundCell M l hl) {n : ℕ} (hN : M.q*l^3 = n+2)
     (g : GreenLocalRepresentative S E.cell.green) {r s : ℝ} {ρ σ : Phys → ℝ}
@@ -113,7 +115,7 @@ theorem GroundCell.twoHoleAveragedCoulomb_le (E : GroundCell M l hl) {n : ℕ} (
   have pair := exterior_shift l hl E.cell.green_eq g (greenSmear_convolution_data hρ hσ) hp
   rw [pointShortMass_pair hρ hσ] at pair
   rw [twoHoleAveragedCoulomb, pair, twoHoleRegularPotential]
-  change _ ≤ twoHoleFrozenCoulomb M l hl hN g.value (c+greenProjection S x) (R+greenProjection S y) q +
+  change _ ≤ twoHoleCoulombPotential M l hl hN g.value (c+greenProjection S x) (R+greenProjection S y) q +
     _ + _ - _ + _ - _
   simp only [twoHole_pointShortMass_moment hρ, twoHole_pointShortMass_moment hσ] at h₁ h₂ ⊢
   ring_nf at h₁ h₂ ⊢

@@ -1,38 +1,19 @@
-import ThermalCrystals.Ground.PhysicalGround
-import ThermalCrystals.Ground.TaggedCurry
+module
 
-/-!
-# The Hilbert-valued tagged column of a physical ground ensemble
+public import ThermalCrystals.Ground.GroundColumn
+public import ThermalCrystals.Ground.TaggedCurry
 
-The ground density is `n(x) = ‖F(x)‖²` for the physical tagged column with the original
-ensemble weights. This file
-defines that column on the actual `GroundCell` objects and proves the identities every later
-contact step uses.
+/-! The ground density is the folded squared norm of the one-tag column, whose entries are weighted
+ground-state wavefunction slices. -/
 
-* `tagJoin hN` reinserts a tag `(x, σ)` in front of `n` spectators, read as an `N`-electron
-  configuration (`N = n + 1`). It is a measure-preserving measurable equivalence
-  (`measurePreserving_tagJoin`).
-* `GroundCell.column E x` lies in `ColumnSpace S n = L²(ℕ × Fin 2 × Cfg n)` (ensemble level,
-  tag spin, spectators). Its entries are `√(w_k N) · ψ_k((x, σ), q)`.
-* `GroundCell.column_stronglyMeasurable`, `GroundCell.column_memLp`: the column is a Bochner
-  square-integrable `ColumnSpace`-valued function on the supercell.
-* `GroundCell.lintegral_column`: `∫⁻ g(x) ‖F x‖² = N ∫⁻ g(x_tag) dP` against the joint law.
-  With `g = 1`, `∫⁻ ‖F‖² = N` (`GroundCell.lintegral_column_one`).
-* `GroundCell.lintegral_tag_eq`: every tag has the same marginal (antisymmetry).
-* `GroundCell.primitiveMeasure_eq_fold`: the primitive density measure is the folded column
-  density `(l³)⁻¹ · (l •)_* (‖F‖² · cellMeasure S)`. Hence `IsDensity u` says exactly that the
-  continuous `u` represents the folded `‖F‖²` (`GroundCell.isDensity_iff_fold`,
-  `GroundCell.IsDensity.lintegral_fold`).
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal ComplexConjugate InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 /-! ## Splitting off one tag -/
 
@@ -46,8 +27,8 @@ def tagJoin (hN : N = n + 1) :
   (MeasurableEquiv.piFinSuccAbove (fun _ : Fin (n + 1) => Cell × Fin 2) 0).symm.trans
     (MeasurableEquiv.arrowCongr' (finCongr hN.symm) (MeasurableEquiv.refl _))
 
-/-- The tagged slot of an `N`-electron configuration. -/
-def tagSlot (hN : N = n + 1) : Fin N := Fin.cast hN.symm 0
+/-- The tagged electron of an `N`-electron configuration. -/
+def tagIndex (hN : N = n + 1) : Fin N := Fin.cast hN.symm 0
 
 theorem tagJoin_apply (hN : N = n + 1) (p : (Cell × Fin 2) × (Fin n → Cell × Fin 2))
     (i : Fin N) :
@@ -55,9 +36,9 @@ theorem tagJoin_apply (hN : N = n + 1) (p : (Cell × Fin 2) × (Fin n → Cell �
   simp [tagJoin, MeasurableEquiv.arrowCongr', Equiv.arrowCongr', Equiv.arrowCongr,
     MeasurableEquiv.piFinSuccAbove_symm_apply]
 
-theorem tagJoin_tagSlot (hN : N = n + 1) (p : (Cell × Fin 2) × (Fin n → Cell × Fin 2)) :
-    tagJoin hN p (tagSlot hN) = p.1 := by
-  simp [tagJoin_apply, tagSlot]
+theorem tagJoin_tagIndex (hN : N = n + 1) (p : (Cell × Fin 2) × (Fin n → Cell × Fin 2)) :
+    tagJoin hN p (tagIndex hN) = p.1 := by
+  simp [tagJoin_apply, tagIndex]
 
 theorem measurePreserving_tagJoin (S : Lattice) (hN : N = n + 1) :
     MeasurePreserving (tagJoin hN) ((spaceSpinMeasure S).prod (fermionConfigMeasure S n))
@@ -113,7 +94,7 @@ theorem particles_succ (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l) :
 /-- Index of a column entry: ensemble level, tag spin and spectator configuration. -/
 abbrev ColumnIndex (n : ℕ) := ℕ × (Fin 2 × (Fin n → Cell × Fin 2))
 
-/-- Counting measure on levels and tag spins, physical product measure on spectators. -/
+/-- Counting measure on levels and tag spins, product measure on spectators. -/
 abbrev columnMeasure (S : Lattice) (n : ℕ) : Measure (ColumnIndex n) :=
   (Measure.count : Measure ℕ).prod
     ((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S n))
@@ -131,20 +112,6 @@ theorem member_fermion (E : GroundCell M l hl) (k : ℕ) :
   rw [E.unrestricted] at h
   exact h
 
-/-- The joint law as a weighted sum of `|ψ_k|²` integrals. -/
-theorem lintegral_configurationLaw (E : GroundCell M l hl)
-    {G : (Fin (M.q * l ^ 3) → Cell × Fin 2) → ℝ≥0∞} (hG : Measurable G) :
-    ∫⁻ c, G c ∂E.configurationLaw = ∑' k, ENNReal.ofReal (E.weight k) *
-      ∫⁻ c, ENNReal.ofReal (‖E.cell.ψ k c‖ ^ 2) * G c
-        ∂fermionConfigMeasure (Λ.supercell l hl) (M.q * l ^ 3) := by
-  rw [configurationLaw, lintegral_sum_measure]
-  refine tsum_congr fun k => ?_
-  have hd : Measurable fun c => ENNReal.ofReal (‖E.cell.ψ k c‖ ^ 2) :=
-    ENNReal.measurable_ofReal.comp
-      ((Lp.stronglyMeasurable (E.cell.ψ k)).measurable.norm.pow_const 2)
-  rw [lintegral_smul_measure, lintegral_withDensity_eq_lintegral_mul _ hd hG, smul_eq_mul]
-  rfl
-
 /-- Every tag has the same marginal under the ground ensemble law. -/
 theorem lintegral_tag_eq (E : GroundCell M l hl) {g : Cell × Fin 2 → ℝ≥0∞}
     (hg : Measurable g) (i j : Fin (M.q * l ^ 3)) :
@@ -153,7 +120,7 @@ theorem lintegral_tag_eq (E : GroundCell M l hl) {g : Cell × Fin 2 → ℝ≥0�
     hg.comp (measurable_pi_apply i)
   have hj : Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 => g (c j) :=
     hg.comp (measurable_pi_apply j)
-  rw [lintegral_configurationLaw E hi, lintegral_configurationLaw E hj]
+  rw [E.lintegral_observable _ hi, E.lintegral_observable _ hj]
   refine tsum_congr fun k => ?_
   congr 1
   have h := lintegral_perm_of_fermion (E.member_fermion k) (Equiv.swap i j)
@@ -163,7 +130,7 @@ theorem lintegral_tag_eq (E : GroundCell M l hl) {g : Cell × Fin 2 → ℝ≥0�
 /-! ## The column -/
 
 /-- Entries of the tagged column at tag position `x`:
-`√(w_k N) · ψ_k((x, σ), q)` at index `(k, σ, q)`. The tag is slot `0`. -/
+`√(w_k N) · ψ_k((x, σ), q)` at index `(k, σ, q)`. The tag is electron `0`. -/
 def columnFun (E : GroundCell M l hl) (x : Cell) (p : ColumnIndex (spectators M l)) : ℂ :=
   (Real.sqrt (E.weight p.1 * (M.q * l ^ 3 : ℕ)) : ℂ) *
     E.cell.ψ p.1 (tagJoin (particles_succ M hl) ((x, p.2.1), p.2.2))
@@ -198,7 +165,7 @@ theorem columnFun_stronglyMeasurable (E : GroundCell M l hl) :
 theorem column_stronglyMeasurable (E : GroundCell M l hl) : StronglyMeasurable E.column :=
   stronglyMeasurable_curryL2 E.columnFun_stronglyMeasurable
 
-private theorem eNorm_sq_columnFun (E : GroundCell M l hl) (x : Cell)
+theorem eNorm_sq_columnFun (E : GroundCell M l hl) (x : Cell)
     (p : ColumnIndex (spectators M l)) :
     ‖E.columnFun x p‖ₑ ^ 2 = ENNReal.ofReal (E.weight p.1) * (M.q * l ^ 3 : ℕ) *
       ‖E.cell.ψ p.1 (tagJoin (particles_succ M hl) ((x, p.2.1), p.2.2))‖ₑ ^ 2 := by
@@ -262,19 +229,19 @@ private theorem inner_columnFun (x : Cell) :
 
 private theorem comb_slice (k : ℕ) {g : Cell → ℝ≥0∞} (hg : Measurable g) :
     ∫⁻ x, g x * sliceMass E k x ∂cellMeasure S =
-      ∫⁻ c, g (c (tagSlot hN)).1 * ‖E.cell.ψ k c‖ₑ ^ 2 ∂fermionConfigMeasure S (M.q * l ^ 3) := by
+      ∫⁻ c, g (c (tagIndex hN)).1 * ‖E.cell.ψ k c‖ₑ ^ 2 ∂fermionConfigMeasure S (M.q * l ^ 3) := by
   have hmp := measurePreserving_tagJoin S hN
   have hG : Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
-      g (c (tagSlot hN)).1 * ‖E.cell.ψ k c‖ₑ ^ 2 :=
+      g (c (tagIndex hN)).1 * ‖E.cell.ψ k c‖ₑ ^ 2 :=
     (hg.comp (measurable_fst.comp (measurable_pi_apply _))).mul (meas_psi E k)
   rw [← hmp.lintegral_comp hG]
   have hw : Measurable fun w : (Cell × Fin 2) × (Fin n → Cell × Fin 2) =>
       g w.1.1 * ‖E.cell.ψ k (tagJoin hN w)‖ₑ ^ 2 :=
     (hg.comp (measurable_fst.comp measurable_fst)).mul (meas_slice E k)
   have hcongr : ∀ w : (Cell × Fin 2) × (Fin n → Cell × Fin 2),
-      g ((tagJoin hN w) (tagSlot hN)).1 * ‖E.cell.ψ k (tagJoin hN w)‖ₑ ^ 2 =
+      g ((tagJoin hN w) (tagIndex hN)).1 * ‖E.cell.ψ k (tagJoin hN w)‖ₑ ^ 2 =
         g w.1.1 * ‖E.cell.ψ k (tagJoin hN w)‖ₑ ^ 2 := fun w => by
-    rw [tagJoin_tagSlot]
+    rw [tagJoin_tagIndex]
   rw [lintegral_congr hcongr]
   have ht : Measurable fun t : Cell × Fin 2 =>
       ∫⁻ q, g t.1 * ‖E.cell.ψ k (tagJoin hN (t, q))‖ₑ ^ 2 ∂fermionConfigMeasure S n :=
@@ -292,8 +259,8 @@ private theorem comb_slice (k : ℕ) {g : Cell → ℝ≥0∞} (hg : Measurable 
 marginal of the ground ensemble law (before the a.e. identification with `‖F x‖²`). -/
 theorem lintegral_columnFun {g : Cell → ℝ≥0∞} (hg : Measurable g) :
     ∫⁻ x, g x * ∫⁻ p, ‖E.columnFun x p‖ₑ ^ 2 ∂columnMeasure S n ∂cellMeasure S =
-      (M.q * l ^ 3 : ℕ) * ∫⁻ c, g (c (tagSlot hN)).1 ∂E.configurationLaw := by
-  have hgs : Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 => g (c (tagSlot hN)).1 :=
+      (M.q * l ^ 3 : ℕ) * ∫⁻ c, g (c (tagIndex hN)).1 ∂E.configurationLaw := by
+  have hgs : Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 => g (c (tagIndex hN)).1 :=
     hg.comp (measurable_fst.comp (measurable_pi_apply _))
   have hL (x : Cell) : g x * ∫⁻ p, ‖E.columnFun x p‖ₑ ^ 2 ∂columnMeasure S n =
       ∑' k, ENNReal.ofReal (E.weight k) * (M.q * l ^ 3 : ℕ) * (g x * sliceMass E k x) := by
@@ -304,13 +271,13 @@ theorem lintegral_columnFun {g : Cell → ℝ≥0∞} (hg : Measurable g) :
   have hmk' (k : ℕ) : AEMeasurable (fun x => ENNReal.ofReal (E.weight k) *
       (M.q * l ^ 3 : ℕ) * (g x * sliceMass E k x)) (cellMeasure S) :=
     ((hmk k).const_mul _).aemeasurable
-  rw [lintegral_congr hL, lintegral_tsum hmk', lintegral_configurationLaw E hgs,
+  rw [lintegral_congr hL, lintegral_tsum hmk', E.lintegral_observable _ hgs,
     ← ENNReal.tsum_mul_left]
   refine tsum_congr fun k => ?_
   rw [lintegral_const_mul _ (hmk k), comb_slice E k hg]
   have hc (c : Fin (M.q * l ^ 3) → Cell × Fin 2) :
-      ENNReal.ofReal (‖E.cell.ψ k c‖ ^ 2) * g (c (tagSlot hN)).1 =
-        g (c (tagSlot hN)).1 * ‖E.cell.ψ k c‖ₑ ^ 2 := by
+      ENNReal.ofReal (‖E.cell.ψ k c‖ ^ 2) * g (c (tagIndex hN)).1 =
+        g (c (tagIndex hN)).1 * ‖E.cell.ψ k c‖ₑ ^ 2 := by
     rw [ENNReal.ofReal_pow (norm_nonneg _), ofReal_norm, mul_comm]
   rw [lintegral_congr hc]
   ring
@@ -341,7 +308,7 @@ theorem ae_eNorm_sq_column (E : GroundCell M l hl) :
 /-- **Column law.** `∫⁻ g(x) ‖F x‖² d(cellMeasure S) = N ∫⁻ g(x_tag) dP_Γ`. -/
 theorem lintegral_column (E : GroundCell M l hl) {g : Cell → ℝ≥0∞} (hg : Measurable g) :
     ∫⁻ x, g x * ‖E.column x‖ₑ ^ 2 ∂cellMeasure (Λ.supercell l hl) =
-      (M.q * l ^ 3 : ℕ) * ∫⁻ c, g (c (tagSlot (particles_succ M hl))).1 ∂E.configurationLaw := by
+      (M.q * l ^ 3 : ℕ) * ∫⁻ c, g (c (tagIndex (particles_succ M hl))).1 ∂E.configurationLaw := by
   rw [← E.lintegral_columnFun hg]
   exact lintegral_congr_ae (E.ae_eNorm_sq_column.mono fun x hx => by simp only [hx])
 
@@ -365,7 +332,7 @@ private theorem measurable_nsmul_cell (l : ℕ) : Measurable fun x : Cell => l �
 /-- **Fold identity.** The primitive density measure of a ground ensemble is the folded
 squared norm of its tagged column. -/
 theorem primitiveMeasure_eq_fold (E : GroundCell M l hl) : E.primitiveMeasure = E.foldMeasure := by
-  rw [primitiveMeasure, foldMeasure]
+  rw [StateMixture.primitiveMeasure, foldMeasure]
   congr 1
   ext s hs
   have hT := measurable_nsmul_cell l
@@ -374,11 +341,11 @@ theorem primitiveMeasure_eq_fold (E : GroundCell M l hl) : E.primitiveMeasure = 
     (measurable_one.indicator hs).comp (hT.comp measurable_fst)
   have hterm (i : Fin (M.q * l ^ 3)) :
       Measure.map (fun x : Fin (M.q * l ^ 3) → Cell × Fin 2 => l • (x i).1) E.configurationLaw s =
-        ∫⁻ c, s.indicator 1 (l • (c (tagSlot hN)).1) ∂E.configurationLaw := by
+        ∫⁻ c, s.indicator 1 (l • (c (tagIndex hN)).1) ∂E.configurationLaw := by
     have hmi : Measurable fun x : Fin (M.q * l ^ 3) → Cell × Fin 2 => l • (x i).1 :=
       hT.comp (measurable_fst.comp (measurable_pi_apply i))
     rw [Measure.map_apply hmi hs, ← lintegral_indicator_one (hmi hs)]
-    refine Eq.trans (lintegral_congr fun c => ?_) (E.lintegral_tag_eq hgi i (tagSlot hN))
+    refine Eq.trans (lintegral_congr fun c => ?_) (E.lintegral_tag_eq hgi i (tagIndex hN))
     by_cases hc : l • (c i).1 ∈ s <;> simp [hc, Set.indicator]
   rw [← Measure.sum_fintype, Measure.sum_apply _ hs, tsum_fintype]
   simp_rw [hterm]

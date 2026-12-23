@@ -1,63 +1,45 @@
-import ThermalCrystals.Ground.EmptyShellGreen
-import ThermalCrystals.Ground.EmptyShellClearance
+module
+
+public import ThermalCrystals.Ground.EmptyShellPotential
+public import ThermalCrystals.Ground.NucleiIsolated
+public import ThermalCrystals.CellCoordinates
 
 /-!
-# Chart geometry about a physical centre and the tag potential
+# The nuclei near a point and the potential of the tag
 
-A chart is centred at a physical point `c : Phys`. The centre is a nucleus when some
-`crystalNucleus M p = c`, and interstitial otherwise.
-
-* `ChartSeparated M c a`: every crystal nucleus is the centre or at distance at least `a` from
-  it. This is the separation hypothesis of `GroundCell.emptyShell_form_lower`.
-* `centreCharge M c`: the charge of the nucleus at the centre, `0` at an interstitial centre
-  (`centreCharge_eq_charge`, `centreCharge_eq_zero`). The crystal nuclei are pairwise distinct
-  (`crystalNucleus_injective`), so at most one site contributes.
-* `tagPotential M l hl G z q`: the part of the Coulomb energy that depends on the tag position,
-  `taggedCoulomb = tagPotential + spectatorCoulomb`.
-
-The lattice images of the supercell nuclei `nucleusCell M l hl j s` are the points
-`crystalNucleus M p` (`greenPeriodize_sub_nucleusCell`,
-`greenProjection_sub_nucleusCell_eq_zero_iff`). Hence `centreCharge M c` is the charge of the
-replicated supercell nuclei at the reduced centre `greenProjection S c`
-(`centreCharge_eq_siteCharge`, with `siteCharge_eq_zero`).
-
-Main result, `nuclear_greenPeriodize_eq_centreCharge`: for a kernel `K` that vanishes outside the
-ball of radius `b`, a separated centre and a tag point `c + x` with `‖x‖ + b ≤ a`,
+A chart is centered at a point `c` of `ℝ³`, a nucleus or not. If every nucleus other than `c` has at
+least the distance `a` from `c` (`ChartSeparated`), then only the nucleus at `c` acts on a tag at
+`c + x` through a kernel `K` of short range. Its charge is `centreCharge M c`, which is `0` if `c`
+is not a nucleus. For a kernel that vanishes outside the ball of radius `b` and `‖x‖ + b ≤ a`, the
+sum over all nuclei of the supercell is
 
 `∑ j, ∑ s, M.charge s * greenPeriodize S K (greenProjection S (c + x) - nucleusCell M l hl j s)
-  = centreCharge M c * K x`.
+  = centreCharge M c * K x`
 
-No hypothesis links `b` to the injectivity radius of the supercell, and no sign or size condition
-on `a`, `b` is used: the periodization is a sum over all lattice images, and every image other
-than the centre is at distance at least `a - ‖x‖ ≥ b` from the tag point.
+(`nuclear_greenPeriodize_eq_centreCharge`).
 
-The total nuclear charge is `spectators M l + 1` (`nuclear_charge_total_eq_spectators_add_one`),
-so the tag potential of a constant kernel `κ` is `-κ` (`tagPotential_const`).
--/
+The part of the Coulomb energy that depends on the position of the tag is `tagPotential`: the
+repulsion by the spectators minus the attraction by the nuclei. The total nuclear charge is the
+number of spectators plus one, so for a constant kernel `κ` it is `-κ` (`tagPotential_const`). -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
-open private pc_split_injective from ThermalCrystals.SharedCountCalibratedPoleCore
-open private greenProjection_eq_zero_iff from ThermalCrystals.GreenLocalRepresentative
 
 variable {Λ : Lattice}
 
-/-! ## 0. Chart geometry -/
+/-! ## The distance to the other nuclei -/
 
-/-- The separation hypothesis of (FB): every crystal nucleus is the centre `c` or at distance at
-least `a` from it. It is definitionally the hypothesis of `GroundCell.emptyShell_form_lower`. -/
+/-- Every nucleus is at `c` or has at least the distance `a` from `c`. -/
 def ChartSeparated (M : NeutralMotif Λ) (c : Phys) (a : ℝ) : Prop :=
   ∀ p, crystalNucleus M p = c ∨ a ≤ ‖c - crystalNucleus M p‖
 
-/-- The charge `Z` at the chart centre: the charge of the site with a lattice image at `c`, and
-`0` at an interstitial centre. At most one site contributes (`NeutralMotif` sites are distinct
-modulo the lattice). -/
+/-- The charge of the nucleus at `c`, and `0` if there is no nucleus at `c`. -/
 def centreCharge (M : NeutralMotif Λ) (c : Phys) : ℝ := by
   classical
   letI := M.fintypeSite
@@ -85,35 +67,20 @@ theorem taggedCoulomb_eq_tagPotential_add (M : NeutralMotif Λ) (l : ℕ) (hl : 
     taggedCoulomb M l hl G z q = tagPotential M l hl G z q + spectatorCoulomb M l hl G q :=
   taggedCoulomb_split M l hl G z q
 
-/-! ## 1. Coordinate helpers -/
-
-private theorem fromCoord_add' (S : Lattice) (u v : Fin 3 → ℝ) :
-    fromCoord S (u + v) = fromCoord S u + fromCoord S v := by
-  simp only [fromCoord, Matrix.mulVec_add]; rfl
-
-private theorem fromCoord_sub' (S : Lattice) (u v : Fin 3 → ℝ) :
-    fromCoord S (u - v) = fromCoord S u - fromCoord S v := by
-  simp only [fromCoord, Matrix.mulVec_sub]; rfl
-
-private theorem fromCoord_neg' (S : Lattice) (u : Fin 3 → ℝ) :
-    fromCoord S (-u) = -fromCoord S u := by
-  simp only [fromCoord, Matrix.mulVec_neg, WithLp.toLp_neg]
+/-! ## Lattice sums -/
 
 private theorem fromCoord_intCast_neg (S : Lattice) (n : Fin 3 → ℤ) :
     fromCoord S (fun i => (((-n) i : ℤ) : ℝ)) = -fromCoord S (fun i => (n i : ℝ)) := by
-  rw [← fromCoord_neg']
+  rw [← fromCoord_neg]
   exact congrArg (fromCoord S) (funext fun i => by simp)
 
 private theorem fromCoord_injective' (S : Lattice) : Function.Injective (fromCoord S) :=
   fun u v h => by simpa only [toCoord_fromCoord] using congrArg (toCoord S) h
 
-private theorem toCell_sub' (u v : Fin 3 → ℝ) : toCell (u - v) = toCell u - toCell v := by
-  funext i; simp [toCell]
-
 private theorem greenProjection_sub' (S : Lattice) (u v : Phys) :
     greenProjection S u - greenProjection S v = greenProjection S (u - v) := by
   change toCell (toCoord S u) - toCell (toCoord S v) = toCell (toCoord S (u - v))
-  rw [PhysicalBoundary.pc_toCoord_sub, toCell_sub']
+  rw [toCoord_sub, toCell_sub]
 
 /-- The periodization at the projection of a reduced point, as a sum over lattice vectors. -/
 private theorem greenPeriodize_toCell' (S : Lattice) (K : Phys → ℝ) (u : Fin 3 → ℝ) :
@@ -121,7 +88,7 @@ private theorem greenPeriodize_toCell' (S : Lattice) (K : Phys → ℝ) (u : Fin
       ∑' m : Fin 3 → ℤ, K (fromCoord S u + fromCoord S (fun i => (m i : ℝ))) := by
   rw [greenPeriodize_eq_periodizedSmear, periodizedSmear_toCell]
   refine tsum_congr fun m => ?_
-  rw [← fromCoord_add']
+  rw [← fromCoord_add]
   rfl
 
 /-- Periodization commutes with the reflection of the kernel. -/
@@ -135,10 +102,10 @@ theorem greenPeriodize_comp_neg (S : Lattice) (K : Phys → ℝ) (θ : Cell) :
   have hm : (fun i : Fin 3 => (((Equiv.neg (Fin 3 → ℤ)) m i : ℤ) : ℝ)) =
       -fun i : Fin 3 => (m i : ℝ) := by
     funext i; simp
-  rw [hm, fromCoord_neg', fromCoord_neg', neg_add, neg_neg]
+  rw [hm, fromCoord_neg, fromCoord_neg, neg_add, neg_neg]
 
 /-- Division with remainder by the supercell size, coordinate by coordinate. -/
-private theorem exists_supercell_split {l : ℕ} (hl : 1 ≤ l) (n : Fin 3 → ℤ) :
+theorem exists_supercell_split {l : ℕ} (hl : 1 ≤ l) (n : Fin 3 → ℤ) :
     ∃ (j : Fin 3 → Fin l) (m : Fin 3 → ℤ),
       (fun i => ((j i : ℕ) : ℤ) - (l : ℤ) * m i) = n := by
   have hl0 : (0 : ℤ) < l := by exact_mod_cast hl
@@ -153,7 +120,7 @@ private theorem exists_supercell_split {l : ℕ} (hl : 1 ≤ l) (n : Fin 3 → �
 
 /-- A function on the lattice with at most one nonzero value, summed over the supercell
 decomposition `n = j - l m`. -/
-private theorem sum_tsum_supercell_split {l : ℕ} (hl : 1 ≤ l) (f : (Fin 3 → ℤ) → ℝ)
+theorem sum_tsum_supercell_split {l : ℕ} (hl : 1 ≤ l) (f : (Fin 3 → ℤ) → ℝ)
     (n₀ : Fin 3 → ℤ) (hf : ∀ n, n ≠ n₀ → f n = 0) :
     ∑ j : Fin 3 → Fin l, ∑' m : Fin 3 → ℤ, f (fun i => ((j i : ℕ) : ℤ) - (l : ℤ) * m i) =
       f n₀ := by
@@ -171,7 +138,7 @@ private theorem sum_tsum_supercell_split {l : ℕ} (hl : 1 ≤ l) (f : (Fin 3 �
   · intro h
     exact absurd (Finset.mem_univ j₀) h
 
-/-! ## 2. The crystal nuclei are pairwise distinct -/
+/-! ## The nuclei are distinct -/
 
 /-- Two crystal nuclei at the same point belong to the same motif site: motif sites are
 distinct modulo the lattice (`NeutralMotif.site_distinct`). -/
@@ -182,7 +149,7 @@ theorem crystalNucleus_site_eq (M : NeutralMotif Λ) {s s' : M.Site} {n n' : Fin
   have hphys : M.site s' = M.site s + fromCoord Λ (fun i => ((n i - n' i : ℤ) : ℝ)) := by
     have hsub : fromCoord Λ (fun i => ((n i - n' i : ℤ) : ℝ)) =
         fromCoord Λ (fun i => (n i : ℝ)) - fromCoord Λ (fun i => (n' i : ℝ)) := by
-      rw [← fromCoord_sub']
+      rw [← fromCoord_sub]
       congr 1
       funext i
       simp
@@ -200,14 +167,7 @@ theorem crystalNucleus_shift_eq (M : NeutralMotif Λ) {s : M.Site} {n n' : Fin 3
   funext i
   exact_mod_cast congrFun hc i
 
-/-- The crystal nuclei are pairwise distinct points. -/
-theorem crystalNucleus_injective (M : NeutralMotif Λ) : Function.Injective (crystalNucleus M) := by
-  rintro ⟨s, n⟩ ⟨s', n'⟩ h
-  obtain rfl := crystalNucleus_site_eq M h
-  obtain rfl := crystalNucleus_shift_eq M h
-  rfl
-
-/-! ## 3. The centre charge -/
+/-! ## The charge at the center -/
 
 /-- At a nuclear centre the centre charge is the charge of that nucleus. -/
 theorem centreCharge_eq_charge (M : NeutralMotif Λ) {c : Phys} {s : M.Site} {n : Fin 3 → ℤ}
@@ -249,8 +209,9 @@ theorem centreCharge_cases (M : NeutralMotif Λ) (c : Phys) :
   · have h' : ∀ p, crystalNucleus M p ≠ c := fun p hp => h ⟨p, hp⟩
     exact Or.inr ⟨h', centreCharge_eq_zero M h'⟩
 
-/-! ## 4. Separation -/
+/-! ## Separation -/
 
+/-- Separation holds with every smaller distance. -/
 theorem ChartSeparated.mono {M : NeutralMotif Λ} {c : Phys} {a a' : ℝ}
     (h : ChartSeparated M c a) (ha : a' ≤ a) : ChartSeparated M c a' :=
   fun p => (h p).imp_right ha.trans
@@ -290,7 +251,7 @@ theorem ChartSeparated.crystalNucleus_ne {M : NeutralMotif Λ} {c : Phys} {a : �
     simp only [sub_add_cancel_left, norm_neg] at h1
     linarith
 
-/-! ## 5. The supercell nuclei and their lattice images -/
+/-! ## The nuclei of the supercell -/
 
 section Supercell
 
@@ -298,7 +259,7 @@ variable (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l)
 
 /-- **Lattice images of a supercell nucleus.** The periodized kernel at tag minus nucleus is the
 sum of the kernel over the displacements from the crystal nuclei `crystalNucleus M ⟨s, j - l m⟩`
-to the physical tag point. No hypothesis on the kernel. -/
+to the point `y`. -/
 theorem greenPeriodize_sub_nucleusCell (K : Phys → ℝ) (y : Phys) (j : Fin 3 → Fin l)
     (s : M.Site) :
     greenPeriodize (Λ.supercell l hl) K
@@ -344,7 +305,7 @@ theorem greenProjection_sub_nucleusCell_ne_zero {y : Phys} (hy : ∀ p, crystalN
   obtain ⟨m, hm⟩ := (greenProjection_sub_nucleusCell_eq_zero_iff M l hl y j s).mp h
   exact hy _ hm
 
-/-- The same, as the hypothesis of the tag force statement. -/
+/-- The same, written as an inequality of points of the torus. -/
 theorem nucleusCell_ne_greenProjection {y : Phys} (hy : ∀ p, crystalNucleus M p ≠ y)
     (j : Fin 3 → Fin l) (s : M.Site) :
     nucleusCell M l hl j s ≠ greenProjection (Λ.supercell l hl) y := fun h =>
@@ -352,7 +313,7 @@ theorem nucleusCell_ne_greenProjection {y : Phys} (hy : ∀ p, crystalNucleus M 
 
 end Supercell
 
-/-! ## 6. The centre charge as a sum over the supercell nuclei -/
+/-! ## The charge at the center as a sum over the supercell -/
 
 /-- One site summed over the supercell cells: the copy of the site in cell `j` sits at the reduced
 centre `greenProjection S c` for exactly one `j` if the site has a lattice image at `c`, and for
@@ -386,11 +347,8 @@ private theorem sum_ite_nucleusCell_eq (M : NeutralMotif Λ) (l : ℕ) (hl : 1 �
     obtain ⟨m, hm⟩ := (key j).mp hjc
     exact hs ⟨_, hm⟩
 
-/-- **Charge bridge.** The centre charge is the charge of the replicated supercell nuclei that sit
-at the reduced centre `greenProjection S c`, `S = Λ.supercell l hl`. For each site, the lattice
-images of the site at `c` correspond to exactly one cell `j` with
-`nucleusCell M l hl j s = greenProjection S c`, and to none if the site has no image at `c`. Both
-sides are `0` at an interstitial centre. -/
+/-- The charge at `c` is the sum of the charges of the nuclei of the supercell that sit at the image
+of `c` in the torus. -/
 theorem centreCharge_eq_siteCharge (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) (c : Phys) :
     centreCharge M c = (letI := M.fintypeSite;
       ∑ j : Fin 3 → Fin l, ∑ s : M.Site,
@@ -400,16 +358,7 @@ theorem centreCharge_eq_siteCharge (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl fun s _ => (sum_ite_nucleusCell_eq M l hl c s).symm
 
-/-- At an interstitial centre, no replicated supercell nucleus sits at the reduced centre. -/
-theorem siteCharge_eq_zero (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) {c : Phys}
-    (h : ∀ p, crystalNucleus M p ≠ c) :
-    (letI := M.fintypeSite;
-      ∑ j : Fin 3 → Fin l, ∑ s : M.Site,
-        if nucleusCell M l hl j s = greenProjection (Λ.supercell l hl) c then M.charge s else 0) =
-      0 := by
-  rw [← centreCharge_eq_siteCharge, centreCharge_eq_zero M h]
-
-/-! ## 7. The nuclear periodized sum collapses to the centre -/
+/-! ## A kernel of short range -/
 
 section Supercell
 
@@ -441,8 +390,7 @@ theorem sum_greenPeriodize_sub_nucleusCell_site {c : Phys} {a b : ℝ}
 outside the ball of radius `b`, a separated centre `c` and a tag point `c + x` with
 `‖x‖ + b ≤ a`, the charge-weighted sum of the periodized kernel at tag minus nucleus over all
 supercell nuclei is `centreCharge M c * K x`: every lattice image of a nucleus other than the
-centre is at distance at least `a - ‖x‖ ≥ b` from the tag point. No hypothesis links `b` to the
-injectivity radius of the supercell. -/
+centre is at distance at least `a - ‖x‖ ≥ b` from the tag point. -/
 theorem nuclear_greenPeriodize_eq_centreCharge {c : Phys} {a b : ℝ}
     (hsep : ChartSeparated M c a) {K : Phys → ℝ} (hK : ∀ w, b ≤ ‖w‖ → K w = 0) {x : Phys}
     (hx : ‖x‖ + b ≤ a) :
@@ -461,10 +409,9 @@ theorem nuclear_greenPeriodize_eq_centreCharge {c : Phys} {a b : ℝ}
 
 end Supercell
 
-/-! ## 8. Total charge and the tag potential of simple kernels -/
+/-! ## The potential of the tag for simple kernels -/
 
-/-- The total nuclear charge of the supercell is the number of spectators plus one
-(`nuclear_charge_total` and `particles_succ`). -/
+/-- The total nuclear charge of the supercell is the number of spectators plus one. -/
 theorem nuclear_charge_total_eq_spectators_add_one (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l) :
     letI := M.fintypeSite
     (∑ _j : Fin 3 → Fin l, ∑ s : M.Site, M.charge s) = (spectators M l : ℝ) + 1 := by
@@ -472,7 +419,7 @@ theorem nuclear_charge_total_eq_spectators_add_one (M : NeutralMotif Λ) {l : �
   push_cast
   rfl
 
-/-- The background coefficient `(N - 1) - N = -1`: spectators minus total nuclear charge. -/
+/-- The number of spectators minus the total nuclear charge is `-1`. -/
 theorem spectators_sub_nuclear_charge_total (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l) :
     letI := M.fintypeSite
     (spectators M l : ℝ) - ∑ _j : Fin 3 → Fin l, ∑ s : M.Site, M.charge s = -1 := by

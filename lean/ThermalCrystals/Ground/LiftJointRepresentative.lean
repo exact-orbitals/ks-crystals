@@ -1,4 +1,6 @@
-import Mathlib
+module
+
+public import Mathlib
 
 /-!
 # Joint representatives of `L²(Phys; L²(Phys; B))`
@@ -13,7 +15,7 @@ function `(x, y) ↦ (φₙ x) y`. By Tonelli, the `L²` norm of a joint represe
 summable-squares argument along the sequence.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set ENNReal
 
@@ -60,7 +62,6 @@ theorem Wit.eLpNorm_eq [SFinite μ] [SFinite ν] {q : Lp (Lp B 2 ν) 2 μ} {v : 
   filter_upwards [h.2] with x hx
   rw [Lp.eNorm_def, eLpNorm_congr_ae hx]
 
-
 theorem Wit.sub {q q' : Lp (Lp B 2 ν) 2 μ} {v v' : α × β → B} (h : Wit q v) (h' : Wit q' v') :
     Wit (q - q') (v - v') := by
   refine ⟨h.1.sub h'.1, ?_⟩
@@ -89,7 +90,6 @@ theorem simple_wit (φ : SimpleFunc α (Lp B 2 ν)) :
     · simpa [SimpleFunc.piecewise_apply, hx] using e1 x
     · simpa [SimpleFunc.piecewise_apply, hx] using e2 x
 
-
 theorem ae_tendsto_zero_of_tsum_lintegral {γ : Type*} [MeasurableSpace γ] {m : Measure γ}
     {f : ℕ → γ → ℝ≥0∞} (hf : ∀ n, AEMeasurable (f n) m) (hs : ∑' n, ∫⁻ x, f n x ∂m ≠ ⊤) :
     ∀ᵐ x ∂m, Filter.Tendsto (fun n => f n x) Filter.atTop (nhds 0) := by
@@ -108,7 +108,8 @@ theorem tendsto_zero_of_sq {f : ℕ → ℝ≥0∞} (h : Filter.Tendsto (fun n =
   rw [e2] at this
   simpa using this
 
-
+/-- A Bochner L² family of L² functions admits a strongly measurable square-integrable joint
+representative. -/
 theorem uncurry_exists [SFinite μ] [SFinite ν] [CompleteSpace B] (q : Lp (Lp B 2 ν) 2 μ) :
     ∃ v : α × β → B, StronglyMeasurable v ∧ MemLp v 2 (μ.prod ν) ∧
       ∀ᵐ x ∂μ, ⇑(q x) =ᵐ[ν] fun y => v (x, y) := by

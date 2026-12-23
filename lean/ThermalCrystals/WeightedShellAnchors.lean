@@ -1,20 +1,22 @@
-import ThermalCrystals.WeightedShellLongField
-import ThermalCrystals.SharedTaggedHessianAnchors
+module
 
-/-! # Kinetic and density prices for anchors at the adaptive shell spacing
+public import ThermalCrystals.WeightedShellLongField
+public import ThermalCrystals.TaggedHessianAnchors
 
-Every cube has its own collection of normalized same-spin modes with
-disjoint measurable supports. The shell multiplicity is charged here only
-to the kinetic and short-range terms. The long field is summed by overlap.
+/-!
+# Orbitals with disjoint supports in a small cube
+
+For each cube there are normalized orbitals with a common spin and disjoint supports. Their number
+is twice the bound `K` of the electron count, and the side of the cube is a negative power of `K`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ENNReal InnerProductSpace
-namespace ThermalCrystals.PhysicalBoundary
-open WardShell TaggedHessian PhysicalSpectator
+namespace ThermalCrystals.Interacting
+open CubePartition TaggedHessian Spectator
 
-/-- Uniform cubic cost of the Cartesian cover at every spacing below h₀. -/
+/-- The number of cubes of side `h` that cover `[-R, R]³` is at most a constant times `h⁻³`. -/
 theorem shell_labels_card_le {R h h₀ : ℝ} (hR : 0 ≤ R) (hh : 0 < h) (hsmall : h ≤ h₀) :
     ((labels R h).card : ℝ) ≤ (2*R+2*h₀)^3 * h⁻¹^3 := by
   let L := Finset.Icc ⌊-R/h⌋ ⌊R/h⌋
@@ -31,7 +33,7 @@ theorem shell_labels_card_le {R h h₀ : ℝ} (hR : 0 ≤ R) (hh : 0 < h) (hsmal
   rw [Fintype.card_piFinset_const, Nat.cast_pow, ← mul_pow]
   exact pow_le_pow_left₀ (by positivity) side 3
 
-/-- The exact power of K contributed by any inverse spacing price. -/
+/-- The powers of the inverse side of the cubes as powers of `K`. -/
 theorem weightedShellSpacing_inv_pow {K : ℝ} (hK : 0 < K) (h₀ : ℝ) (m d : ℕ) :
     (weightedShellSpacing h₀ K m)⁻¹^d =
       h₀⁻¹^d * K^(((m:ℝ)+2)*d/2) := by
@@ -47,8 +49,7 @@ theorem weightedShellSpacing_inv_pow {K : ℝ} (hK : 0 < K) (h₀ : ℝ) (m d : 
   congr 2
   ring
 
-/-- An anchor bank in the ball about one cube centre, with its kinetic
-price and its averaged density still available before summing cubes. -/
+/-- Normalized orbitals with spin `s` and disjoint supports in the ball of radius `4h` about `z`. -/
 structure WeightedCubeAnchors (S : Lattice) (s : Fin 2) (z : Phys) (h : ℝ) (J : ℕ) where
   g : Fin J → Lp ℂ 2 (spaceSpinMeasure S)
   domain : ∀ i, sectorMemH2 S (oneElectron S (g i))
@@ -60,22 +61,22 @@ structure WeightedCubeAnchors (S : Lattice) (s : Fin 2) (z : Phys) (h : ℝ) (J 
   vanishes : ∀ i, ∀ᵐ t ∂spaceSpinMeasure S, t.1 ∉ support i → g i t = 0
   disjoint : Pairwise fun i j => Disjoint (support i) (support j)
 
-/-- At the shell cap K = 4·2ʲ, select 2K disjoint anchors per cube. After
-the Kᵐ weight and cube count the kinetic price has exponent
-m + 7(m+2)/2 + 4/3. The short-output density price, including K³, has
-exponent m + 3 + 3(m+2). For m = 1 these are 77/6 and 13. -/
-theorem weighted_shell_anchor_prices {R h₀ : ℝ} (hR : 0 ≤ R) (hh₀ : 0 < h₀) :
-    ∃ A ≥ (0:ℝ), ∀ (S : Lattice) (s : Fin 2) (y : Phys) (j m : ℕ) (c : Index),
+/-- For `K = 4·2ʲ` there are `2K` orbitals in each cube. With the weight `K^m` and the number of
+cubes, the kinetic term is at most a constant times `K` to the power `m + 7(m+2)/2 + 4/3`, and the
+density term, with an additional factor `K³`, at most a constant times `K` to the power `m + 3 +
+3(m+2)`. -/
+theorem weighted_shell_anchor_costs {R h₀ : ℝ} (hR : 0 ≤ R) (hh₀ : 0 < h₀) :
+    ∃ A ≥ (0:ℝ), ∀ (S : Lattice) (s : Fin 2) (y : Phys) (j m : ℕ) (c : FourierMode),
       let K := 4*(2:ℝ)^j
       let h := weightedShellSpacing h₀ K m
       let J := 8*2^j
       4*h₀ < greenInjectivityRadius S →
       ∃ Q : WeightedCubeAnchors S s (y + center h c) h J,
-        (∀ i, K^m * ((labels R h).card : ℝ) * ‖probeKinOp S (Q.g i) (Q.domain i)‖^2 ≤
+        (∀ i, K^m * ((labels R h).card : ℝ) * ‖kineticOrbital S (Q.g i) (Q.domain i)‖^2 ≤
           A * K^((m:ℝ) + 7*(m+2)/2 + 4/3)) ∧
         (∀ᵐ t ∂spaceSpinMeasure S, K^m * ((labels R h).card : ℝ) * K^3 *
           ((J:ℝ)⁻¹ * ∑ i, ‖Q.g i t‖^2) ≤ A * K^((m:ℝ)+3+3*(m+2))) := by
-  obtain ⟨C,hC,fam⟩ := physical_anchor_family
+  obtain ⟨C,hC,fam⟩ := exists_newOrbitals
   let width := (2*R+2*h₀)^3
   let Akin := width * C * (2:ℝ)^(4/3:ℝ) * h₀⁻¹^7
   let Adens := width * C * h₀⁻¹^6
@@ -101,7 +102,7 @@ theorem weighted_shell_anchor_prices {R h₀ : ℝ} (hR : 0 ≤ R) (hh₀ : 0 < 
   change ((labels R h).card : ℝ) ≤ width*h⁻¹^3 at card
   refine ⟨Q, ?_, ?_⟩
   · intro i
-    have price : ‖probeKinOp S (Q.g i) (Q.domain i)‖^2 ≤ C*h⁻¹^4*(J:ℝ)^(4/3:ℝ) :=
+    have kinetic_bound : ‖kineticOrbital S (Q.g i) (Q.domain i)‖^2 ≤ C*h⁻¹^4*(J:ℝ)^(4/3:ℝ) :=
       (spec i).2.2.2.2.2.choose_spec
     calc
       _ ≤ K^m * (width*h⁻¹^3) * (C*h⁻¹^4*(J:ℝ)^(4/3:ℝ)) := by gcongr
@@ -129,4 +130,4 @@ theorem weighted_shell_anchor_prices {R h₀ : ℝ} (hR : 0 ≤ R) (hh₀ : 0 < 
         ring
       _ ≤ _ := mul_le_mul_of_nonneg_right (le_max_right ..) (Real.rpow_nonneg pos.le _)
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

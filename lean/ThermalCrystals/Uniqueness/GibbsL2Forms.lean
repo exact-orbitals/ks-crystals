@@ -1,15 +1,19 @@
-import ThermalCrystals.Uniqueness.GibbsFormBounds
-import ThermalCrystals.L2PotentialEstimate
-import ThermalCrystals.SubcriticalFormDomain
-import ThermalCrystals.KatoLp
+module
 
-noncomputable section
+public import ThermalCrystals.Uniqueness.GibbsFormBounds
+public import ThermalCrystals.L2PotentialEstimate
+public import ThermalCrystals.SubcriticalFormDomain
+public import ThermalCrystals.KatoLp
+
+/-! A potential in `L²` has form bounds that are uniform in the quasi-momentum. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Filter Set
 open scoped ENNReal
 namespace ThermalCrystals.Uniqueness
 
-/-- The same arbitrarily small relative bound works for all reduced quasi-momenta.
-The potential and the lattice are fixed before ε and the orbital are chosen. -/
+/-- A potential in `L²` has form bound zero relative to the kinetic energy, with constants uniform
+in the quasi-momentum. -/
 theorem l2_bloch_form_bound (L : Lattice) {v : Cell → ℝ} (hv : MemLp v 2 μcell)
     {ε : ℝ} (hε : 0 < ε) :
     ∃ C ≥ (0:ℝ), ∀ κ ∈ BZ, ∀ f : Cell → ℂ, MemH1 f →
@@ -40,8 +44,7 @@ theorem l2_bloch_form_bound (L : Lattice) {v : Cell → ℝ} (hv : MemLp v 2 μc
   change δ*(lpNorm f 4 μcell)^2 + M*N ≤ ε*(kinForm L κ f f).re + (M+7*ε*c)*N
   linarith
 
-/-- An L² potential supplies the Gibbs comparison estimates with no Euclidean Kato
-form theorem. The Kato-class membership itself follows from the periodic L² embedding. -/
+/-- A potential in `L²` satisfies `GibbsFormBounds`. -/
 theorem GibbsFormBounds.of_memLp_two {L : Lattice} {v : Cell → ℝ} (hv : MemLp v 2 μcell) :
     GibbsFormBounds L v := by
   have hk := kato_of_memLp L (s := 2) (by norm_num) (by simpa using hv)
@@ -79,6 +82,6 @@ theorem GibbsFormBounds.of_memLp_two {L : Lattice} {v : Cell → ℝ} (hv : MemL
       mul_one, Complex.ofReal_re, Complex.one_re, mul_one] at hh
     exact hh
   · intro t ht
-    exact (canonical_heat_trace E (half_pos hc) (coerc κ hκ) ht).1
+    exact canonical_heat_trace E (half_pos hc) (coerc κ hκ) ht
 
 end ThermalCrystals.Uniqueness

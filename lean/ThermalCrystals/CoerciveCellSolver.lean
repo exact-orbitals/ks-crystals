@@ -1,18 +1,20 @@
-import Mathlib.Analysis.InnerProductSpace.Adjoint
-import Mathlib.Analysis.InnerProductSpace.LaxMilgram
-import Mathlib.Analysis.Normed.Operator.Compact.Basic
+module
 
-/-! The complex variational solution map on Fourier form coordinates. The real
-part of the coercivity estimate controls the range of the complex Riesz map. -/
+public import Mathlib.Analysis.InnerProductSpace.Adjoint
+public import Mathlib.Analysis.InnerProductSpace.LaxMilgram
+public import Mathlib.Analysis.Normed.Operator.Compact.Basic
+
+/-! The solution operator of a bounded coercive complex form (Lax–Milgram), composed with a
+compact embedding. -/
 
 open InnerProductSpace
 open scoped InnerProductSpace NNReal
-noncomputable section
+@[expose] public noncomputable section
 
-namespace ThermalCrystals.Passage
+namespace ThermalCrystals.SpectralLimit
 
-/-- A bounded coercive complex form and a compact embedding give a compact
-physical-space solver. The inner product is conjugate-linear in the load. -/
+/-- A bounded coercive form `B` on `V` and a compact map `J : V → H` give a solution operator `T`
+of `B (T f) z = ⟨f, J z⟩` for which `J ∘ T` is compact. -/
 theorem exists_compact_variational_solver {V H : Type*}
     [NormedAddCommGroup V] [InnerProductSpace ℂ V] [CompleteSpace V]
     [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
@@ -61,4 +63,4 @@ theorem exists_compact_variational_solver {V H : Type*}
   change inner ℂ (e (e.symm (J.adjoint f))) z = _
   rw [e.apply_symm_apply, J.adjoint_inner_left]
 
-end ThermalCrystals.Passage
+end ThermalCrystals.SpectralLimit

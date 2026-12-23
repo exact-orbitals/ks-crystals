@@ -1,17 +1,18 @@
-import ThermalCrystals.Ground.TwoHoleFieldRestoration
-import ThermalCrystals.Ground.TwoHoleCountMoments
-import ThermalCrystals.Ground.GroundFieldBudget
-import ThermalCrystals.ClampedChargePeriodicity
+module
 
-/-! # The masked physical field and the two removed electron charges -/
+public import ThermalCrystals.Ground.TwoHoleFieldRestoration
+public import ThermalCrystals.Ground.TwoHoleCountMoments
+public import ThermalCrystals.Ground.GroundFieldEnergy
+public import ThermalCrystals.ClampedChargePeriodicity
+public import ThermalCrystals.EuclideanCalculus
 
-noncomputable section
+/-! # The masked field and the two removed electron charges -/
+
+@[expose] public noncomputable section
 open Set MeasureTheory Metric
 open scoped ENNReal Convolution ContDiff
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private continuous_electron_field field_cons from ThermalCrystals.GibbsFieldProfile
-open private single_field from ThermalCrystals.Ground.TwoHoleAmplitudeField
+open Interacting
 
 /-- On the observation patch the regular ionic field is the clamped smeared field with the
 own smeared pole replaced by its Ewald regular part. For a non-nuclear centre take charge zero. -/

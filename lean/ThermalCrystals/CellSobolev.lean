@@ -1,4 +1,7 @@
-import ThermalCrystals.PhysicalH1Embedding
+module
+
+public import ThermalCrystals.H1Embedding
+public import ThermalCrystals.FourierCoefficients
 
 /-!
 # Subcritical Sobolev bounds on the three-dimensional cell
@@ -10,21 +13,23 @@ by O(√R) on each H¹ ball. Interpolation gives the summable shell bound
 O(R^(1/2 - 3/q)) for every 2 < q < 6. Convergence in measure of the Fourier
 partial sums transfers the finite-polynomial estimate to the original function.
 -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.SubcriticalCell
 
 local notation "Modes" => Fin 3 → ℤ
-private abbrev w (n : Modes) : ℝ := 1 + ∑ i, (n i : ℝ)^2
+/-- One plus the sum of the absolute values of the components of a frequency. -/
 private def rad (n : Modes) : ℕ := 1 + ∑ i, (n i).natAbs
+/-- The dyadic shell that contains a frequency. -/
 private def level (n : Modes) : ℕ := Nat.log 2 (rad n)
 private theorem rad_pos (n : Modes) : 0 < rad n := by simp [rad]
 private theorem rad_bounds (n : Modes) :
     2^(level n) ≤ rad n ∧ rad n < 2^(level n + 1) :=
   ⟨Nat.pow_log_le_self 2 (rad_pos n).ne', Nat.lt_pow_succ_log_self (by decide) _⟩
 
-private theorem w_lower (n : Modes) : ((2 : ℝ)^level n)^2 ≤ 4 * w n := by
+private theorem w_lower (n : Modes) : ((2 : ℝ)^level n)^2 ≤ 4 * modeWeight n := by
   have h : (2 : ℝ)^level n ≤ (rad n : ℝ) := by exact_mod_cast (rad_bounds n).1
   have hh := pow_le_pow_left₀ (by positivity) h 2
   refine hh.trans ?_
@@ -32,7 +37,7 @@ private theorem w_lower (n : Modes) : ((2 : ℝ)^level n)^2 ≤ 4 * w n := by
     calc
       (z.natAbs : ℝ) = ((z.natAbs : ℤ) : ℝ) := by simp
       _ = _ := by rw [Int.natCast_natAbs, Int.cast_abs]
-  simp only [rad, w, Fin.sum_univ_three, Nat.cast_add, Nat.cast_one, hc]
+  simp only [rad, modeWeight, Fin.sum_univ_three, Nat.cast_add, Nat.cast_one, hc]
   have h0 := sq_abs (n 0 : ℝ)
   have h1 := sq_abs (n 1 : ℝ)
   have h2 := sq_abs (n 2 : ℝ)
@@ -70,7 +75,6 @@ private theorem polynomial_L2 (S : Finset Modes) (a : Modes → ℂ) :
     (∫ x, ‖cellFourierPolynomial S a x‖^2 ∂μcell) = ∑ n ∈ S, ‖a n‖^2 := by
   classical
   have hc (k : Modes) : coeff (cellFourierPolynomial S a) k = if k ∈ S then a k else 0 := by
-    have : IsProbabilityMeasure μcell := by unfold μcell; infer_instance
     unfold coeff
     simp only [cellFourierPolynomial, ContinuousMap.sum_apply, ContinuousMap.smul_apply, smul_eq_mul,
       Finset.mul_sum, mul_left_comm (UnitAddTorus.mFourier (-k) _)]
@@ -87,14 +91,14 @@ private theorem polynomial_L2 (S : Finset Modes) (a : Modes → ℂ) :
 
 private theorem shell_bounds (S : Finset Modes) (j : ℕ) (hS : ∀ n ∈ S, level n = j)
     (a : Modes → ℂ) (M : ℝ) (hM : 0 < M)
-    (hE : ∑ n ∈ S, w n * ‖a n‖^2 ≤ M^2) :
+    (hE : ∑ n ∈ S, modeWeight n * ‖a n‖^2 ≤ M^2) :
     (∀ x, ‖cellFourierPolynomial S a x‖ ≤ (32*M) * Real.sqrt ((2:ℝ)^j)) ∧
     (∫ x, ‖cellFourierPolynomial S a x‖^2 ∂μcell) ≤ ((32*M) / (2:ℝ)^j)^2 := by
   let R := (2:ℝ)^j
   have hR : 0 < R := by dsimp [R]; positivity
   have hlow : R^2 * (∑ n ∈ S, ‖a n‖^2) ≤ 4 * M^2 := by
     rw [Finset.mul_sum]
-    refine (Finset.sum_le_sum (g := fun n => 4 * (w n * ‖a n‖^2)) ?_).trans ?_
+    refine (Finset.sum_le_sum (g := fun n => 4 * (modeWeight n * ‖a n‖^2)) ?_).trans ?_
     · intro n hn
       have hh := w_lower n
       rw [hS n hn] at hh
@@ -124,7 +128,7 @@ private theorem shell_bounds (S : Finset Modes) (j : ℕ) (hS : ∀ n ∈ S, lev
 
 private theorem shell_lpNorm (q : ℝ) (hq : 2 < q) (S : Finset Modes) (j : ℕ)
     (hS : ∀ n ∈ S, level n = j) (a : Modes → ℂ) (M : ℝ) (hM : 0 < M)
-    (hE : ∑ n ∈ S, w n * ‖a n‖^2 ≤ M^2) :
+    (hE : ∑ n ∈ S, modeWeight n * ‖a n‖^2 ≤ M^2) :
     lpNorm (cellFourierPolynomial S a) (ENNReal.ofReal q) μcell ≤
       (32*M) * ((2:ℝ)^(1/2-3/q))^j := by
   let R := (2:ℝ)^j

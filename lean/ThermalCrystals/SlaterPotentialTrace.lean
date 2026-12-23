@@ -1,17 +1,21 @@
-import ThermalCrystals.BoxSlaterPair
-import ThermalCrystals.BoxSlaterDeterminant
+module
 
-/-! # Signed one- and two-particle tests of the actual determinant -/
-noncomputable section
+public import ThermalCrystals.BoxSlaterPair
+public import ThermalCrystals.BoxSlaterDeterminant
+
+/-! # One-body and pair energies of a Slater determinant -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-private abbrev Base {A : Type*} [MeasurableSpace A] (μ : Measure A) (n : ℕ) :=
+/-- The product measure on `n` variables. -/
+abbrev prodMeasure {A : Type*} [MeasurableSpace A] (μ : Measure A) (n : ℕ) :=
   Measure.pi (fun _ : Fin n => μ)
 
 private theorem integral_relabel {A : Type*} [MeasurableSpace A] (μ : Measure A) [SigmaFinite μ]
     {n : ℕ} (σ : Equiv.Perm (Fin n)) (F : (Fin n → A) → ℝ) :
-    (∫ x, F (x ∘ σ) ∂Base μ n) = ∫ x, F x ∂Base μ n :=
+    (∫ x, F (x ∘ σ) ∂prodMeasure μ n) = ∫ x, F x ∂prodMeasure μ n :=
   (measurePreserving_arrowCongr' (fun _ => μ) (fun _ => μ) σ.symm (MeasurableEquiv.refl _)
     (fun _ => MeasurePreserving.id _)).integral_comp' F
 
@@ -21,11 +25,11 @@ private theorem relabel_square {A : Type*} {n : ℕ} (u : Fin n → A → ℝ) (
   obtain h|h := Int.units_eq_one_or (Equiv.Perm.sign σ) <;> simp [h]
 
 private theorem split_integral {A : Type*} [MeasurableSpace A] (μ : Measure A) [SigmaFinite μ]
-    {n : ℕ} (F : (Fin (n+1) → A) → ℝ) (hF : Integrable F (Base μ (n+1))) :
-    (∀ᵐ z ∂μ, Integrable (fun x => F (Fin.cons z x)) (Base μ n)) ∧
-      (∫ x, F x ∂Base μ (n+1)) = ∫ z, ∫ x, F (Fin.cons z x) ∂Base μ n ∂μ := by
+    {n : ℕ} (F : (Fin (n+1) → A) → ℝ) (hF : Integrable F (prodMeasure μ (n+1))) :
+    (∀ᵐ z ∂μ, Integrable (fun x => F (Fin.cons z x)) (prodMeasure μ n)) ∧
+      (∫ x, F x ∂prodMeasure μ (n+1)) = ∫ z, ∫ x, F (Fin.cons z x) ∂prodMeasure μ n ∂μ := by
   let e := (MeasurableEquiv.piFinSuccAbove (fun _ : Fin (n+1) => A) 0).symm
-  have hp : MeasurePreserving e (μ.prod (Base μ n)) (Base μ (n+1)) :=
+  have hp : MeasurePreserving e (μ.prod (prodMeasure μ n)) (prodMeasure μ (n+1)) :=
     (measurePreserving_piFinSuccAbove (fun _ : Fin (n+1) => μ) 0).symm
   have hi := (hp.integrable_comp_emb e.measurableEmbedding).2 hF
   have val (z : A) (x : Fin n → A) : e (z,x) = Fin.cons z x := by
@@ -35,15 +39,15 @@ private theorem split_integral {A : Type*} [MeasurableSpace A] (μ : Measure A) 
   · rw [← hp.integral_comp' F, integral_prod _ (show Integrable (fun x => F (e x)) _ from hi)]
     simp only [val]
 
-/-- One signed measurable test per occupied row, in the physical normalization.
-Absolute integrability is required only on the tested configurations. -/
+/-- The mean of `∑ V(x_i)` in a Slater determinant is the integral of `V` against its density. The
+function `V` may change sign and be unbounded. -/
 theorem signed_slater_one {A : Type*} [MeasurableSpace A] (μ : Measure A) [SigmaFinite μ]
     {n : ℕ} (u : Fin (n+1) → A → ℝ) (hu : ∀ i, MemLp (u i) 2 μ)
     (orth : ∀ i j, (∫ z, u i z*u j z ∂μ) = if i=j then 1 else 0)
-    (V : A → ℝ) (hv : ∀ i, Integrable (fun x => V (x i)*boxSlater u x^2) (Base μ (n+1))) :
-    (∫ x, (∑ i, V (x i))*boxSlater u x^2 ∂Base μ (n+1)) =
+    (V : A → ℝ) (hv : ∀ i, Integrable (fun x => V (x i)*boxSlater u x^2) (prodMeasure μ (n+1))) :
+    (∫ x, (∑ i, V (x i))*boxSlater u x^2 ∂prodMeasure μ (n+1)) =
       ∫ z, V z * ∑ i, u i z^2 ∂μ := by
-  let I (i : Fin (n+1)) := ∫ x, V (x i)*boxSlater u x^2 ∂Base μ (n+1)
+  let I (i : Fin (n+1)) := ∫ x, V (x i)*boxSlater u x^2 ∂prodMeasure μ (n+1)
   have same (i) : I i = I 0 := by
     rw [show I i = _ from (integral_relabel μ (Equiv.swap i 0) (fun x => V (x i)*boxSlater u x^2)).symm]
     simp only [Function.comp_apply,Equiv.swap_apply_left,relabel_square,I]
@@ -61,24 +65,24 @@ theorem signed_slater_one {A : Type*} [MeasurableSpace A] (μ : Measure A) [Sigm
   ring
 
 private theorem integral_two {A : Type*} [MeasurableSpace A] (μ : Measure A) [SigmaFinite μ]
-    {n : ℕ} (F : (Fin (n+2) → A) → ℝ) (h : Integrable F (Base μ (n+2))) :
-    (∫ x, F x ∂Base μ (n+2)) = ∫ z, ∫ y, ∫ x, F (Fin.cons z (Fin.cons y x)) ∂Base μ n ∂μ ∂μ := by
+    {n : ℕ} (F : (Fin (n+2) → A) → ℝ) (h : Integrable F (prodMeasure μ (n+2))) :
+    (∫ x, F x ∂prodMeasure μ (n+2)) = ∫ z, ∫ y, ∫ x, F (Fin.cons z (Fin.cons y x)) ∂prodMeasure μ n ∂μ ∂μ := by
   obtain ⟨hi,eqn⟩ := split_integral μ F h
   rw [eqn]
   apply integral_congr_ae
   exact hi.mono fun z hz => (split_integral μ _ hz).2
 
-/-- One unordered pair term for each pair of labels. Its weighted integral
-is half the direct density minus exchange, for an arbitrary signed kernel. -/
+/-- Twice the mean of the pair energy in a Slater determinant is the integral of `V` against the
+product of the densities minus the exchange term. -/
 theorem signed_slater_pairs {A : Type*} [MeasurableSpace A] (μ : Measure A) [SigmaFinite μ]
     {n : ℕ} (u : Fin (n+2) → A → ℝ) (hu : ∀ i, MemLp (u i) 2 μ)
     (orth : ∀ i j, (∫ z, u i z*u j z ∂μ) = if i=j then 1 else 0)
     (V : A → A → ℝ) (hv : ∀ i j, i ≠ j → Integrable
-      (fun x => V (x i) (x j)*boxSlater u x^2) (Base μ (n+2))) :
-    2*(∫ x, (∑ i, ∑ j ∈ Finset.Iio i, V (x i) (x j))*boxSlater u x^2 ∂Base μ (n+2)) =
+      (fun x => V (x i) (x j)*boxSlater u x^2) (prodMeasure μ (n+2))) :
+    2*(∫ x, (∑ i, ∑ j ∈ Finset.Iio i, V (x i) (x j))*boxSlater u x^2 ∂prodMeasure μ (n+2)) =
       ∫ z, ∫ y, V z y *((∑ i, u i z^2)*(∑ i, u i y^2) - (∑ i, u i z*u i y)^2) ∂μ ∂μ := by
   classical
-  let I (i j : Fin (n+2)) := ∫ x, V (x i) (x j)*boxSlater u x^2 ∂Base μ (n+2)
+  let I (i j : Fin (n+2)) := ∫ x, V (x i) (x j)*boxSlater u x^2 ∂prodMeasure μ (n+2)
   have one : (1 : Fin (n+2)) ≠ 0 := Fin.zero_ne_one.symm
   have same (i j : Fin (n+2)) (hij : i ≠ j) : I i j = I 0 1 := by
     let α := Equiv.swap i 0
@@ -91,7 +95,7 @@ theorem signed_slater_pairs {A : Type*} [MeasurableSpace A] (μ : Measure A) [Si
     rw [show I i j = _ from (integral_relabel μ σ (fun x => V (x i) (x j)*boxSlater u x^2)).symm]
     simp only [Function.comp_apply,si,sj,relabel_square,I]
   have hi (i : Fin (n+2)) : Integrable (fun x => ∑ j ∈ Finset.Iio i, V (x i) (x j)*boxSlater u x^2)
-      (Base μ (n+2)) := integrable_finsetSum _ fun j hj => hv i j (Finset.mem_Iio.mp hj).ne'
+      (prodMeasure μ (n+2)) := integrable_finsetSum _ fun j hj => hv i j (Finset.mem_Iio.mp hj).ne'
   conv_lhs => simp only [Finset.sum_mul]
   rw [integral_finsetSum _ fun i _ => hi i]
   simp_rw [fun i => integral_finsetSum (Finset.Iio i) (fun j hj => hv i j (Finset.mem_Iio.mp hj).ne')]
@@ -115,29 +119,29 @@ theorem signed_slater_pairs {A : Type*} [MeasurableSpace A] (μ : Measure A) [Si
   rw [← integral_const_mul]
   apply integral_congr_ae
   filter_upwards with y
-  change _ * (∫ x, V z y * boxSlater u (Fin.cons z (Fin.cons y x))^2 ∂Base μ n) = _
+  change _ * (∫ x, V z y * boxSlater u (Fin.cons z (Fin.cons y x))^2 ∂prodMeasure μ n) = _
   rw [integral_const_mul]
   rw [← boxSlater_pair_density_identity μ u hu orth z y]
   ring
 
-/-- The signed first marginal, including an empty trace. -/
+/-- The mean of `∑ V(x_i)`, for every number of electrons. -/
 theorem signed_slater_one_all {A : Type*} [MeasurableSpace A] (μ : Measure A) [SigmaFinite μ]
     {N : ℕ} (u : Fin N → A → ℝ) (hu : ∀ i, MemLp (u i) 2 μ)
     (orth : ∀ i j, (∫ z, u i z*u j z ∂μ) = if i=j then 1 else 0)
-    (V : A → ℝ) (hv : ∀ i, Integrable (fun x => V (x i)*boxSlater u x^2) (Base μ N)) :
-    (∫ x, (∑ i, V (x i))*boxSlater u x^2 ∂Base μ N) =
+    (V : A → ℝ) (hv : ∀ i, Integrable (fun x => V (x i)*boxSlater u x^2) (prodMeasure μ N)) :
+    (∫ x, (∑ i, V (x i))*boxSlater u x^2 ∂prodMeasure μ N) =
       ∫ z, V z * ∑ i, u i z^2 ∂μ := by
   cases N with
   | zero => simp
   | succ n => exact signed_slater_one μ u hu orth V hv
 
-/-- The signed pair marginal vanishes identically for fewer than two rows. -/
+/-- The mean of the pair energy, for every number of electrons. -/
 theorem signed_slater_pairs_all {A : Type*} [MeasurableSpace A] (μ : Measure A) [SigmaFinite μ]
     {N : ℕ} (u : Fin N → A → ℝ) (hu : ∀ i, MemLp (u i) 2 μ)
     (orth : ∀ i j, (∫ z, u i z*u j z ∂μ) = if i=j then 1 else 0)
     (V : A → A → ℝ) (hv : ∀ i j, i ≠ j → Integrable
-      (fun x => V (x i) (x j)*boxSlater u x^2) (Base μ N)) :
-    2*(∫ x, (∑ i, ∑ j ∈ Finset.Iio i, V (x i) (x j))*boxSlater u x^2 ∂Base μ N) =
+      (fun x => V (x i) (x j)*boxSlater u x^2) (prodMeasure μ N)) :
+    2*(∫ x, (∑ i, ∑ j ∈ Finset.Iio i, V (x i) (x j))*boxSlater u x^2 ∂prodMeasure μ N) =
       ∫ z, ∫ y, V z y *((∑ i, u i z^2)*(∑ i, u i y^2) - (∑ i, u i z*u i y)^2) ∂μ ∂μ := by
   cases N with
   | zero => simp
@@ -148,16 +152,16 @@ theorem signed_slater_pairs_all {A : Type*} [MeasurableSpace A] (μ : Measure A)
       simp [empty,mul_pow]
     | succ n => exact signed_slater_pairs μ u hu orth V hv
 
-/-- The first two labelled coordinates of a normalized determinant carry
-unit joint mass. Multiplication by q(q−1) gives the ordered pair marginal. -/
+/-- A normalized Slater determinant has total mass one when the positions of the first two
+electrons are integrated last. -/
 theorem slater_two_total {A : Type*} [MeasurableSpace A] (μ : Measure A) [SigmaFinite μ]
     {n : ℕ} (u : Fin (n+2) → A → ℝ) (hu : ∀ i, MemLp (u i) 2 μ)
     (orth : ∀ i j, (∫ x, u i x*u j x ∂μ) = if i=j then 1 else 0) :
     (∫ x, ∫ y, ∫ z : Fin n → A, boxSlater u (Fin.cons x (Fin.cons y z))^2
       ∂Measure.pi (fun _ => μ) ∂μ ∂μ) = 1 := by
   have total := boxSlater_normalized μ u hu orth
-  have integr : Integrable (fun x => boxSlater u x^2) (Base μ (n+2)) :=
+  have integr : Integrable (fun x => boxSlater u x^2) (prodMeasure μ (n+2)) :=
     Integrable.of_integral_ne_zero (total.trans_ne one_ne_zero)
   exact (integral_two μ _ integr).symm.trans total
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

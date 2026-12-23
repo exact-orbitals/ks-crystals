@@ -1,11 +1,16 @@
-import Mathlib
+module
+
+public import Mathlib
+
+/-! Fatou's lemma for Bochner integrals of nonnegative functions. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- A generic finite-integral version of Fatou, used on the probability cell.
-Finiteness is proved before the Bochner integral inequality. -/
+/-- If nonnegative integrable functions converge almost everywhere and their integrals are bounded
+by `B`, then the limit is integrable with integral at most `B`. -/
 theorem integrable_nonneg_ae_limit_le {α : Type*} [MeasurableSpace α] (μ : Measure α)
     {u : ℕ → α → ℝ} {f : α → ℝ} {B : ℝ}
     (hi : ∀ n, Integrable (u n) μ) (hn : ∀ n x, 0 ≤ u n x)

@@ -1,14 +1,19 @@
-import ThermalCrystals.Uniqueness.Coercivity
-import ThermalCrystals.Uniqueness.Kernel
-import ThermalCrystals.Uniqueness.Overlap
-import ThermalCrystals.Uniqueness.SpectralEnergy
+module
+
+public import ThermalCrystals.Uniqueness.Coercivity
+public import ThermalCrystals.Uniqueness.Kernel
+public import ThermalCrystals.Uniqueness.Overlap
+public import ThermalCrystals.Uniqueness.SpectralEnergy
+public import ThermalCrystals.MeasurableEigen
+
+/-! The sum of `e^{-tε}` over the eigenvalues of a Bloch fibre converges. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-/-- Countable Jensen inequality for the exponential, proved by summing its
-supporting tangent. Both weighted series are genuinely summable. -/
+/-- Jensen's inequality for the exponential function and a countable family of weights. -/
 theorem exp_weighted_le {ι : Type*} (p y : ι → ℝ) (hp : ∀ i, 0 ≤ p i)
     (hs : HasSum p 1) (hy : Summable fun i => p i * y i)
     (he : Summable fun i => p i * Real.exp (y i)) :
@@ -47,7 +52,7 @@ theorem exp_neg_weighted_le {ι : Type*} (p w : ι → ℝ) (hp : ∀ i, 0 ≤ p
   intro i
   ring
 
-/-- Summability of the Gaussian of the exact canonical H1 weight. -/
+/-- The sum over `n ∈ ℤ³` of `e^{-t(1+|n|²)}` converges. -/
 theorem summable_exp_h1_weight {t : ℝ} (ht : 0 < t) :
     Summable fun n : Fin 3 → ℤ => Real.exp (-(t * (1 + ∑ j, (n j : ℝ)^2))) := by
   convert (summable_prod_exp_neg_mul_sq ht).mul_left (Real.exp (-t)) using 1
@@ -65,29 +70,25 @@ theorem eigenbasis_fourier_row {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → 
   convert hh using 1
   funext i
   have hi := E.memL2 i
-  rw [← inner2_eq_coeff n (E.φ i), ← raw_inner_toLp (memH1_mFourier n).1 hi,
-    norm_inner_symm, raw_inner_toLp hi (memH1_mFourier n).1]
+  rw [← inner2_eq_coeff n (E.φ i), ← MeasurableEigen.inner_toLp_eq_inner2 (memH1_mFourier n).1 hi,
+    norm_inner_symm, MeasurableEigen.inner_toLp_eq_inner2 hi (memH1_mFourier n).1]
 
-/-- An arbitrary, unordered complete weak eigenbasis of a coercive canonical
-form has a genuinely summable heat trace. The proof sums exponential Jensen
-against its doubly stochastic Fourier overlaps; no eigenvalue ordering or
-measurable spectral selection is required. -/
+/-- If the form bounds the H¹ norm, then the sum of `e^{-tε}` over the eigenvalues converges.
+Jensen's inequality is applied to the Fourier coefficients of each eigenfunction. -/
 theorem canonical_heat_trace {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) {a C : ℝ} (ha : 0 < a)
     (hbound : ∀ f, FormDom v f →
       a * (∑' n, (1 + ∑ j, ((n j : ℝ)) ^ 2) * ‖coeff f n‖ ^ 2) -
         C * (∫ x, ‖f x‖ ^ 2 ∂μcell) ≤ (form L v κ f f).re)
     {t : ℝ} (ht : 0 < t) :
-    Summable (fun i => Real.exp (-(t * E.ε i))) ∧
-    (∑' i, Real.exp (-(t * E.ε i))) ≤ Real.exp (t*C) *
-      ∑' n : Fin 3 → ℤ, Real.exp (-(t*a*(1 + ∑ j, (n j : ℝ)^2))) := by
+    Summable (fun i => Real.exp (-(t * E.ε i))) := by
   let P : (Fin 3 → ℤ) → ℕ → ℝ := fun n i => ‖coeff (E.φ i) n‖ ^ 2
   let w : (Fin 3 → ℤ) → ℝ := fun n => 1 + ∑ j, (n j : ℝ)^2
   let f : (Fin 3 → ℤ) → ℝ := fun n => Real.exp (-(t*a*w n))
   have hP (n : Fin 3 → ℤ) (i : ℕ) : 0 ≤ P n i := sq_nonneg _
   have hrow (n : Fin 3 → ℤ) : HasSum (P n) 1 := eigenbasis_fourier_row E n
   have hcol (i : ℕ) : HasSum (fun n => P n i) 1 := by
-    simpa only [eigenbasis_integral_norm_sq] using parseval (E.memL2 i)
+    simpa only [MeasurableEigen.integral_orbital_norm_sq] using parseval (E.memL2 i)
   have hsf : Summable f := summable_exp_h1_weight (mul_pos ht ha)
   have hdouble := weighted_rows P hP hrow hsf
   have hmajor : Summable (fun i => Real.exp (t*C) * ∑' n, P n i * f n) :=
@@ -98,7 +99,7 @@ theorem canonical_heat_trace {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → �
     have hjensen := (exp_neg_weighted_le (fun n => P n i) w (fun n => hP n i)
       (hcol i) (fun n => by dsimp [w]; positivity) henergy (mul_pos ht ha)).2
     have hc := hbound _ (E.eigen i).1
-    rw [eigenbasis_integral_norm_sq] at hc
+    rw [MeasurableEigen.integral_orbital_norm_sq] at hc
     have he := congrArg Complex.re ((E.eigen i).2 _ (E.eigen i).1)
     rw [E.orthonormal i i, ite_eq_left rfl, mul_one, Complex.ofReal_re] at he
     rw [he, mul_one] at hc
@@ -110,40 +111,6 @@ theorem canonical_heat_trace {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → �
         apply Real.exp_le_exp.mpr
         nlinarith
       _ ≤ _ := mul_le_mul_of_nonneg_left hjensen (Real.exp_pos _).le
-  have hsum : Summable (fun i => Real.exp (-(t*E.ε i))) :=
-    Summable.of_nonneg_of_le (fun _ => (Real.exp_pos _).le) hj hmajor
-  refine ⟨hsum, (hsum.tsum_le_tsum hj hmajor).trans_eq ?_⟩
-  rw [tsum_mul_left]
-  congr 1
-  have hh : (∑' i, ∑' n, P n i * f n) = ∑' p : ℕ × (Fin 3 → ℤ), P p.2 p.1 * f p.2 := by
-    exact (hdouble.1.prod_symm.tsum_prod' (fun i => hdouble.1.prod_symm.prod_factor i)).symm
-  rw [hh]
-  exact ((Equiv.prodComm ℕ (Fin 3 → ℤ)).tsum_eq
-    (fun p : (Fin 3 → ℤ) × ℕ => P p.1 p.2 * f p.1)).trans hdouble.2
+  exact Summable.of_nonneg_of_le (fun _ => (Real.exp_pos _).le) hj hmajor
 
-/-- Uniform Gaussian heat-trace bound for the exact Kato class. No bound is
-claimed on tails of arbitrary eigenbasis indices. -/
-theorem kato_uniform_heat_trace (L : Lattice)
-    (hInput : ∀ U : Phys → ℝ, ThermalCrystals.Inputs.KatoFormBound 3 U)
-    {v : Cell → ℝ} (hv : ThermalCrystals.Kato L v) :
-    ∃ a > (0 : ℝ), ∃ C ≥ (0 : ℝ), ∀ κ ∈ BZ, ∀ E : Eigenbasis L v κ,
-      ∀ t > (0 : ℝ), Summable (fun i => Real.exp (-(t * E.ε i))) ∧
-        (∑' i, Real.exp (-(t * E.ε i))) ≤ Real.exp (t*C) *
-          ∑' n : Fin 3 → ℤ, Real.exp (-(t*a*(1 + ∑ j, (n j : ℝ)^2))) := by
-  obtain ⟨a,ha,C,hC,hb⟩ := kato_uniform_h1_coercivity L hInput hv
-  exact ⟨a,ha,C,hC,fun κ hκ E t ht => canonical_heat_trace E ha
-    (fun f hf => hb κ hκ f hf.1) ht⟩
-
-/-- The same uniform semibound applies to every eigenvalue of every unordered
-canonical weak eigenbasis. -/
-theorem kato_uniform_eigenvalue_lower (L : Lattice)
-    (hInput : ∀ U : Phys → ℝ, ThermalCrystals.Inputs.KatoFormBound 3 U)
-    {v : Cell → ℝ} (hv : ThermalCrystals.Kato L v) :
-    ∃ C ≥ (0 : ℝ), ∀ κ ∈ BZ, ∀ E : Eigenbasis L v κ, ∀ i, -C ≤ E.ε i := by
-  obtain ⟨C,hC,hb⟩ := kato_uniform_semibounded L hInput hv
-  refine ⟨C,hC,fun κ hκ E i => ?_⟩
-  have hh := hb κ hκ _ (E.eigen i).1
-  rw [(E.eigen i).2 _ (E.eigen i).1, E.orthonormal i i,
-    ite_eq_left rfl, mul_one, Complex.ofReal_re, Complex.one_re, mul_one] at hh
-  exact hh
 end ThermalCrystals.Uniqueness

@@ -1,33 +1,34 @@
-import ThermalCrystals.PhysicalBoundary
-import ThermalCrystals.ProbeFree
-import ThermalCrystals.CanonicalHeatCount
-import ThermalCrystals.GibbsNonvacuity.DiagonalOperator
+module
 
-/-! # The free shifted resolvent of the physical many-electron torus
+public import ThermalCrystals.PeriodicGreenSymbol
+public import ThermalCrystals.SectorKinetic
+public import ThermalCrystals.CanonicalGibbsWeights
+public import ThermalCrystals.FreeElectrons
+public import ThermalCrystals.CanonicalHeatCount
+public import ThermalCrystals.GibbsNonvacuity.DiagonalOperator
+public import ThermalCrystals.FourierCoefficients
 
-For `s > 0`, `(T + s)⁻¹` of the physical Fourier kinetic operator `T = sectorKinOp`
-is the diagonal operator with multiplier `(sectorSymbol n + s)⁻¹` in the space–spin
-plane-wave basis. It is bounded, symmetric and compact, its range lies in the
-physical H² domain, it inverts `T + s` there, and it preserves both kinds of
-fermionic spin sector used by `GibbsCell`.
--/
+/-!
+# The free resolvent of many electrons on a torus
 
-noncomputable section
+For `s > 0` and the kinetic operator `T = sectorKinOp`, the resolvent `(T + s)⁻¹` is the diagonal
+operator with multiplier `(sectorSymbol n + s)⁻¹` in the plane-wave basis with spin. It is bounded
+and compact, its range lies in the H² domain, it inverts `T + s` there, and it preserves the
+antisymmetric space and every spin sector. -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Filter Topology
 open scoped ComplexConjugate ENNReal
 
 namespace ThermalCrystals.GibbsNonvacuity
 
-open PhysicalBoundary
+open Interacting
 
 variable {N : ℕ}
 
-/-- Index of the ordered space–spin plane waves. -/
-abbrev ModeIdx (N : ℕ) := SectorSpin N × SectorFreq N
-
 theorem modes_orthonormal (S : Lattice) :
-    Orthonormal ℂ (fun p : ModeIdx N => sectorMode S p.1 p.2) := by
+    Orthonormal ℂ (fun p : SectorIndex N => sectorMode S p.1 p.2) := by
   classical
   rw [orthonormal_iff_ite]
   rintro ⟨s, n⟩ ⟨t, m⟩
@@ -37,33 +38,26 @@ theorem modes_orthonormal (S : Lattice) :
   by_cases hs : s = t <;> by_cases hn : n = m <;> simp [hs, hn]
 
 theorem modes_complete (S : Lattice) :
-    (Submodule.span ℂ (Set.range fun p : ModeIdx N => sectorMode S p.1 p.2))ᗮ = ⊥ := by
+    (Submodule.span ℂ (Set.range fun p : SectorIndex N => sectorMode S p.1 p.2))ᗮ = ⊥ := by
   rw [Submodule.eq_bot_iff]
   intro f hf
-  have hz (p : ModeIdx N) : sectorCoeff S f p.1 p.2 = 0 :=
+  have hz (p : SectorIndex N) : sectorCoeff S f p.1 p.2 = 0 :=
     Submodule.inner_right_of_mem_orthogonal (Submodule.subset_span (Set.mem_range_self p)) hf
   have h := sector_parseval S f f
   simp only [hz, map_zero, mul_zero] at h
   exact inner_self_eq_zero.mp (h.unique hasSum_zero)
 
-/-- The space–spin plane waves as a Hilbert basis of physical configuration L². -/
-def modeBasis (S : Lattice) (N : ℕ) : HilbertBasis (ModeIdx N) ℂ (SpaceSpinL2 S N) :=
+/-- The plane waves with spin as a Hilbert basis of the configuration space `L²`. -/
+def modeBasis (S : Lattice) (N : ℕ) : HilbertBasis (SectorIndex N) ℂ (SpaceSpinL2 S N) :=
   HilbertBasis.mkOfOrthogonalEqBot (modes_orthonormal S) (modes_complete S)
 
-theorem modeBasis_apply (S : Lattice) (p : ModeIdx N) :
+theorem modeBasis_apply (S : Lattice) (p : SectorIndex N) :
     modeBasis S N p = sectorMode S p.1 p.2 :=
   congrFun (HilbertBasis.coe_mkOfOrthogonalEqBot _ _) p
 
-theorem modeBasis_repr (S : Lattice) (f : SpaceSpinL2 S N) (p : ModeIdx N) :
+theorem modeBasis_repr (S : Lattice) (f : SpaceSpinL2 S N) (p : SectorIndex N) :
     (modeBasis S N).repr f p = sectorCoeff S f p.1 p.2 := by
   rw [HilbertBasis.repr_apply_apply, modeBasis_apply]; rfl
-
-/-- Two vectors with the same physical Fourier coefficients coincide. -/
-theorem eq_of_sectorCoeff (S : Lattice) {f g : SpaceSpinL2 S N}
-    (h : ∀ s n, sectorCoeff S f s n = sectorCoeff S g s n) : f = g := by
-  apply (modeBasis S N).repr.injective
-  ext p
-  rw [modeBasis_repr, modeBasis_repr, h]
 
 theorem sectorCoeff_smul (S : Lattice) (c : ℂ) (f : SpaceSpinL2 S N) (s : SectorSpin N)
     (n : SectorFreq N) : sectorCoeff S (c • f) s n = c * sectorCoeff S f s n :=
@@ -75,9 +69,6 @@ theorem sectorCoeff_add (S : Lattice) (f g : SpaceSpinL2 S N) (s : SectorSpin N)
 
 /-! ## Finite symbol levels -/
 
-theorem kin_nonneg (S : Lattice) (m : Fin 3 → ℤ) : 0 ≤ S.kin 0 m := by
-  unfold Lattice.kin; positivity
-
 /-- Every bounded set of kinetic symbols lies in a finite Fourier box. -/
 theorem symbol_box (S : Lattice) (R : ℝ) :
     ∃ M : ℕ, ∀ n : SectorFreq N, sectorSymbol S n ≤ R → n ∈ sectorCutoff N M := by
@@ -85,7 +76,7 @@ theorem symbol_box (S : Lattice) (R : ℝ) :
   have hc : 0 < c := kinCoercConst_pos S
   refine ⟨⌈(R + 6 * c) / c⌉₊, fun n hn => mem_sectorCutoff.mpr fun i j => ?_⟩
   have hki : S.kin 0 (n i) ≤ R :=
-    (Finset.single_le_sum (f := fun i => S.kin 0 (n i)) (fun i _ => kin_nonneg S (n i))
+    (Finset.single_le_sum (f := fun i => S.kin 0 (n i)) (fun i _ => kin_zero_nonneg S (n i))
       (Finset.mem_univ i)).trans hn
   have hlow := kin_ge_of_mem_BZ S zero_mem_BZ (n i)
   have hsq : ((n i j : ℝ)) ^ 2 ≤ ∑ k : Fin 3, ((n i k : ℝ)) ^ 2 :=
@@ -107,15 +98,15 @@ theorem symbol_box (S : Lattice) (R : ℝ) :
 /-! ## The free resolvent -/
 
 /-- The free resolvent multiplier `(sectorSymbol n + s)⁻¹`. -/
-def freeMult (S : Lattice) (s : ℝ) (p : ModeIdx N) : ℂ := ((sectorSymbol S p.2 + s)⁻¹ : ℝ)
+def freeMult (S : Lattice) (s : ℝ) (p : SectorIndex N) : ℂ := ((sectorSymbol S p.2 + s)⁻¹ : ℝ)
 
-theorem freeMult_norm (S : Lattice) {s : ℝ} (hs : 0 < s) (p : ModeIdx N) :
+theorem freeMult_norm (S : Lattice) {s : ℝ} (hs : 0 < s) (p : SectorIndex N) :
     ‖freeMult S s p‖ ≤ s⁻¹ := by
   have h0 := sectorSymbol_nonneg S p.2
   rw [freeMult, Complex.norm_real, Real.norm_eq_abs, abs_of_pos (by positivity)]
   exact inv_anti₀ hs (by linarith)
 
-/-- `(T + s)⁻¹` for the physical free kinetic operator `T`. -/
+/-- `(T + s)⁻¹` for the kinetic operator `T`. -/
 def freeRes (S : Lattice) {s : ℝ} (hs : 0 < s) : SpaceSpinL2 S N →L[ℂ] SpaceSpinL2 S N :=
   diagOp (modeBasis S N) (freeMult S s) s⁻¹ (inv_nonneg.mpr hs.le) (freeMult_norm S hs)
 
@@ -139,10 +130,10 @@ theorem freeRes_compact (S : Lattice) {s : ℝ} (hs : 0 < s) :
   obtain ⟨M, hM⟩ := symbol_box (N := N) S ε⁻¹
   rw [Filter.eventually_cofinite]
   apply (Set.toFinite ((Finset.univ : Finset (SectorSpin N)) ×ˢ sectorCutoff N M :
-    Set (ModeIdx N))).subset
+    Set (SectorIndex N))).subset
   rintro ⟨t, n⟩ hp
-  simp only [Set.mem_setOf_eq, dist_zero_right, not_lt] at hp
-  simp only [Finset.coe_product, Finset.coe_univ, Set.mem_prod, Set.mem_univ, true_and,
+  simp only [Set.mem_ofPred_eq, dist_zero_right, not_lt] at hp
+  simp only [Finset.coe_univ, Set.mem_prod, Set.mem_univ, true_and,
     Finset.mem_coe]
   apply hM
   have h0 := sectorSymbol_nonneg S n
@@ -182,7 +173,7 @@ theorem coeff_kinOp_freeRes (S : Lattice) {s : ℝ} (hs : 0 < s) (f : SpaceSpinL
 /-- `(T + s) (T + s)⁻¹ = 1`. -/
 theorem kinOp_freeRes (S : Lattice) {s : ℝ} (hs : 0 < s) (f : SpaceSpinL2 S N) :
     sectorKinOp S (freeRes S hs f) (freeRes_memH2 S hs f) + (s : ℂ) • freeRes S hs f = f := by
-  apply eq_of_sectorCoeff S
+  apply sector_ext_coeff S
   intro t n
   rw [sectorCoeff_add, coeff_kinOp_freeRes, sectorCoeff_smul, coeff_freeRes]
   have h0 := sectorSymbol_nonneg S n
@@ -194,8 +185,8 @@ theorem kinOp_freeRes (S : Lattice) {s : ℝ} (hs : 0 < s) (f : SpaceSpinL2 S N)
 /-- `T (T + s)⁻¹` has norm at most one. -/
 theorem norm_kinOp_freeRes_le (S : Lattice) {s : ℝ} (hs : 0 < s) (f : SpaceSpinL2 S N) :
     ‖sectorKinOp S (freeRes S hs f) (freeRes_memH2 S hs f)‖ ≤ ‖f‖ := by
-  let m (p : ModeIdx N) : ℂ := ((sectorSymbol S p.2 * (sectorSymbol S p.2 + s)⁻¹ : ℝ) : ℂ)
-  have hm (p : ModeIdx N) : ‖m p‖ ≤ 1 := by
+  let m (p : SectorIndex N) : ℂ := ((sectorSymbol S p.2 * (sectorSymbol S p.2 + s)⁻¹ : ℝ) : ℂ)
+  have hm (p : SectorIndex N) : ‖m p‖ ≤ 1 := by
     have h0 := sectorSymbol_nonneg S p.2
     rw [Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (by positivity),
       mul_inv_le_iff₀ (by positivity)]
@@ -211,7 +202,7 @@ theorem norm_kinOp_freeRes_le (S : Lattice) {s : ℝ} (hs : 0 < s) (f : SpaceSpi
 /-- On the H² domain, `(T + s)⁻¹ (T + s) = 1`. -/
 theorem freeRes_kinOp (S : Lattice) {s : ℝ} (hs : 0 < s) (u : SpaceSpinL2 S N)
     (hu : sectorMemH2 S u) : freeRes S hs (sectorKinOp S u hu + (s : ℂ) • u) = u := by
-  apply eq_of_sectorCoeff S
+  apply sector_ext_coeff S
   intro t n
   rw [coeff_freeRes, sectorCoeff_add, sectorCoeff_kinOp, sectorCoeff_smul]
   have h0 := sectorSymbol_nonneg S n
@@ -225,22 +216,11 @@ theorem freeRes_kinOp (S : Lattice) {s : ℝ} (hs : 0 < s) (u : SpaceSpinL2 S N)
 theorem freeRes_perm (S : Lattice) {s : ℝ} (hs : 0 < s) (σ : Equiv.Perm (Fin N))
     (f : SpaceSpinL2 S N) :
     fermionPerm S σ (freeRes S hs f) = freeRes S hs (fermionPerm S σ f) := by
-  apply eq_of_sectorCoeff S
+  apply sector_ext_coeff S
   intro t m
   obtain ⟨t, rfl⟩ := (sectorRelabel σ).surjective t
   obtain ⟨m, rfl⟩ := (sectorRelabel σ).surjective m
-  rw [coeff_relabel, coeff_freeRes, coeff_freeRes, coeff_relabel, symbol_relabel]
-
-theorem sectorModeValue_eq (S : Lattice) (s : SectorSpin N) (n : SectorFreq N)
-    (x : Fin N → Cell × Fin 2) : sectorModeValue S s n x =
-      ∏ i, (constantOrbitalValue S * UnitAddTorus.mFourier (n i) (x i).1) *
-        (if (x i).2 = s i then 1 else 0) := rfl
-
-theorem modeValue_eq_zero' (S : Lattice) (s : SectorSpin N) (n : SectorFreq N)
-    (x : Fin N → Cell × Fin 2) (h : (fun i => (x i).2) ≠ s) : sectorModeValue S s n x = 0 := by
-  obtain ⟨i, hi⟩ := Function.ne_iff.mp h
-  rw [sectorModeValue_eq]
-  exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])
+  rw [sectorCoeff_perm, coeff_freeRes, coeff_freeRes, sectorCoeff_perm, symbol_relabel]
 
 theorem coeff_wrong_count' (S : Lattice) {k : ℕ} {f : SpaceSpinL2 S N}
     (hf : f ∈ SpinSector S N k) {s : SectorSpin N}
@@ -252,7 +232,7 @@ theorem coeff_wrong_count' (S : Lattice) {k : ℕ} {f : SpaceSpinL2 S N}
   by_cases he : (fun i => (x i).2) = s
   · have hu : upSpinCount x ≠ k := by simpa only [upSpinCount, ← he] using hs
     simp [hfx hu]
-  · simp [hx, modeValue_eq_zero' S s n x he]
+  · simp [hx, modeValue_eq_zero S s n x he]
 
 theorem truncate_mem_of_coeff' (S : Lattice) (M : ℕ) {k : ℕ} (f : SpaceSpinL2 S N)
     (ha : f ∈ FermionSpace S N)
@@ -286,7 +266,7 @@ theorem truncate_mem_of_coeff' (S : Lattice) (M : ℕ) {k : ℕ} (f : SpaceSpinL
       filter_upwards [sectorMode_apply_ae S s n] with x hx
       intro h
       rw [hx]
-      apply modeValue_eq_zero'
+      apply modeValue_eq_zero
       intro he
       exact h (by simpa only [upSpinCount, ← he] using hc)
     · simp [hs s hc]

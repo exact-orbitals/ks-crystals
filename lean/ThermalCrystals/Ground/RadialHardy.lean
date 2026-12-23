@@ -1,10 +1,13 @@
-import ThermalCrystals.Defs
-import ThermalCrystals.Ground.TaggedCurry
+module
+
+public import ThermalCrystals.Defs
+public import ThermalCrystals.Ground.TaggedCurry
+public import ThermalCrystals.L2Norm
 
 /-!
 # The one-dimensional radial Hardy inequality for weak derivatives
 
-Radial step of the angular Hardy inequality (AH).
+Radial step of the angular Hardy inequality.
 For `a, b : ℝ → H` with `∫₀^∞ ‖a‖² dr < ∞`, `∫₀^∞ r² ‖b‖² dr < ∞` and `a' = b` weakly on `(0, ∞)`:
 
   `∫₀^∞ ‖a(r)‖² dr ≤ 4 ∫₀^∞ r² ‖b(r)‖² dr`   (`radial_hardy`).
@@ -16,7 +19,7 @@ and is constant there (du Bois-Reymond, `ae_eq_const_of_weakDeriv_zero`); the co
 integrable on `(0, ∞)`, hence zero, and `a = -T b`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Filter Topology
 open scoped ENNReal ContDiff
@@ -24,23 +27,6 @@ open scoped ENNReal ContDiff
 namespace ThermalCrystals.Ground
 
 /-! ## Cauchy–Schwarz and two power integrals -/
-
-/-- Cauchy–Schwarz for lower Lebesgue integrals. -/
-theorem lintegral_cauchySchwarz_sq {α : Type*} [MeasurableSpace α] (μ : Measure α) {f g : α → ℝ≥0∞}
-    (hf : AEMeasurable f μ) (hg : AEMeasurable g μ) :
-    (∫⁻ x, f x * g x ∂μ) ^ 2 ≤ (∫⁻ x, f x ^ 2 ∂μ) * ∫⁻ x, g x ^ 2 ∂μ := by
-  have h := ENNReal.lintegral_mul_le_Lp_mul_Lq μ Real.HolderConjugate.two_two hf hg
-  have e (u : α → ℝ≥0∞) : (fun x => u x ^ (2 : ℝ)) = fun x => u x ^ 2 := by
-    funext x
-    exact ENNReal.rpow_two (u x)
-  simp only [Pi.mul_apply, e] at h
-  calc (∫⁻ x, f x * g x ∂μ) ^ 2
-      ≤ ((∫⁻ x, f x ^ 2 ∂μ) ^ (1 / (2 : ℝ)) * (∫⁻ x, g x ^ 2 ∂μ) ^ (1 / (2 : ℝ))) ^ 2 :=
-        pow_le_pow_left₀ zero_le h 2
-    _ = (∫⁻ x, f x ^ 2 ∂μ) * ∫⁻ x, g x ^ 2 ∂μ := by
-        rw [mul_pow, ← ENNReal.rpow_two, ← ENNReal.rpow_two, ← ENNReal.rpow_mul,
-          ← ENNReal.rpow_mul]
-        norm_num
 
 theorem lintegral_Ioi_rpow_neg_three_halves {r : ℝ} (hr : 0 < r) :
     ∫⁻ s in Ioi r, ENNReal.ofReal (s ^ (-(3 / 2 : ℝ))) = ENNReal.ofReal (2 * r ^ (-(1 / 2 : ℝ))) := by
@@ -87,7 +73,7 @@ theorem lintegral_tail_sq_le {β : ℝ → ℝ≥0∞} (hβ : Measurable β) :
         ← Real.rpow_add hs0]
       norm_num
     rw [hsplit]
-    refine (lintegral_cauchySchwarz_sq _ ?_ ?_).trans ?_
+    refine (lintegral_mul_sq_le ?_ ?_).trans ?_
     · exact ((ENNReal.measurable_ofReal.comp (measurable_id.pow_const _)).mul hβ).aemeasurable
     · exact (ENNReal.measurable_ofReal.comp (measurable_id.pow_const _)).aemeasurable
     have e1 : ∫⁻ s in Ioi r, (ENNReal.ofReal (s ^ (3 / 4 : ℝ)) * β s) ^ 2 =
@@ -331,7 +317,7 @@ theorem integrableOn_Ioi_of_weighted {b : ℝ → H} (hb : StronglyMeasurable b)
     rw [← ENNReal.ofReal_pow (inv_nonneg.2 hs0.le), Real.eNorm_of_nonneg (Real.rpow_nonneg hs0.le _),
       Real.rpow_neg hs0.le, inv_pow]
     norm_num
-  have hcs := lintegral_cauchySchwarz_sq (volume.restrict (Ioi ε))
+  have hcs := lintegral_mul_sq_le (μ := volume.restrict (Ioi ε))
     (f := fun s => ENNReal.ofReal s * ‖b s‖ₑ) (g := fun s => ENNReal.ofReal s⁻¹)
     (ENNReal.measurable_ofReal.mul hb.eNorm).aemeasurable
     (ENNReal.measurable_ofReal.comp measurable_inv).aemeasurable

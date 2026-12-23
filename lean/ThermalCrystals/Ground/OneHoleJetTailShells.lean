@@ -1,21 +1,13 @@
-import ThermalCrystals.Ground.TwoHoleTailPadEnergy
+module
 
-/-! # Shell masses of angular energy sections (T2)
+public import ThermalCrystals.Ground.TwoHoleTailPadEnergy
 
-A section regularized at the width `t` controls the bare local mass on the shell
-`t/2 < ‖x‖ < 2t`: the regularized weight `(r² + t²)^(-a/2)` is comparable to `t^(-a)` there.
-With the angular exponent `a = d + 1/2 − ε` this is the conormal tail estimate (T2) on the
-shell of radius `t`, read off at the single width `t`, so no limit `δ → 0` is needed.
+/-! A regularized inverse-radius angular energy at width t bounds the bare shell mass on t/2 < ‖x‖ <
+2t. -/
 
-* `AngularEnergySection.shell_mass_le`: the shell mass at width `t` is at most
-  `(5t²)^a · 4t²` times the inverse-radius energy.
-* `shell_mass_le_of_secEnergy`: the same bound by the per-pad energy (an infimum over
-  sections), for the column, mask and cutoff of the pad.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
-namespace ThermalCrystals.Ground.ColumnEngine
+namespace ThermalCrystals.Ground.ColumnRegularity
 
 local notation "μ" => (volume : Measure Phys)
 
@@ -101,4 +93,4 @@ theorem shell_mass_le_of_secEnergy {H Q : Type*} [NormedAddCommGroup H] [InnerPr
         mul_le_mul_of_nonneg_left ((hie.trans hlt.le).trans (by linarith)) hc
     _ < (5 * t ^ 2) ^ a * (4 * t ^ 2) * B + η := by nlinarith
 
-end ThermalCrystals.Ground.ColumnEngine
+end ThermalCrystals.Ground.ColumnRegularity

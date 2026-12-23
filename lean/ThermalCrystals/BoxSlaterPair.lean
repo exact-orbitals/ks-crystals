@@ -1,8 +1,11 @@
-import ThermalCrystals.BoxSlaterMarginal
+module
 
-/-! Two-column determinant identities for the exchange estimate. -/
+public import ThermalCrystals.BoxSlaterMarginal
+
+/-! The pair density of a Slater determinant. -/
+
 open MeasureTheory
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals
 
 /-- Two permutations agreeing off the first two coordinates differ only by
@@ -60,8 +63,7 @@ theorem box_pair_column_sum {n : ℕ} (v w : Fin (n + 2) → ℝ) :
   change (∑ σ : Equiv.Perm (Fin (n + 2)), f (σ 0) (σ (0 : Fin (n + 1)).succ)) = _
   rw [← Equiv.sum_comp (Equiv.Perm.decomposeFin'.symm)]
   simp only [Fintype.sum_prod_type, Equiv.Perm.decomposeFin'_symm,
-    Equiv.Perm.decomposeFin'Symm_zero, show (1 : Fin (n + 2)) = (0 : Fin (n + 1)).succ by rfl,
-    Equiv.Perm.decomposeFin'Symm_succ]
+    Equiv.Perm.decomposeFin'Symm_zero, Equiv.Perm.decomposeFin'Symm_succ]
   have he (i : Fin (n + 2)) :
       (∑ σ : Equiv.Perm (Fin (n + 1)), f i (i.succAbove (σ 0))) =
         (n.factorial : ℝ) * ∑ j, f i j := by
@@ -88,8 +90,8 @@ theorem box_pair_column_sum {n : ℕ} (v w : Fin (n + 2) → ℝ) :
   rw [Finset.sum_sub_distrib, ← Finset.sum_mul, ← Finset.sum_mul]
   ring
 
-/-- The two-column Gram determinant after integrating the other coordinates.
-This is the determinant pair-marginal identity underlying exchange. -/
+/-- The square of a determinant with two fixed columns, integrated over the other coordinates, is
+a multiple of the Gram determinant of the two columns. -/
 theorem integral_det_sq_two_columns {A : Type*} [MeasurableSpace A]
     (μ : Measure A) [SigmaFinite μ] {n : ℕ} (u : Fin (n + 2) → A → ℝ)
     (hu : ∀ i, MemLp (u i) 2 μ)
@@ -135,17 +137,17 @@ theorem integral_det_sq_two_columns {A : Type*} [MeasurableSpace A]
       (∏ r : Fin n, if σ r.succ.succ = τ r.succ.succ then (1 : ℝ) else 0) =
         if τ = σ ∨ τ = σ * S then 1 else 0 := by
     by_cases he : τ = σ ∨ τ = σ * S
-    · rw [if_pos he]
+    · rw [ite_eq_left he]
       rcases he with rfl | rfl
       · simp
       · simp only [Equiv.Perm.mul_apply, hfix, ite_true, Finset.prod_const_one]
-    · rw [if_neg he]
+    · rw [ite_eq_right he]
       have hj : ∃ r : Fin n, σ r.succ.succ ≠ τ r.succ.succ := by
         by_contra hh
-        push_neg at hh
+        push Not at hh
         exact he (box_perm_eq_or_swap_of_tail τ σ (fun r => (hh r).symm))
       obtain ⟨r, hr⟩ := hj
-      exact Finset.prod_eq_zero (Finset.mem_univ r) (if_neg hr)
+      exact Finset.prod_eq_zero (Finset.mem_univ r) (ite_eq_right hr)
   have hv (σ τ : Equiv.Perm (Fin (n + 2))) :
       (∫ x, b σ x * b τ x ∂ν) = a σ * a τ * (if τ = σ ∨ τ = σ * S then 1 else 0) := by
     have he : (fun x => b σ x * b τ x) = fun x => (a σ * a τ) *
@@ -167,7 +169,7 @@ theorem integral_det_sq_two_columns {A : Type*} [MeasurableSpace A]
       (if τ = σ then a σ ^ 2 else 0) + (if τ = σ * S then -(a σ * a (σ * S)) else 0) := by
     by_cases he : τ = σ
     · subst τ
-      simp [hS σ, (hS σ).symm, hc σ]
+      simp [(hS σ).symm, hc σ]
       ring
     · by_cases hs : τ = σ * S
       · subst τ
@@ -206,8 +208,8 @@ theorem integral_det_sq_two_columns {A : Type*} [MeasurableSpace A]
       simp only [a, S, Equiv.Perm.mul_apply, Equiv.swap_apply_left, Equiv.swap_apply_right]
       ring
 
-/-- The actual two-particle density of the normalized Slater determinant:
-`N(N-1)` times the fixed-pair marginal is direct density minus exchange. -/
+/-- The pair density of the Slater determinant, `N(N - 1)` times its two-particle marginal, is the
+direct density minus the exchange density. -/
 theorem boxSlater_pair_density_identity {A : Type*} [MeasurableSpace A]
     (μ : Measure A) [SigmaFinite μ] {n : ℕ} (u : Fin (n + 2) → A → ℝ)
     (hu : ∀ i, MemLp (u i) 2 μ)
@@ -229,7 +231,11 @@ theorem boxSlater_pair_density_identity {A : Type*} [MeasurableSpace A]
   rw [inv_pow, Real.sq_sqrt hp.le, Nat.factorial_succ, Nat.factorial_succ]
   push_cast
   have hf : (n.factorial : ℝ) ≠ 0 := by exact_mod_cast (Nat.factorial_pos n).ne'
-  field_simp <;> ring
+  field_simp; ring
 
+/-- Direct minus exchange density of real orbitals. It is the pair density of their Slater
+determinant, by `boxSlater_pair_density_identity`. -/
+def boxPairDensity {A : Type*} {n : ℕ} (u : Fin n → A → ℝ) (x y : A) : ℝ :=
+  (∑ i, u i x ^ 2) * (∑ i, u i y ^ 2) - (∑ i, u i x * u i y) ^ 2
 
 end ThermalCrystals

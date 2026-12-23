@@ -1,8 +1,14 @@
-import ThermalCrystals.FermiDirac
-import ThermalCrystals.LatticeSums
+module
+
+public import ThermalCrystals.FermiDirac
+public import ThermalCrystals.LatticeSums
+
+/-! Thermal moments of the energy at chemical potential zero are bounded by powers of the
+Fermi–Dirac occupation. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.BottomLower
 
 /-- Polynomial moments are bounded by an exponential on the positive half-line. -/
@@ -20,8 +26,8 @@ theorem polynomial_exp_bound {r b : ℝ} (hr : 0 ≤ r) (hb : 0 < b) :
   · exact (le_abs_self (f t)).trans ((hD t ⟨ht0, h⟩).trans (le_max_left _ _))
   · exact (hT t (le_trans (le_max_left _ _) (le_of_not_ge h))).le.trans (le_max_right _ _)
 
-/-- The FD tail at μ=0 can be bounded using only the positive part of the energy. -/
-theorem fd_le_exp_positive {β : ℝ} (hβ : 0 ≤ β) (ε : ℝ) :
+/-- At `μ = 0` the Fermi–Dirac occupation is at most `2 exp(-β max(ε, 0))`. -/
+theorem fd_le_exp_positive {β : ℝ} (ε : ℝ) :
     fd β 0 ε ≤ 2 * Real.exp (-β * max ε 0) := by
   by_cases h : ε ≤ 0
   · rw [max_eq_right h]
@@ -29,15 +35,15 @@ theorem fd_le_exp_positive {β : ℝ} (hβ : 0 ≤ β) (ε : ℝ) :
   · rw [max_eq_left (le_of_not_ge h)]
     simpa [mul_assoc, neg_mul] using fd_le_two_exp β 0 ε
 
-/-- Every positive-energy thermal moment is dominated by an occupation
-q-moment. This is pointwise, before taking grid averages or infinite sums. -/
+/-- Every moment of the positive part of the energy, weighted by the occupation, is bounded by the
+power `q < 1` of the occupation. -/
 theorem fd_positive_moment_bound {β q r : ℝ} (hβ : 0 < β) (hq : q < 1)
     (hr : 0 ≤ r) : ∃ C : ℝ, 0 ≤ C ∧ ∀ ε : ℝ,
       fd β 0 ε * (max ε 0) ^ r ≤ C * (fd β 0 ε) ^ q := by
   obtain ⟨D, hD0, hD⟩ := polynomial_exp_bound hr (mul_pos hβ (sub_pos.mpr hq))
   refine ⟨2 ^ (1 - q) * D, by positivity, fun ε => ?_⟩
   have hf := fd_pos β 0 ε
-  have hpow := Real.rpow_le_rpow hf.le (fd_le_exp_positive hβ.le ε) (sub_nonneg.mpr hq.le)
+  have hpow := Real.rpow_le_rpow hf.le (fd_le_exp_positive ε) (sub_nonneg.mpr hq.le)
   rw [Real.mul_rpow (by norm_num) (Real.exp_pos _).le, ← Real.exp_mul] at hpow
   have he : (-β * max ε 0) * (1 - q) = -(β * (1 - q)) * max ε 0 := by ring
   rw [he] at hpow

@@ -1,4 +1,7 @@
-import ThermalCrystals.Ground.AngularProjection
+module
+
+public import ThermalCrystals.Ground.AngularProjection
+public import ThermalCrystals.Ground.MixedSobolevPointValue
 
 /-!
 # The fixed-harmonic partial-wave lift
@@ -8,22 +11,19 @@ For a unit spherical harmonic of degree `d`, the solid harmonic times a radial p
 the surface area of its unit sphere. All spaces below use ordinary Euclidean volume.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Metric Set Filter
 open scoped ENNReal InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
-/-- The Euclidean space in which the lifted partial wave is radial. -/
-abbrev PartialWaveSpace (d : ℕ) := EuclideanSpace ℝ (Fin (2 * d + 3))
-
 /-- Surface area in the target dimension, for ordinary Euclidean volume. -/
 def partialWaveArea (d : ℕ) : ℝ≥0∞ :=
-  (volume : Measure (PartialWaveSpace d)).toSphere univ
+  (volume : Measure (MixedSobolev.PartialWaveSpace d)).toSphere univ
 
 theorem partialWaveArea_ne_zero (d : ℕ) : partialWaveArea d ≠ 0 := by
-  exact fun h => (volume : Measure (PartialWaveSpace d)).toSphere_ne_zero
+  exact fun h => (volume : Measure (MixedSobolev.PartialWaveSpace d)).toSphere_ne_zero
     (Measure.measure_univ_eq_zero.mp h)
 
 theorem partialWaveArea_ne_top (d : ℕ) : partialWaveArea d ≠ ∞ :=
@@ -31,14 +31,14 @@ theorem partialWaveArea_ne_top (d : ℕ) : partialWaveArea d ≠ ∞ :=
 
 /-- Polar integration of a nonnegative radial profile in the lifted dimension. -/
 theorem partialWave_lintegral_radial (d : ℕ) {G : ℝ → ℝ≥0∞} (hG : Measurable G) :
-    ∫⁻ x : PartialWaveSpace d, G ‖x‖ = partialWaveArea d *
+    ∫⁻ x : MixedSobolev.PartialWaveSpace d, G ‖x‖ = partialWaveArea d *
       ∫⁻ r in Ioi (0 : ℝ), ENNReal.ofReal (r ^ (2*d+2)) * G r := by
-  let E := PartialWaveSpace d
+  let E := MixedSobolev.PartialWaveSpace d
   let μ : Measure E := volume
   have h0 : MeasurableSet ({0}ᶜ : Set E) := (measurableSet_singleton 0).compl
   let F : sphere (0 : E) 1 × Ioi (0 : ℝ) → ℝ≥0∞ := fun p => G p.2
   have hF : Measurable F := hG.comp (measurable_subtype_coe.comp measurable_snd)
-  have hdim : Module.finrank ℝ E - 1 = 2*d+2 := by simp [E, PartialWaveSpace]
+  have hdim : Module.finrank ℝ E - 1 = 2*d+2 := by simp [E, MixedSobolev.PartialWaveSpace]
   have hpres := μ.measurePreserving_homeomorphUnitSphereProd
   rw [hdim] at hpres
   calc

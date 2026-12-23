@@ -1,24 +1,22 @@
-import ThermalCrystals.Passage
-import ThermalCrystals.PassageLpShift
-import Mathlib.Analysis.Normed.Lp.lpHolder
+module
 
-/-!
-# Hilbert coordinates for the physical cell form domain
+public import ThermalCrystals.SpectralLimitCompactness
+public import ThermalCrystals.SpectralLimitLpShift
+public import Mathlib.Analysis.Normed.Lp.lpHolder
+public import ThermalCrystals.InverseCompactProducts
 
-A square-summable coefficient sequence represents an H¹ vector after division
-by the square root of the inhomogeneous Fourier weight. Synthesis is a compact
-complex-linear injection into the fixed physical cell L² space. Its range is
-exactly the Fourier H¹ domain of the Bloch forms.
--/
+/-! The form domain `H¹` of the Bloch fibres in Fourier coordinates. A square-summable sequence
+represents an `H¹` function after division by the square root of the weight `1 + |n|²`. This
+synthesis map is compact into `L²`, and its range is `H¹`. -/
 
 open MeasureTheory Filter Set
 open scoped ENNReal
 
-noncomputable section
+@[expose] public noncomputable section
 
-namespace ThermalCrystals.Passage
+namespace ThermalCrystals.SpectralLimit
 
-/-- Ordinary complex ℓ² coordinates for the reduced Fourier H¹ form domain. -/
+/-- Square-summable sequences on `ℤ³`, used as coordinates for `H¹`. -/
 abbrev FourierH1 := lp (fun _ : Fin 3 → ℤ => ℂ) 2
 
 local notation "H" => Lp ℂ 2 μcell
@@ -32,7 +30,8 @@ private theorem inv_sqrt_weight_le_one (n : Fin 3 → ℤ) : (Real.sqrt (w n))�
   simp only [one_pow, le_add_iff_nonneg_right]
   positivity
 
-/-- Synthesis into the actual physical L² space using the Haar Fourier basis. -/
+/-- The map `ℓ² → L²` that sends `u` to the function with Fourier coefficients `(1 + |n|²)^(-1/2)
+uₙ`. -/
 def h1Synthesis : FourierH1 →L[ℂ] H :=
   let T (n : Fin 3 → ℤ) : ℂ →L[ℂ] ℂ := ((Real.sqrt (w n))⁻¹ : ℂ) • ContinuousLinearMap.id ℂ ℂ
   let b := UnitAddTorus.mFourierBasis (d := Fin 3)
@@ -40,7 +39,7 @@ def h1Synthesis : FourierH1 →L[ℂ] H :=
     simpa [T, norm_smul, abs_of_nonneg (root_pos n).le] using inv_sqrt_weight_le_one n
   b.repr.symm.toContinuousLinearEquiv.toContinuousLinearMap.comp (lp.mapCLM 2 T zero_le_one hb)
 
-/-- Formula for the reduced Fourier coefficient of a synthesized H¹ vector. -/
+/-- The Fourier coefficients of the synthesized function. -/
 theorem coeff_h1Synthesis (u : FourierH1) (n : Fin 3 → ℤ) :
     coeff (h1Synthesis u : H) n = ((Real.sqrt (w n))⁻¹ : ℂ) * u n := by
   rw [coeff_coeFn_eq_repr]
@@ -57,9 +56,9 @@ private theorem weight_coeff_sq (u : FourierH1) (n : Fin 3 → ℤ) :
   field_simp [hn.ne']
   nlinarith only [hsq]
 
-/-- The Hilbert norm in Fourier coordinates is exactly the physical H¹ energy. -/
-theorem h1Synthesis_energy (u : FourierH1) : cellEnergy (h1Synthesis u : H) = ‖u‖^2 := by
-  unfold cellEnergy
+/-- Synthesis is an isometry from `ℓ²` onto `H¹` with its reduced Fourier norm. -/
+theorem h1Synthesis_energy (u : FourierH1) : fourierEnergy (h1Synthesis u : H) = ‖u‖^2 := by
+  unfold fourierEnergy
   simp_rw [weight_coeff_sq]
   simpa using (lp.norm_rpow_eq_tsum (p := 2) (by norm_num) u).symm
 
@@ -68,8 +67,7 @@ theorem h1Synthesis_memH1 (u : FourierH1) : MemH1 (h1Synthesis u : H) := by
   simp_rw [weight_coeff_sq]
   simpa using (memℓp_gen_iff (by norm_num : 0 < (2 : ℝ≥0∞).toReal)).mp u.property
 
-/-- Every actual raw H¹ representative comes from Fourier coordinates up to
-Haar-a.e. equality. Its L² class is attained exactly. -/
+/-- Every `H¹` function is the synthesis of a square-summable sequence. -/
 theorem exists_h1Synthesis {f : Cell → ℂ} (hf : MemH1 f) :
     ∃ u : FourierH1, h1Synthesis u = cellToLp hf.1 := by
   let a (n : Fin 3 → ℤ) := (Real.sqrt (w n) : ℂ) * coeff f n
@@ -87,16 +85,15 @@ theorem exists_h1Synthesis {f : Cell → ℂ} (hf : MemH1 f) :
   have hne : (Real.sqrt (w n) : ℂ) ≠ 0 := by exact_mod_cast (root_pos n).ne'
   field_simp
 
-/-- The cell Rellich theorem applies to the image of the closed Fourier
-coordinate unit ball. -/
+/-- By Rellich's theorem the synthesis map is compact into `L²`. -/
 theorem h1Synthesis_compact : IsCompactOperator h1Synthesis := by
   apply (isCompactOperator_iff_image_closedBall_subset_compact h1Synthesis.toLinearMap zero_lt_one).mpr
   refine ⟨_, isCompact_h1_ball 1, ?_⟩
   rintro _ ⟨u, hu, rfl⟩
   refine ⟨h1Synthesis_memH1 u, ?_⟩
-  change cellEnergy (h1Synthesis u : H) ≤ 1
+  change fourierEnergy (h1Synthesis u : H) ≤ 1
   rw [h1Synthesis_energy]
   rw [Metric.mem_closedBall, dist_zero_right] at hu
   nlinarith [norm_nonneg u]
 
-end ThermalCrystals.Passage
+end ThermalCrystals.SpectralLimit

@@ -1,82 +1,59 @@
-import ThermalCrystals.NewtonPoint
+module
+
+public import ThermalCrystals.NewtonPoint
+public import ThermalCrystals.EuclideanCalculus
+public import Common.Analysis.LocalH1
 
 /-!
-# Weyl regularity in physical three-space
+# Weyl's lemma in three dimensions
 
-On `ball c R`, split the physical Newton kernel into a compact singular part supported in
+A weakly harmonic function on an open subset of `ℝ³` is smooth and harmonic.
+On `ball c R`, split the Newton kernel into a compact singular part supported in
 `closedBall 0 R` and a smooth compact correction. Their sum agrees with the Newton kernel on
 `closedBall 0 (3*R)`. Convolving the singular part with a test on the inner ball produces a
 weak test on the doubled closed ball. The point-source identity and Fubini identify the original
-function almost everywhere with a smooth convolution divided by `4*Real.pi`. Integration by
+function almost everywhere with a smooth convolution divided by `4π`. Integration by
 parts proves harmonicity, and uniqueness on open overlaps glues the local representatives.
-Scaling a single unit correction gives the interior bound with a universal constant times
-`R⁻³` and the physical L¹ mass on the doubled closed ball.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Filter Metric Set Topology
 open scoped ContDiff Laplacian Convolution InnerProductSpace
 namespace ThermalCrystals
 
-private abbrev mulL := ContinuousLinearMap.mul ℝ ℝ
-
-private abbrev D (v : Phys) (f : Phys → ℝ) (x : Phys) := fderiv ℝ f x v
-
-private theorem smooth_D {f : Phys → ℝ} (hf : ContDiff ℝ ∞ f) (v : Phys) :
-    ContDiff ℝ ∞ (D v f) := (hf.fderiv_right (m := ∞) (by simp)).clm_apply contDiff_const
+abbrev mulL := ContinuousLinearMap.mul ℝ ℝ
 
 private theorem lap_trace {f : Phys → ℝ} (hf : ContDiff ℝ ∞ f) (x : Phys) :
-    (Δ f) x = ∑ i, D (stdOrthonormalBasis ℝ Phys i) (D (stdOrthonormalBasis ℝ Phys i) f) x := by
+    (Δ f) x = ∑ i, directionalDeriv (stdOrthonormalBasis ℝ Phys i) (directionalDeriv (stdOrthonormalBasis ℝ Phys i) f) x := by
   let b := stdOrthonormalBasis ℝ Phys
   rw [InnerProductSpace.laplacian_eq_iteratedFDeriv_orthonormalBasis f b]
   apply Finset.sum_congr rfl
   intro i _
-  simp only [iteratedFDeriv_two_apply, Matrix.cons_val_zero, Matrix.cons_val_one, D]
+  simp only [iteratedFDeriv_two_apply, Matrix.cons_val_zero, Matrix.cons_val_one, directionalDeriv]
   rw [fderiv_clm_apply ((hf.fderiv_right (m := ∞) (by simp)).differentiable (by simp) x)
     (differentiableAt_const _)]
   simp [b]
 
-theorem weyl_laplacian_smooth {f : Phys → ℝ} (hf : ContDiff ℝ ∞ f) :
-    ContDiff ℝ ∞ (Δ f) := by
-  rw [show Δ f = _ from funext (lap_trace hf)]
-  apply ContDiff.sum
-  intro i _
-  exact smooth_D (smooth_D hf _) _
-
-private theorem lap_support {f : Phys → ℝ} :
-    tsupport (Δ f) ⊆ tsupport f := by
-  apply closure_minimal _ (isClosed_tsupport f)
-  intro x hx
-  by_contra hy
-  have hz : f =ᶠ[𝓝 x] 0 := Filter.Eventually.mono ((isClosed_tsupport f).isOpen_compl.mem_nhds hy)
-    fun y h => image_eq_zero_of_notMem_tsupport h
-  apply hx
-  simpa only [Pi.zero_def, InnerProductSpace.laplacian_const] using
-    (InnerProductSpace.laplacian_congr_nhds hz).eq_of_nhds
-
-private theorem lap_compact {f : Phys → ℝ} (hc : HasCompactSupport f) :
-    HasCompactSupport (Δ f) := hc.of_isClosed_subset (isClosed_tsupport _) lap_support
-
 private theorem D_conv {g φ : Phys → ℝ} (hg : LocallyIntegrable g volume)
     (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (v : Phys) :
-    D v (g ⋆[mulL, volume] φ) = g ⋆[mulL, volume] D v φ := by
+    directionalDeriv v (g ⋆[mulL, volume] φ) = g ⋆[mulL, volume] directionalDeriv v φ := by
   funext x
-  unfold D
+  unfold directionalDeriv
   rw [(hc.hasFDerivAt_convolution_right mulL hg (hφ.of_le (by simp)) x).fderiv]
   exact convolution_precompR_apply mulL hg (hc.fderiv ℝ) (hφ.continuous_fderiv (by simp)) x v
 
-/-- A physical Laplacian commutes with convolution against a smooth compact test. -/
+/-- The Laplacian commutes with convolution by a test function. -/
 theorem weyl_laplacian_convolution {g φ : Phys → ℝ} (hg : LocallyIntegrable g volume)
     (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) :
     Δ (g ⋆[mulL, volume] φ) = g ⋆[mulL, volume] (Δ φ) := by
   funext x
   let b := stdOrthonormalBasis ℝ Phys
   rw [lap_trace (hc.contDiff_convolution_right mulL hg hφ)]
-  have twice (v : Phys) : D v (D v (g ⋆[mulL, volume] φ)) =
-      g ⋆[mulL, volume] D v (D v φ) := by
-    rw [D_conv hg hφ hc v, D_conv hg (smooth_D hφ v) (hc.fderiv_apply ℝ v) v]
-  change (∑ i, D (b i) (D (b i) (g ⋆[mulL, volume] φ)) x) = _
-  trans ∑ i, (g ⋆[mulL, volume] D (b i) (D (b i) φ)) x
+  have twice (v : Phys) : directionalDeriv v (directionalDeriv v (g ⋆[mulL, volume] φ)) =
+      g ⋆[mulL, volume] directionalDeriv v (directionalDeriv v φ) := by
+    rw [D_conv hg hφ hc v, D_conv hg (CoulombSystems.LocalH1.contDiff_dir hφ v) (hc.fderiv_apply ℝ v) v]
+  change (∑ i, directionalDeriv (b i) (directionalDeriv (b i) (g ⋆[mulL, volume] φ)) x) = _
+  trans ∑ i, (g ⋆[mulL, volume] directionalDeriv (b i) (directionalDeriv (b i) φ)) x
   · exact Finset.sum_congr rfl fun i _ => congrFun (twice (b i)) x
   simp only [convolution_def, mulL, ContinuousLinearMap.mul_apply']
   simp_rw [lap_trace hφ, Finset.mul_sum]
@@ -84,28 +61,21 @@ theorem weyl_laplacian_convolution {g φ : Phys → ℝ} (hg : LocallyIntegrable
   apply integral_finsetSum
   intro i _
   exact ((hc.fderiv_apply ℝ (b i)).fderiv_apply ℝ (b i)).convolutionExists_right mulL hg
-    (smooth_D (smooth_D hφ _) _).continuous x
+    (CoulombSystems.LocalH1.contDiff_dir (CoulombSystems.LocalH1.contDiff_dir hφ _) _).continuous x
 
 private theorem conv_comm (g φ : Phys → ℝ) : g ⋆[mulL, volume] φ = φ ⋆[mulL, volume] g :=
   convolution_symm mulL (by ext; exact mul_comm _ _)
 
-private def K (x : Phys) : ℝ := ‖x‖⁻¹
-
-private theorem K_loc : LocallyIntegrable K volume := by
-  refine locallyIntegrable_of_norm_le_rpow (C := 1) (α := 1)
-    (by norm_num [Phys]) (by norm_num [Phys]) ?_ measurable_norm.inv.aestronglyMeasurable
-  exact ae_of_all _ (fun x => by simp [K, Real.rpow_neg_one])
-
 private theorem newton_test {φ : Phys → ℝ} (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (x : Phys) :
-    (K ⋆[mulL, volume] (fun z => -(Δ φ) z)) x = (4*Real.pi)*φ x := by
+    (greenBareCoulomb ⋆[mulL, volume] (fun z => -(Δ φ) z)) x = (4*Real.pi)*φ x := by
   let ψ := fun z : Phys => φ (z+x)
-  have h := newton_point_law ψ (hs.comp (contDiff_id.add contDiff_const))
+  have h := newton_point_poisson (φ := ψ) (hs.comp (contDiff_id.add contDiff_const))
     (hc.comp_homeomorph (Homeomorph.addRight x))
   have lap (z : Phys) : Δ ψ z = Δ φ (z+x) := by
     simp only [ψ, InnerProductSpace.laplacian_eq_iteratedFDeriv_stdOrthonormalBasis,
       iteratedFDeriv_comp_add_right]
   simp only [lap, ψ, zero_add] at h
-  simp only [convolution_def, mulL, ContinuousLinearMap.mul_apply', K]
+  simp only [convolution_def, mulL, ContinuousLinearMap.mul_apply', greenBareCoulomb]
   let F := fun z : Phys => ‖z‖⁻¹ * (-(Δ φ) (x-z))
   have eqn := integral_neg_eq_self F (volume : Measure Phys)
   have e : (∫ z, F (-z)) = (4*Real.pi)*φ x := by
@@ -113,18 +83,18 @@ private theorem newton_test {φ : Phys → ℝ} (hs : ContDiff ℝ ∞ φ) (hc :
   exact eqn.symm.trans e
 
 /-- A compactly supported part of the Newton kernel and a smooth compact replacement for
-its complement agree in sum with the physical kernel on the specified closed ball. -/
+its complement add up to the Newton kernel on the ball of radius `3R`. -/
 private theorem split_kernel {R : ℝ} (hr : 0 < R) :
     ∃ j W : Phys → ℝ, LocallyIntegrable j volume ∧ tsupport j ⊆ closedBall 0 R ∧
-      ContDiff ℝ ∞ W ∧ HasCompactSupport W ∧ ∀ z ∈ closedBall (0 : Phys) (3*R), j z + W z = K z := by
+      ContDiff ℝ ∞ W ∧ HasCompactSupport W ∧ ∀ z ∈ closedBall (0 : Phys) (3*R), j z + W z = greenBareCoulomb z := by
   let χ : ContDiffBump (0 : Phys) := ⟨R/2,R,half_pos hr,half_lt_self hr⟩
   let β : ContDiffBump (0 : Phys) := ⟨3*R,4*R,by positivity,by linarith⟩
-  let j := fun z : Phys => χ z * K z
-  let W := fun z : Phys => β z * ((1-χ z)*K z)
+  let j := fun z : Phys => χ z * greenBareCoulomb z
+  let W := fun z : Phys => β z * ((1-χ z)*greenBareCoulomb z)
   refine ⟨j,W,?_,?_,?_,β.hasCompactSupport.mul_right,?_⟩
-  · exact (K_loc.integrable_smul_left_of_hasCompactSupport (𝕜 := ℝ) χ.continuous
+  · exact (greenBareCoulomb_locallyIntegrable.integrable_smul_left_of_hasCompactSupport (𝕜 := ℝ) χ.continuous
       χ.hasCompactSupport).locallyIntegrable
-  · exact (tsupport_mul_subset_left (f := (χ : Phys → ℝ)) (g := K)).trans (le_of_eq χ.tsupport_eq)
+  · exact (tsupport_mul_subset_left (f := (χ : Phys → ℝ)) (g := greenBareCoulomb)).trans (le_of_eq χ.tsupport_eq)
   · apply contDiff_iff_contDiffAt.mpr
     intro z
     by_cases hz : z = 0
@@ -160,7 +130,7 @@ private theorem move_lap {φ W : Phys → ℝ} (hs : ContDiff ℝ ∞ φ) (hc : 
 private theorem test_from_split {R : ℝ} (c : Phys) {j W : Phys → ℝ}
     (hj : LocallyIntegrable j volume) (hjs : tsupport j ⊆ closedBall 0 R)
     (hw : ContDiff ℝ ∞ W) (hws : HasCompactSupport W)
-    (split : ∀ z ∈ closedBall (0 : Phys) (3*R), j z + W z = K z)
+    (split : ∀ z ∈ closedBall (0 : Phys) (3*R), j z + W z = greenBareCoulomb z)
     {φ : Phys → ℝ} (hφ : ContDiff ℝ ∞ φ) (hφc : HasCompactSupport φ) (hφb : tsupport φ ⊆ ball c R) :
     ∃ ψ : Phys → ℝ, ContDiff ℝ ∞ ψ ∧ HasCompactSupport ψ ∧ tsupport ψ ⊆ closedBall c (2*R) ∧
       ∀ x ∈ closedBall c (2*R), -(Δ ψ) x + ((fun z => -(Δ W) z) ⋆[mulL, volume] φ) x =
@@ -181,27 +151,28 @@ private theorem test_from_split {R : ℝ} (c : Phys) {j W : Phys → ℝ}
     (isCompact_closedBall c (2*R)).of_isClosed_subset (isClosed_tsupport _) hsup,hsup,?_⟩
   intro x hx
   let A := fun z : Phys => -(Δ φ) z
-  have hA : Continuous A := (weyl_laplacian_smooth hφ).continuous.neg
-  have hAc : HasCompactSupport A := (lap_compact hφc).neg
+  have hA : Continuous A := (contDiff_laplacian hφ).continuous.neg
+  have hAc : HasCompactSupport A := (hasCompactSupport_laplacian hφc).neg
   have hi (g : Phys → ℝ) (hg : LocallyIntegrable g volume) :
       Integrable (fun y => g y * A (x-y)) := hAc.convolutionExists_right mulL hg hA x
   change -(Δ (j ⋆[mulL, volume] φ)) x + _ = _
   rw [weyl_laplacian_convolution hj hφ hφc, ← move_lap hφ hφc hw hws,
     ← congrFun (conv_neg j (Δ φ)) x, ← newton_test hφ hφc x]
-  change (∫ y, j y * A (x-y)) + (∫ y, W y * A (x-y)) = ∫ y, K y * A (x-y)
+  change (∫ y, j y * A (x-y)) + (∫ y, W y * A (x-y)) = ∫ y, greenBareCoulomb y * A (x-y)
   rw [← integral_add (hi j hj) (hi W hw.continuous.locallyIntegrable)]
   apply integral_congr_ae
   filter_upwards with y
   by_cases hy : A (x-y) = 0
   · simp [hy]
-  · have hz := hφb (lap_support (subset_tsupport (Δ φ) (by simpa [A] using hy)))
+  · have hz := hφb (tsupport_laplacian_subset (subset_tsupport (Δ φ) (by simpa [A] using hy)))
     have hd : ‖y‖ ≤ 3*R := calc
       _ = ‖(x-c)-((x-y)-c)‖ := by congr 1; abel
       _ ≤ ‖x-c‖+‖(x-y)-c‖ := norm_sub_le _ _
       _ ≤ _ := by have := mem_closedBall_iff_norm.mp hx; have := mem_ball_iff_norm.mp hz; linarith
     rw [← add_mul, split y (mem_closedBall_zero_iff.mpr hd)]
 
-/-- Adjoint of scalar convolution in physical volume, for an L¹ source and compact smooth tests. -/
+/-- The adjoint of convolution, for an integrable function and a continuous function of compact
+support. -/
 private theorem conv_pair {F φ G : Phys → ℝ} (hf : Integrable F) (hφ : Integrable φ)
     (hg : Continuous G) (hgc : HasCompactSupport G) :
     (∫ x, F x * (G ⋆[mulL, volume] φ) x) =
@@ -231,17 +202,13 @@ private theorem conv_pair {F φ G : Phys → ℝ} (hf : Integrable F) (hφ : Int
       simp only [P, neg_sub]
       ring
 
-private theorem compact_product {f φ : Phys → ℝ}
-    (hf : Continuous f) (hφ : Continuous φ) (hc : HasCompactSupport φ) :
-    Integrable (fun x => f x * φ x) := (hf.mul hφ).integrable_of_hasCompactSupport hc.mul_left
-
 private theorem dir_ibp {f φ : Phys → ℝ} (hf : ContDiff ℝ ∞ f) (hφ : ContDiff ℝ ∞ φ)
     (hc : HasCompactSupport φ) (v : Phys) :
-    (∫ x, f x * D v φ x) = -(∫ x, D v f x * φ x) :=
+    (∫ x, f x * directionalDeriv v φ x) = -(∫ x, directionalDeriv v f x * φ x) :=
   integral_mul_fderiv_eq_neg_fderiv_mul_of_integrable
-    (compact_product (smooth_D hf v).continuous hφ.continuous hc)
-    (compact_product hf.continuous (smooth_D hφ v).continuous (hc.fderiv_apply ℝ v))
-    (compact_product hf.continuous hφ.continuous hc)
+    (isCompactOperator_restrict (CoulombSystems.LocalH1.contDiff_dir hf v).continuous hφ.continuous hc)
+    (isCompactOperator_restrict hf.continuous (CoulombSystems.LocalH1.contDiff_dir hφ v).continuous (hc.fderiv_apply ℝ v))
+    (isCompactOperator_restrict hf.continuous hφ.continuous hc)
     (fun x _ => hf.differentiable (by simp) x) (fun x _ => hφ.differentiable (by simp) x)
 
 theorem lap_ibp {f φ : Phys → ℝ} (hf : ContDiff ℝ ∞ f) (hφ : ContDiff ℝ ∞ φ)
@@ -251,12 +218,11 @@ theorem lap_ibp {f φ : Phys → ℝ} (hf : ContDiff ℝ ∞ f) (hφ : ContDiff 
   rw [integral_finsetSum, integral_finsetSum]
   · apply Finset.sum_congr rfl
     intro i _
-    rw [dir_ibp hf (smooth_D hφ _) (hc.fderiv_apply ℝ _) (b i),
-      dir_ibp (smooth_D hf _) hφ hc (b i), neg_neg]
-  · exact fun i _ => compact_product (smooth_D (smooth_D hf _) _).continuous hφ.continuous hc
-  · exact fun i _ => compact_product hf.continuous (smooth_D (smooth_D hφ _) _).continuous
+    rw [dir_ibp hf (CoulombSystems.LocalH1.contDiff_dir hφ _) (hc.fderiv_apply ℝ _) (b i),
+      dir_ibp (CoulombSystems.LocalH1.contDiff_dir hf _) hφ hc (b i), neg_neg]
+  · exact fun i _ => isCompactOperator_restrict (CoulombSystems.LocalH1.contDiff_dir (CoulombSystems.LocalH1.contDiff_dir hf _) _).continuous hφ.continuous hc
+  · exact fun i _ => isCompactOperator_restrict hf.continuous (CoulombSystems.LocalH1.contDiff_dir (CoulombSystems.LocalH1.contDiff_dir hφ _) _).continuous
       ((hc.fderiv_apply ℝ _).fderiv_apply ℝ _)
-
 
 private theorem L1_mul_test {F k : Phys → ℝ} (hf : Integrable F) (hk : Continuous k)
     (hc : HasCompactSupport k) : Integrable (fun x => F x*k x) := by
@@ -270,7 +236,7 @@ private theorem vanishes_outside {F : Phys → ℝ} {B : Set Phys} (hs : tsuppor
 private theorem harmonic_from_tests {h : Phys → ℝ} (hs : ContDiff ℝ ∞ h) {V : Set Phys}
     (ho : IsOpen V) (ht : ∀ φ : Phys → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ ⊆ V →
       (∫ x, h x * (-(Δ φ) x)) = 0) : ∀ x ∈ V, (Δ h) x = 0 := by
-  have hc := (weyl_laplacian_smooth hs).continuous
+  have hc := (contDiff_laplacian hs).continuous
   have hz := ho.ae_eq_zero_of_integral_contDiff_smul_eq_zero
     (hc.locallyIntegrable.locallyIntegrableOn V) (fun φ hφ hφc hφv => by
       have e := ht φ hφ hφc hφv
@@ -285,10 +251,9 @@ private theorem subball_kernel {U : Set Phys} {f : Phys → ℝ} (hf : LocallyIn
     {c : Phys} {R : ℝ} (hr : 0 < R) (inside : closedBall c (2*R) ⊆ U)
     {j W : Phys → ℝ} (hj : LocallyIntegrable j volume) (hjs : tsupport j ⊆ closedBall 0 R)
     (hw : ContDiff ℝ ∞ W) (hwc : HasCompactSupport W)
-    (split : ∀ z ∈ closedBall (0 : Phys) (3*R), j z + W z = K z) :
+    (split : ∀ z ∈ closedBall (0 : Phys) (3*R), j z + W z = greenBareCoulomb z) :
     ∃ h : Phys → ℝ, ContDiff ℝ ∞ h ∧ h =ᵐ[volume.restrict (ball c R)] f ∧
-      (∀ x ∈ ball c R, (Δ h) x = 0) ∧
-      ∀ x, h x = (∫ y in closedBall c (2*R), f y * (-(Δ W) (y-x))) / (4*Real.pi) := by
+      ∀ x ∈ ball c R, (Δ h) x = 0 := by
   classical
   let B := closedBall c (2*R)
   let V := ball c R
@@ -297,8 +262,8 @@ private theorem subball_kernel {U : Set Phys} {f : Phys → ℝ} (hf : LocallyIn
   have Fi : Integrable F := (integrable_indicator_iff measurableSet_closedBall).mpr
     (hf.integrableOn_compact_subset inside (isCompact_closedBall _ _))
   let G := fun x : Phys => -(Δ W) x
-  have Gs : ContDiff ℝ ∞ G := (weyl_laplacian_smooth hw).neg
-  have Gc : HasCompactSupport G := (lap_compact hwc).neg
+  have Gs : ContDiff ℝ ∞ G := (contDiff_laplacian hw).neg
+  have Gc : HasCompactSupport G := (hasCompactSupport_laplacian hwc).neg
   let g := F ⋆[mulL, volume] (fun z : Phys => G (-z))
   have gs : ContDiff ℝ ∞ g :=
     (Gc.comp_homeomorph (Homeomorph.neg Phys)).contDiff_convolution_right mulL Fi.locallyIntegrable
@@ -315,10 +280,10 @@ private theorem subball_kernel {U : Set Phys} {f : Phys → ℝ} (hf : LocallyIn
     have test_eq (x : Phys) : F x*T x = f x*T x := by
       by_cases hx : x ∈ B
       · rw [show F x = f x from indicator_of_mem hx _]
-      · simp [T, vanishes_outside (lap_support.trans hψb) hx]
+      · simp [T, vanishes_outside (tsupport_laplacian_subset.trans hψb) hx]
     have zero := (weak ψ hψ hψc (hψb.trans inside)).2
-    have intT : Integrable (fun x => F x*T x) := L1_mul_test Fi (weyl_laplacian_smooth hψ).continuous.neg
-      (lap_compact hψc).neg
+    have intT : Integrable (fun x => F x*T x) := L1_mul_test Fi (contDiff_laplacian hψ).continuous.neg
+      (hasCompactSupport_laplacian hψc).neg
     have intA : Integrable (fun x => F x*(G ⋆[mulL, volume] φ) x) := L1_mul_test Fi (hφc.contDiff_convolution_right mulL Gs.continuous.locallyIntegrable hφ).continuous
       (Gc.convolution mulL hφc)
     have e : (∫ x, F x * T x) + (∫ x, F x * (G ⋆[mulL, volume] φ) x) = C * (∫ x, φ x * F x) := by
@@ -343,34 +308,24 @@ private theorem subball_kernel {U : Set Phys} {f : Phys → ℝ} (hf : LocallyIn
       ((hs.continuous.locallyIntegrable.sub Fi.locallyIntegrable).locallyIntegrableOn V)
       (fun φ hφ hφc hφv => by
         simp only [smul_eq_mul, Pi.sub_apply, mul_sub]
-        have i₁ := compact_product hs.continuous hφ.continuous hφc
+        have i₁ := isCompactOperator_restrict hs.continuous hφ.continuous hφc
         have i₂ := L1_mul_test Fi hφ.continuous hφc
         rw [integral_sub (by simpa only [mul_comm] using i₁) (by simpa only [mul_comm] using i₂),
           agree φ hφ hφc hφv, sub_self])
     exact ha.mono fun x hx hmem => sub_eq_zero.mp (hx hmem)
   have aeH : h =ᵐ[volume.restrict V] f := aeHF.trans ((ae_restrict_iff' isOpen_ball.measurableSet).mpr
     (ae_of_all _ fun x hx => indicator_of_mem (sub hx) f))
-  refine ⟨h,hs,aeH,harmonic_from_tests hs isOpen_ball ?_,?_⟩
-  · intro φ hφ hφc hφv
-    rw [← (weak φ hφ hφc (hφv.trans (sub.trans inside))).2]
-    apply integral_congr_ae
-    filter_upwards [(ae_restrict_iff' isOpen_ball.measurableSet).mp aeH] with x hx
-    by_cases hmem : x ∈ V
-    · rw [hx hmem]
-    · simp [vanishes_outside (lap_support.trans hφv) hmem]
-  · intro x
-    apply congrArg (fun t => t / (4*Real.pi))
-    change (∫ y, B.indicator f y * G (-(x-y))) = _
-    rw [← integral_indicator measurableSet_closedBall]
-    apply integral_congr_ae
-    filter_upwards with y
-    dsimp only [B]
-    by_cases hy : y ∈ closedBall c (2*R)
-    · simp only [indicator_of_mem hy, G, neg_sub]
-    · simp only [indicator_of_notMem hy, zero_mul]
+  refine ⟨h,hs,aeH,harmonic_from_tests hs isOpen_ball ?_⟩
+  intro φ hφ hφc hφv
+  rw [← (weak φ hφ hφc (hφv.trans (sub.trans inside))).2]
+  apply integral_congr_ae
+  filter_upwards [(ae_restrict_iff' isOpen_ball.measurableSet).mp aeH] with x hx
+  by_cases hmem : x ∈ V
+  · rw [hx hmem]
+  · simp [vanishes_outside (tsupport_laplacian_subset.trans hφv) hmem]
 
-/-- A weakly harmonic physical L¹-local function has a globally smooth representative on
-every inner ball whose doubled closed ball lies in the weak domain. -/
+/-- A weakly harmonic function agrees almost everywhere on the ball of radius `R` with a smooth
+function that is harmonic there, if the ball of radius `2R` lies in its domain. -/
 theorem weyl_on_subball {U : Set Phys} {f : Phys → ℝ} (hf : LocallyIntegrableOn f U volume)
     (weak : ∀ φ : Phys → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ ⊆ U →
       Integrable (fun x => f x * (-(Δ φ) x)) volume ∧ (∫ x, f x * (-(Δ φ) x)) = 0)
@@ -378,11 +333,10 @@ theorem weyl_on_subball {U : Set Phys} {f : Phys → ℝ} (hf : LocallyIntegrabl
     ∃ h : Phys → ℝ, ContDiff ℝ ∞ h ∧ h =ᵐ[volume.restrict (ball c R)] f ∧
       ∀ x ∈ ball c R, (Δ h) x = 0 := by
   obtain ⟨j,W,hj,hjs,hw,hwc,split⟩ := split_kernel hr
-  obtain ⟨h,hs,ha,hh,_⟩ := subball_kernel hf weak hr inside hj hjs hw hwc split
-  exact ⟨h,hs,ha,hh⟩
+  exact subball_kernel hf weak hr inside hj hjs hw hwc split
 
-/-- Euclidean Weyl regularity on arbitrary open sets of physical three-space, in exactly
-the weak-test and restricted-volume normalization used by the periodic Green representative. -/
+/-- **Weyl's lemma.** A locally integrable weakly harmonic function on an open set agrees almost
+everywhere with a smooth harmonic function. -/
 theorem euclidean_harmonic_weyl (U : Set Phys) (ho : IsOpen U) (f : Phys → ℝ)
     (hf : LocallyIntegrableOn f U volume)
     (weak : ∀ φ : Phys → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ ⊆ U →

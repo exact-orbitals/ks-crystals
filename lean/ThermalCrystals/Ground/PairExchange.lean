@@ -1,54 +1,22 @@
-import ThermalCrystals.Ground.SmearDipoleKernel
-import ThermalCrystals.Ground.PairHardy
-import ThermalCrystals.Ground.GaussianMass
-import ThermalCrystals.SharedCountCalibratedGradientEmbedding
-import ThermalCrystals.SharedCountClassicalInputs
+module
 
-/-!
-# Pair exchange for a radial weight (Prop X)
+public import ThermalCrystals.Ground.SmearDipoleKernel
+public import ThermalCrystals.Ground.PairHardy
+public import ThermalCrystals.Ground.GaussianMass
+public import ThermalCrystals.CountCalibratedGradientEmbedding
+public import ThermalCrystals.GreenFunctionSplit
 
-Proposition X: for a nonnegative chart weight `ω` that is nonincreasing in `‖x‖` and
-vanishes outside the ball of radius `R`,
+/-! A nonnegative radial nonincreasing chart weight gives an integrable nonnegative total dipole
+pair contribution by exchanging the tag and spectator. -/
 
-  `∫ ω(x) 𝒫(x) dx ≥ 0`,   `𝒫(x) = ⟨F(x), Σ_k 1_{d_k < ρ} (1/d_k - x·(x - y_k)/d_k³) F(x)⟩`,
-
-and the integrand is integrable (`pair_exchange`). Here `F(x)` is the tagged column at the torus
-point of the chart point `x` about the centre `c`, and `d_k` is the distance from the tag to the
-nearest image of spectator `k`. The chart condition is `2 (ρ + R) ≤ greenInjectivityRadius S`.
-
-* Definitions `dipolePairWeight`, `dipolePairForm`,
-  `GroundCell.dipolePairDensity`.
-* `abs_dipolePole_le`: `|dipolePole ρ x w| ≤ (1 + ‖x‖)(1 + 1/‖w‖²)` for `‖w‖ < ρ` and `0`
-  otherwise, the hypothesis of `pair_hardy_of_abs_le`.
-* `measurable_of_norm_antitone`: a weight that is nonincreasing in the norm is Borel (it is an
-  antitone function of the norm), so `pair_exchange` needs no measurability hypothesis.
-* `pair_exchange_gauss_cutoff`: the weight `gaussKernel r x * χ₀ ((a/24)⁻¹ • x)` of `frequency_derivative_lower`.
-
-Route. A measurable chart `L` inverts the projection on the closed ball of radius `ρ + R` about
-`c` (`BlobBudget.windowGate_lift`), and a second chart `L₀` on the closed ball of radius `ρ` about
-`0` describes the periodized pole. The chart weight becomes the cell function
-`chartWeight t = 1_V(t) wt(L t - c)` and the pair function on the cell is
-`pairFun t s = chartWeight t · greenPeriodize S (dipolePole ρ (L t - c)) (t - s)`. Since the
-projection carries the volume of the chart ball to the cell measure on its image
-(`map_greenProjection_closedBall`), `∫ wt 𝒫` is the cell integral of the pair function against the
-column density. The column law of `PairHardy.lean`, applied to the positive and negative parts
-(both finite by pair Hardy), turns it into `N Σ_k ∫ pairFun(x_tag, x_k) dP_Γ`. Exchanging the tag
-with spectator `k` (`GroundCell.lintegral_configurationLaw_perm`) gives
-`2 ∫ pairFun(x_tag, x_k) = ∫ (pairFun(x_tag, x_k) + pairFun(x_k, x_tag))`. Pointwise, both particles
-lie in the chart about `c`, the spectator's chart coordinate is `x - w` with `w` the short image of
-the pair difference, and
-`ω(x)(1/d - x·w/d³) + ω(x - w)(1/d + (x - w)·w/d³) = (ω(x) d² + (ω(x - w) - ω(x)) x·w)/d³ ≥ 0`
-by `2 x·w = |x|² - |x - w|² + d²` and the monotonicity of `ω`.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric Filter Topology Function
 open scoped ENNReal InnerProductSpace ContDiff
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 variable {Λ : Lattice}
 
@@ -69,7 +37,7 @@ def dipolePairForm (S : Lattice) {n : ℕ} (ρ : ℝ) (x : Phys) (z : Cell)
     (v : ColumnSpace S n) : ℝ :=
   ∫ p, dipolePairWeight S ρ x z p.2.2 * ‖v p‖ ^ 2 ∂columnMeasure S n
 
-/-- `𝒫(x)` of (R′) at the chart point `x` about the centre `c`. -/
+/-- `𝒫(x)` at the chart point `x` about the centre `c`. -/
 def GroundCell.dipolePairDensity (E : GroundCell M l hl) (c : Phys) (ρ : ℝ) (x : Phys) : ℝ :=
   dipolePairForm (Λ.supercell l hl) ρ x (greenProjection (Λ.supercell l hl) (c + x))
     (E.column (greenProjection (Λ.supercell l hl) (c + x)))
@@ -122,8 +90,7 @@ theorem measurable_dipolePole_apply (ρ : ℝ) (x : Phys) : Measurable (dipolePo
     ((measurable_const : Measurable fun _ : Phys => x).prodMk measurable_id)
   exact h
 
-/-- **Domination of the pole**, in the form `pair_hardy_of_abs_le` takes:
-`|dipolePole ρ x w| ≤ (1 + ‖x‖)(1 + 1/‖w‖²)` for `‖w‖ < ρ`, and `0` otherwise. -/
+/-- The truncated dipole pole is dominated by (1 + ‖x‖)(1 + 1/‖w‖²) on ‖w‖ < ρ. -/
 theorem abs_dipolePole_le (ρ : ℝ) (x w : Phys) :
     |dipolePole ρ x w| ≤ if ‖w‖ < ρ then (1 + ‖x‖) * (1 + 1 / ‖w‖ ^ 2) else 0 := by
   unfold dipolePole
@@ -152,26 +119,7 @@ theorem abs_dipolePole_le (ρ : ℝ) (x w : Phys) :
         _ ≤ (1 + ‖x‖) * (1 + 1 / ‖w‖ ^ 2) := by nlinarith [norm_nonneg x]
   · simp
 
-section Cell
-
-variable {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
-
-end Cell
-
 /-! ## Charts and the pair function on the cell -/
-
-private theorem pairProj_sub (S : Lattice) (x y : Phys) :
-    greenProjection S (x - y) = greenProjection S x - greenProjection S y := by
-  funext i
-  simp only [greenProjection, Lattice.lift, id, Pi.sub_apply]
-  rw [← AddCircle.coe_sub]
-  congr 1
-  simp [Matrix.mulVec, dotProduct, Finset.sum_sub_distrib, mul_sub]
-
-private theorem pairProj_neg (S : Lattice) (w : Phys) :
-    greenProjection S (-w) = -greenProjection S w := by
-  have h0 : greenProjection S 0 = 0 := by simpa using pairProj_sub S 0 0
-  rw [← zero_sub, pairProj_sub, h0, zero_sub]
 
 /-- The periodization of a kernel that vanishes outside the ball of radius `r` is read off a chart
 `L₀` of that ball. -/
@@ -360,12 +308,12 @@ private theorem pairFun_add_swap_nonneg_of (hc : PairChart S c r ρ L L₀) (hr 
   · obtain ⟨w, hw0, hwproj⟩ := hθ
     have hwρ : ‖w‖ ≤ ρ := mem_closedBall_zero_iff.mp hw0
     have hmw : -w ∈ closedBall (0 : Phys) ρ := mem_closedBall_zero_iff.mpr (by rwa [norm_neg])
-    have hst : greenProjection S (-w) = s - t := by rw [pairProj_neg, hwproj, neg_sub]
+    have hst : greenProjection S (-w) = s - t := by rw [greenProjection_neg, hwproj, neg_sub]
     have hy : L t - w ∈ closedBall c r := by
       rw [mem_closedBall, dist_eq_norm, show L t - w - c = (L t - c) - w by abel]
       linarith [norm_sub_le (L t - c) w]
     have hproj_s : greenProjection S (L t - w) = s := by
-      rw [pairProj_sub, hproj_t, hwproj, sub_sub_cancel]
+      rw [greenProjection_sub, hproj_t, hwproj, sub_sub_cancel]
     have hsV : s ∈ greenProjection S '' closedBall c r := ⟨_, hy, hproj_s⟩
     have hLs : L s = L t - w := by rw [← hproj_s]; exact hc.left _ hy
     have hm1 : t - s ∈ greenProjection S '' closedBall 0 ρ := ⟨w, hw0, hwproj⟩
@@ -380,7 +328,7 @@ private theorem pairFun_add_swap_nonneg_of (hc : PairChart S c r ρ L L₀) (hr 
       have hmw : -w ∈ closedBall (0 : Phys) ρ := by
         rw [mem_closedBall_zero_iff, norm_neg]
         exact mem_closedBall_zero_iff.mp hw0
-      exact hθ ⟨-w, hmw, by rw [pairProj_neg, hwproj, neg_sub]⟩
+      exact hθ ⟨-w, hmw, by rw [greenProjection_neg, hwproj, neg_sub]⟩
     simp only [indicator_of_notMem hθ, indicator_of_notMem hθ', mul_zero, add_zero, le_refl]
 
 /-- **The symmetrized pair function is nonnegative**: both particles lie in the chart about `c`
@@ -409,7 +357,7 @@ private theorem pairExchange_lintegral_ofReal (E : GroundCell M l hl)
         ENNReal.ofReal (g zp.1 zp.2.2.2 * ‖E.columnFun zp.1 zp.2‖ ^ 2)
         ∂((cellMeasure (Λ.supercell l hl)).prod
           (columnMeasure (Λ.supercell l hl) (spectators M l))) =
-      ((M.q * l ^ 3 : ℕ) : ℝ≥0∞) * ∫⁻ c, ENNReal.ofReal (g (c (tagSlot (particles_succ M hl))).1
+      ((M.q * l ^ 3 : ℕ) : ℝ≥0∞) * ∫⁻ c, ENNReal.ofReal (g (c (tagIndex (particles_succ M hl))).1
         (fun k => c (Fin.cast (particles_succ M hl).symm k.succ))) ∂E.configurationLaw := by
   have harg : Measurable fun zp : Cell × ColumnIndex (spectators M l) => (zp.1, zp.2.2.2) := by
     fun_prop
@@ -435,12 +383,12 @@ private theorem pairExchange_integral_columnFun (E : GroundCell M l hl)
     Integrable (fun zp : Cell × ColumnIndex (spectators M l) =>
         g zp.1 zp.2.2.2 * ‖E.columnFun zp.1 zp.2‖ ^ 2)
       ((cellMeasure (Λ.supercell l hl)).prod (columnMeasure (Λ.supercell l hl) (spectators M l))) ∧
-    Integrable (fun c => g (c (tagSlot (particles_succ M hl))).1
+    Integrable (fun c => g (c (tagIndex (particles_succ M hl))).1
         (fun k => c (Fin.cast (particles_succ M hl).symm k.succ))) E.configurationLaw ∧
     ∫ zp, g zp.1 zp.2.2.2 * ‖E.columnFun zp.1 zp.2‖ ^ 2
         ∂((cellMeasure (Λ.supercell l hl)).prod
           (columnMeasure (Λ.supercell l hl) (spectators M l))) =
-      ((M.q * l ^ 3 : ℕ) : ℝ) * ∫ c, g (c (tagSlot (particles_succ M hl))).1
+      ((M.q * l ^ 3 : ℕ) : ℝ) * ∫ c, g (c (tagIndex (particles_succ M hl))).1
         (fun k => c (Fin.cast (particles_succ M hl).symm k.succ)) ∂E.configurationLaw := by
   have harg : Measurable fun zp : Cell × ColumnIndex (spectators M l) => (zp.1, zp.2.2.2) := by
     fun_prop
@@ -448,12 +396,12 @@ private theorem pairExchange_integral_columnFun (E : GroundCell M l hl)
   have hGm : Measurable fun zp : Cell × ColumnIndex (spectators M l) =>
       g zp.1 zp.2.2.2 * ‖E.columnFun zp.1 zp.2‖ ^ 2 := hGm0
   have hπ : Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
-      ((c (tagSlot (particles_succ M hl))).1,
+      ((c (tagIndex (particles_succ M hl))).1,
         fun k : Fin (spectators M l) => c (Fin.cast (particles_succ M hl).symm k.succ)) := by
     fun_prop
   have hPm0 := hg.comp hπ
   have hPm : Measurable fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 =>
-      g (c (tagSlot (particles_succ M hl))).1
+      g (c (tagIndex (particles_succ M hl))).1
         (fun k => c (Fin.cast (particles_succ M hl).symm k.succ)) := hPm0
   have habs := pairExchange_lintegral_ofReal E (g := fun z q => |g z q|)
     (continuous_abs.measurable.comp hg)
@@ -470,13 +418,13 @@ private theorem pairExchange_integral_columnFun (E : GroundCell M l hl)
     ⟨hGm.aestronglyMeasurable, hGfin⟩
   have hN0 : ((M.q * l ^ 3 : ℕ) : ℝ≥0∞) ≠ 0 :=
     Nat.cast_ne_zero.mpr (by rw [particles_succ M hl]; exact Nat.succ_ne_zero _)
-  have hPfin : ∫⁻ c, ENNReal.ofReal |g (c (tagSlot (particles_succ M hl))).1
+  have hPfin : ∫⁻ c, ENNReal.ofReal |g (c (tagIndex (particles_succ M hl))).1
       (fun k => c (Fin.cast (particles_succ M hl).symm k.succ))| ∂E.configurationLaw < ⊤ := by
     refine ENNReal.lt_top_of_mul_ne_top_right ?_ hN0
     rw [← habs]
     refine ne_of_lt (lt_of_eq_of_lt (lintegral_congr fun zp => ?_) hGfin)
     rw [Real.eNorm_eq_ofReal_abs, abs_mul, abs_pow, abs_norm]
-  have hPint : Integrable (fun c => g (c (tagSlot (particles_succ M hl))).1
+  have hPint : Integrable (fun c => g (c (tagIndex (particles_succ M hl))).1
       (fun k => c (Fin.cast (particles_succ M hl).symm k.succ))) E.configurationLaw := by
     refine ⟨hPm.aestronglyMeasurable, ?_⟩
     simpa only [HasFiniteIntegral, Real.eNorm_eq_ofReal_abs] using hPfin
@@ -489,9 +437,8 @@ private theorem pairExchange_integral_columnFun (E : GroundCell M l hl)
   rw [hpos, hneg, ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_natCast]
   ring
 
-/-- **Tag exchange.** For a pair function whose symmetrization is nonnegative, the ground average
-of `Φ(x_i, x_j)` is nonnegative: the ground law is invariant under the transposition of `i` and
-`j` (`GroundCell.lintegral_configurationLaw_perm`). -/
+/-- If the symmetrization of a pair function is nonnegative, its ground expectation for distinct
+particle labels is nonnegative by permutation invariance. -/
 private theorem pairExchange_integral_nonneg (E : GroundCell M l hl) (i j : Fin (M.q * l ^ 3))
     {Φ : Cell → Cell → ℝ} (hΦ : Measurable fun ab : Cell × Cell => Φ ab.1 ab.2)
     (hint : Integrable (fun c : Fin (M.q * l ^ 3) → Cell × Fin 2 => Φ (c i).1 (c j).1)
@@ -661,14 +608,14 @@ private theorem pairExchange_of_cell (E : GroundCell M l hl)
       fun y => cellPairDensity E c r ρ L wt (greenProjection (Λ.supercell l hl) y)) c,
       integral_indicator measurableSet_closedBall, ← integral_map hproj hΨm, hmap,
       setIntegral_eq_integral_of_forall_compl_eq_zero
-        (s := radialCoreBall (Λ.supercell l hl) c r) fun z hz => cellPairDensity_eq_zero E hz]
+        (s := torusBall (Λ.supercell l hl) c r) fun z hz => cellPairDensity_eq_zero E hz]
     exact hnn
 
 end Ground
 
-/-! ## Prop X -/
+/-! ## The exchange inequality -/
 
-/-- **Prop X (pair exchange).** For a nonnegative weight `wt` on the chart that
+/-- **Pair exchange.** For a nonnegative weight `wt` on the chart that
 is nonincreasing in the norm and vanishes outside the ball of radius `R`, with
 `2 (ρ + R) ≤ greenInjectivityRadius S`, the weighted dipole pair density is integrable and its
 integral is nonnegative. The weight is not assumed measurable: it is a monotone function of the
@@ -683,18 +630,19 @@ theorem pair_exchange {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : Ground
   have hw : RadialWeight wt R := ⟨hwt0, hanti, hzero⟩
   have hwm : Measurable wt := measurable_of_norm_antitone hanti
   have hpos := (greenInjectivityRadius_spec (Λ.supercell l hl)).1
-  obtain ⟨hV, L, hLm, hleft, hright⟩ := BlobBudget.windowGate_lift (Λ.supercell l hl) c
+  obtain ⟨hV, L, hLm, hleft, hright⟩ := Crowding.windowCutoff_lift (Λ.supercell l hl) c
     (R := ρ + R) (by linarith) (by linarith)
-  obtain ⟨hV₀, L₀, hL₀m, hleft₀, -⟩ := BlobBudget.windowGate_lift (Λ.supercell l hl) 0
+  obtain ⟨hV₀, L₀, hL₀m, hleft₀, -⟩ := Crowding.windowCutoff_lift (Λ.supercell l hl) 0
     (R := ρ) hρ.le (by linarith)
   have hc : PairChart (Λ.supercell l hl) c (ρ + R) ρ L L₀ :=
     ⟨hLm, hL₀m, hV, hV₀, hleft, hright, hleft₀⟩
   obtain ⟨hint, hnn⟩ := cellPairDensity_integrable_nonneg E hc (by linarith) le_rfl hw hwm
   exact pairExchange_of_cell E hc (by linarith) hw hint hnn
 
-/-- **Prop X for the weight of `frequency_derivative_lower`**: `wt x = gaussKernel r x * χ₀ ((a/24)⁻¹ • x)` for a
-cutoff profile `χ₀` that is nonincreasing in the norm and vanishes outside the unit ball (the
-fields `antitone` and `zero` of a chart cutoff of radius `1`). -/
+/-- **Pair exchange for the weight of `frequency_derivative_lower`**:
+`wt x = gaussKernel r x * χ₀ ((a/24)⁻¹ • x)` for a cutoff profile `χ₀` that is nonincreasing in the
+norm and vanishes outside the unit ball (the fields `antitone` and `zero` of a chart cutoff of
+radius `1`). -/
 theorem pair_exchange_gauss_cutoff {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl) (c : Phys) {ρ a : ℝ} (hρ : 0 < ρ) (ha : 0 < a)
     (hinj : 2 * (ρ + a / 24) ≤ greenInjectivityRadius (Λ.supercell l hl)) (r : ℝ)

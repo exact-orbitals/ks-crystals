@@ -1,25 +1,17 @@
-import ThermalCrystals.Ground.TaggedColumn
+module
 
-/-!
-# The graph equation on the tagged column
+public import ThermalCrystals.Ground.TaggedColumn
 
-The physical eigen equation of every weighted ground level, read with the tag split off:
-for almost every tag position `x` in the supercell, the slice `ψ_k((x, ·), ·)` of the level
-satisfies `(Kψ_k)((x,σ),q) + V((x,σ),q) ψ_k((x,σ),q) = E₀ ψ_k((x,σ),q)` for almost every tag spin
-and spectator configuration, with the common ground energy `E₀` of the ensemble. Here `K` is
-the physical Fourier kinetic operator `sectorKinOp` and `V` the conducting-Ewald Coulomb energy
-of the actual `GibbsCell` eigensystem. This is the slice form of the tagged equation; its kinetic operator still acts
-on all electrons, and the tag/spectator split of `K` is in `TagKinetic.lean`.
--/
+/-! The eigenvalue equation at the common ground energy holds on almost every one-tag slice. -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 

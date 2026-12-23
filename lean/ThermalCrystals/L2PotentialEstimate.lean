@@ -1,23 +1,19 @@
-import ThermalCrystals.Defs
+module
 
-/-! An arbitrarily small L² remainder and a bounded simple approximation give the
-absolute quadratic form estimate used on the physical Bloch domain. -/
-noncomputable section
+public import ThermalCrystals.Defs
+public import ThermalCrystals.L2Norm
+
+/-! A potential in `L²` is form bounded by the squared `L⁴` norm with an arbitrarily small
+constant, up to a multiple of the squared `L²` norm. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Filter Set
 open scoped NNReal ENNReal
 namespace ThermalCrystals
 
-private lemma holder_four_four_two : ENNReal.HolderTriple 4 4 2 := by
-  constructor
-  have h4 : ((4⁻¹ : ℝ≥0) : ℝ≥0∞) = (4 : ℝ≥0∞)⁻¹ :=
-    ENNReal.coe_inv (by norm_num : (4 : ℝ≥0) ≠ 0)
-  rw [← h4, ← ENNReal.coe_inv_two, ← ENNReal.coe_add]
-  congr 1
-  norm_num
-
 private theorem memLp_sq_norm_four {f : Cell → ℂ} (hf : MemLp f 4 μcell) :
     MemLp (fun x => ‖f x‖^2) 2 μcell := by
-  let := holder_four_four_two
+  let := holderTriple_four_four_two
   simpa only [pow_two] using (hf.norm.fun_mul hf.norm : MemLp (fun x => ‖f x‖ * ‖f x‖) 2 μcell)
 
 private theorem holder_abs_sq {v : Cell → ℝ} {f : Cell → ℂ}
@@ -39,8 +35,8 @@ private theorem holder_abs_sq {v : Cell → ℝ} {f : Cell → ℂ}
   rw [powers _ (integral_nonneg fun x => by positivity)]
   simpa only [one_div, Real.rpow_ofNat, e] using h
 
-/-- Every L² cell potential splits into a bounded part and an arbitrarily small multiplier
-of the squared L⁴ norm. The constant is chosen before the orbital. -/
+/-- For `v ∈ L²` and `δ > 0` there is `M` with `∫ |v| |f|² ≤ δ ‖f‖₄² + M ‖f‖₂²` for all `f`. The
+potential is split into a bounded part and a part with small `L²` norm. -/
 theorem l2_potential_epsilon {v : Cell → ℝ} (hv : MemLp v 2 μcell) {δ : ℝ} (hδ : 0 < δ) :
     ∃ M ≥ (0:ℝ), ∀ {f : Cell → ℂ}, MemLp f 2 μcell → MemLp f 4 μcell →
       Integrable (fun x => |v x| * ‖f x‖^2) μcell ∧

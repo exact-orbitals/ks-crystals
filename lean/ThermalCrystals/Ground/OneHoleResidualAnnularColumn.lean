@@ -1,21 +1,22 @@
-import ThermalCrystals.Ground.OneHoleResidualSpectatorGraph
-import ThermalCrystals.Ground.OneHoleFrozenForm
+module
+
+public import ThermalCrystals.Ground.OneHoleResidualSpectatorGraph
+public import ThermalCrystals.Ground.OneHoleHeldForm
 
 /-! # A column in the fixed-cell Kato graph from its kinetic action
 
-A square-summable kinetic column controls multiplication by the frozen
-potential, including all ensemble and tag-spin slices. The relative bound
+A square-summable kinetic column controls multiplication by the
+held potential, including all ensemble and tag-spin slices. The relative bound
 here uses the Kato constant of the given cell.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary Transport GibbsNonvacuity
-open private exists_oneHoleColumn_of_slices from ThermalCrystals.Ground.OneHoleFrozenForm
+open Interacting Transport GibbsNonvacuity
 
 private theorem residual_quarter_sq {x y z b : ℝ} (hx : 0 ≤ x)
     (h : x ≤ 1 / 4 * y + b * z) :
@@ -54,7 +55,6 @@ theorem oneHoleResidual_graph_of_kinetic {S : Lattice} {n : ℕ} {V : ConfigPot 
     intro a σ
     filter_upwards [columnSlice_ae u a σ, columnSlice_ae w a σ,
       potMul_ae (columnSlice u a σ) (K.memLp _ (h₂ a σ))] with q hu hv hp
-    change w (a, σ, q) = (V q : ℂ) * u (a, σ, q)
     rw [← hv, hw, ← hu]
     exact hp
   · refine hasSum_le (fun a => ?_) (hasSum_norm_sq_columnSlice w) major
@@ -70,6 +70,6 @@ theorem oneHoleResidual_graph_of_kinetic {S : Lattice} {n : ℕ} {V : ConfigPot 
       (kin a σ).choose_spec
     change columnSlice (v + w - (e : ℂ) • u) a σ =
       sectorKinOp S (columnSlice u a σ) (h₂ a σ) + f a σ - (e : ℂ) • columnSlice u a σ
-    rw [sub, oneHoleSlice_add, oneHoleSlice_smul, hw, he]
+    rw [sub, oneHoleSlice_add, columnSlice_smul_complex, hw, he]
 
 end ThermalCrystals.Ground

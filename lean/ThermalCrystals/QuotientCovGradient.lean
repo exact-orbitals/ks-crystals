@@ -1,23 +1,28 @@
-import ThermalCrystals.Uniqueness.KatoH1
-import ThermalCrystals.Uniqueness.SpectralEnergy
+module
+
+public import ThermalCrystals.Uniqueness.KatoPolynomial
+public import ThermalCrystals.LatticeSums
+public import ThermalCrystals.Uniqueness.FourierApprox
+public import ThermalCrystals.Uniqueness.Fatou
+public import ThermalCrystals.Uniqueness.SpectralEnergy
+public import ThermalCrystals.FDSpectralTail
+public import ThermalCrystals.FourierCoefficients
 
 /-!
-# The covariant derivative on the periodic H¹ cell
+# The covariant derivative of a periodic H¹ function
 
-In reduced coordinates the physical multiplier in
-direction i is i times the i-th component of 2π A⁻ᵀ(n+κ). The inner products
-below use normalized Haar measure and conjugate the first argument.
--/
+In reduced coordinates the derivative `∂_i + i k_i` multiplies the Fourier coefficient at `n` by
+`i` times the `i`-th component of `2π A⁻ᵀ(n+κ)`. -/
 
 open MeasureTheory Filter Topology Complex
 open scoped ENNReal ComplexConjugate InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Quotient
 
 private lemma grad_coeff_summable (L : Lattice) (κ : Fin 3 → ℝ)
     {f : Cell → ℂ} (hf : MemH1 f) (i : Fin 3) :
     Summable (fun n => (L.momentum κ n i)^2 * ‖coeff f n‖^2) := by
-  have h := (Uniqueness.hasSum_kinetic_norm_sq L κ hf).summable.mul_left 2
+  have h := (FDSpectralTail.kinetic_fourier_hasSum L κ hf).summable.mul_left 2
   refine Summable.of_nonneg_of_le (fun n => by positivity) (fun n => ?_) h
   have hi := Finset.single_le_sum (s := Finset.univ)
     (f := fun k => (L.momentum κ n k)^2) (fun _ _ => sq_nonneg _) (Finset.mem_univ i)
@@ -25,7 +30,7 @@ private lemma grad_coeff_summable (L : Lattice) (κ : Fin 3 → ℝ)
   unfold Lattice.kin
   linarith
 
-/-- The physical Cartesian component of (∇ + ik)f in cell L². -/
+/-- The component `i` of `(∇ + ik) f`, as an element of `L²`. -/
 def covGrad (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ} (hf : MemH1 f) (i : Fin 3) :
     Lp ℂ 2 μcell :=
   (UnitAddTorus.mFourierBasis (d := Fin 3)).repr.symm
@@ -39,7 +44,7 @@ theorem coeff_covGrad (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ}
     coeff (covGrad L κ hf i) n = (I * (L.momentum κ n i : ℂ)) * coeff f n := by
   rw [coeff_coeFn_eq_repr, covGrad, LinearIsometryEquiv.apply_symm_apply]
 
-/-- Plancherel's sesquilinear identity on the normalized cell. -/
+/-- Parseval's identity for the inner product of two functions. -/
 theorem hasSum_coeff_pair {f g : Cell → ℂ} (hf : MemLp f 2 μcell) (hg : MemLp g 2 μcell) :
     HasSum (fun n => conj (coeff f n) * coeff g n) (inner2 f g) := by
   let F := cellToLp hf
@@ -59,8 +64,8 @@ theorem hasSum_coeff_pair {f g : Cell → ℂ} (hf : MemLp f 2 μcell) (hg : Mem
     coeff_congr_ae (show (G : Cell → ℂ) =ᵐ[μcell] g from hg.coeFn_toLp)]
 
 set_option maxHeartbeats 1000000 in
-/-- The Fourier kinetic form equals half the sum of actual covariant-gradient integrals,
-including for mixed complex H¹ test pairs and arbitrary reduced quasi-momentum. -/
+/-- The kinetic form is half the sum of the inner products of the covariant derivatives, at every
+quasi-momentum. -/
 theorem kinForm_eq_covGrad (L : Lattice) (κ : Fin 3 → ℝ) {f g : Cell → ℂ}
     (hf : MemH1 f) (hg : MemH1 g) :
     kinForm L κ f g = (1/2 : ℂ) * ∑ i, inner2 (covGrad L κ hf i) (covGrad L κ hg i) := by
@@ -79,19 +84,7 @@ theorem kinForm_eq_covGrad (L : Lattice) (κ : Fin 3 → ℝ) {f g : Cell → �
   ring_nf
   simp
 
-/-- Integration by parts for weak covariant derivatives, with the Bloch term on both
-sides and the first slot of the pairing conjugated. -/
-theorem covGrad_integration_by_parts (L : Lattice) (κ : Fin 3 → ℝ) {f g : Cell → ℂ}
-    (hf : MemH1 f) (hg : MemH1 g) (i : Fin 3) :
-    inner2 (covGrad L κ hf i) g = - inner2 f (covGrad L κ hg i) := by
-  rw [← (hasSum_coeff_pair (Lp.memLp (covGrad L κ hf i)) hg.1).tsum_eq,
-    ← (hasSum_coeff_pair hf.1 (Lp.memLp (covGrad L κ hg i))).tsum_eq, ← tsum_neg]
-  apply tsum_congr
-  intro n
-  simp only [coeff_covGrad, map_mul, Complex.conj_I, Complex.conj_ofReal]
-  ring
-
-/-- Equality of all Fourier coefficients determines the covariant derivative's L² class. -/
+/-- The covariant derivative is determined by its Fourier coefficients. -/
 theorem covGrad_eq_of_coeff (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ}
     (hf : MemH1 f) (i : Fin 3) (d : Lp ℂ 2 μcell)
     (hd : ∀ n, coeff d n = (I * (L.momentum κ n i : ℂ)) * coeff f n) :
@@ -101,7 +94,8 @@ theorem covGrad_eq_of_coeff (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ
   funext n
   rw [← coeff_coeFn_eq_repr, ← coeff_coeFn_eq_repr, coeff_covGrad, hd]
 
-/-- Recover Fourier H¹ from square summability of the physical derivatives. -/
+/-- A function in `L²` is in H¹ if its Fourier coefficients, multiplied by each component of the
+momentum, are square summable. -/
 theorem memH1_of_summable_gradient_sq (L : Lattice) {f : Cell → ℂ}
     (hf : MemLp f 2 μcell)
     (hs : ∀ i : Fin 3, Summable fun n : Fin 3 → ℤ => (L.momentum 0 n i)^2 * ‖coeff f n‖^2) :
@@ -121,8 +115,7 @@ theorem memH1_of_summable_gradient_sq (L : Lattice) {f : Cell → ℂ}
   rw [← div_eq_inv_mul, le_div_iff₀ hc]
   nlinarith only [mul_le_mul_of_nonneg_right hlow (sq_nonneg ‖coeff f n‖)]
 
-/-- When an L² representative has three weak derivative classes with the physical
-Fourier symbols, it belongs to the project's precisely weighted H¹ space. -/
+/-- A function in `L²` is in H¹ if it has three weak partial derivatives in `L²`. -/
 theorem memH1_of_gradient_coeff (L : Lattice) {f : Cell → ℂ}
     (hf : MemLp f 2 μcell) (d : Fin 3 → Lp ℂ 2 μcell)
     (hd : ∀ i n, coeff (d i) n = (I * (L.momentum 0 n i : ℂ)) * coeff f n) :
@@ -132,7 +125,7 @@ theorem memH1_of_gradient_coeff (L : Lattice) {f : Cell → ℂ}
   simpa only [hd, norm_mul, norm_I, one_mul, Complex.norm_real, Real.norm_eq_abs,
     mul_pow, sq_abs] using (parseval (Lp.memLp (d i))).summable
 
-/-- The Bloch connection shifts the ordinary physical derivative by the constant ik. -/
+/-- The covariant derivative is the ordinary derivative plus a constant times the function. -/
 theorem covGrad_eq_zero_add (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ}
     (hf : MemH1 f) (i : Fin 3) :
     covGrad L κ hf i = covGrad L 0 hf i + (I * (L.momentum κ 0 i : ℂ)) • hf.1.toLp f := by
@@ -149,19 +142,12 @@ theorem covGrad_eq_zero_add (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ
     simp only [hx, hs, Pi.add_apply, Pi.smul_apply, hx']
   rw [coeff_congr_ae hraw n]
   change coeff ((covGrad L 0 hf i : Cell → ℂ) + (I * (L.momentum κ 0 i : ℂ)) • f) n = _
-  rw [coeff_add (Lp.memLp _) (hf.1.const_smul _), coeff_smul hf.1, coeff_covGrad]
+  rw [coeff_add (Lp.memLp _) (hf.1.const_smul _), coeff_smul, coeff_covGrad]
   conv_rhs => rw [hadd]
   simp only [Pi.add_apply, Complex.ofReal_add]
   ring
 
-/-- Fourier coefficients of complex conjugation have the opposite frequency. -/
-theorem coeff_conj (f : Cell → ℂ) (n : Fin 3 → ℤ) :
-    coeff (fun x => conj (f x)) n = conj (coeff f (-n)) := by
-  unfold coeff
-  rw [← integral_conj]
-  simp only [neg_neg, map_mul, UnitAddTorus.mFourier_neg]
-
-/-- A real ground orbital has real ordinary weak derivatives. -/
+/-- The weak derivatives of a real function are real. -/
 theorem covGrad_zero_conj_ae (L : Lattice) {f : Cell → ℂ} (hf : MemH1 f)
     (hreal : (fun x => conj (f x)) =ᵐ[μcell] f) (i : Fin 3) :
     (fun x => conj (covGrad L 0 hf i x)) =ᵐ[μcell] covGrad L 0 hf i := by

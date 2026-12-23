@@ -1,24 +1,26 @@
-import ThermalCrystals.Ground.OneHoleChartObservable
-import ThermalCrystals.Ground.OneHoleChartCountMoment
+module
+
+public import ThermalCrystals.Ground.OneHoleChartObservable
+public import ThermalCrystals.Ground.OneHoleChartCountMoment
 
 /-! # Count-weighted chart mass at field exponent zero -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary Transport
+open Interacting Transport
 
-/-- Separate two squared-power costs in a masked chart. Measurability is only
-needed for the second weight, which in the application is the smooth count. -/
+/-- The mixed weighted mass of a masked chart is controlled by the sum of the two squared-weight
+moments. -/
 theorem oneHole_chart_mixed_mass_le_squares {Λ : Lattice} {M : NeutralMotif Λ}
     {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl) (c : Phys) (width R : ℝ)
     (f s : ColumnIndex (spectators M l) → ℝ) (hs : Measurable s) :
     let S := Λ.supercell l hl
     let n := spectators M l
-    let mask := oneHoleSmoothMask S n (cellPoint S c) width
+    let mask := oneHoleSmoothMask S n (reducePosition S c) width
     let mass (w : ColumnIndex n → ℝ) :=
       ∫⁻ x in ball (0 : Phys) R, ∫⁻ p,
         ENNReal.ofReal (w p) * ENNReal.ofReal (‖mask (E.chartColumn c x) p‖ ^ 2) ∂columnMeasure S n
@@ -27,14 +29,14 @@ theorem oneHole_chart_mixed_mass_le_squares {Λ : Lattice} {M : NeutralMotif Λ}
   let J (x : Phys) (p : ColumnIndex n) :=
     ENNReal.ofReal (‖mask (E.chartColumn c x) p‖ ^ 2)
   let JR (x : Phys) (p : ColumnIndex n) :=
-    ENNReal.ofReal (‖(oneHoleSmoothSymbol (cellPoint S c) width n p : ℂ) *
+    ENNReal.ofReal (‖(oneHoleSmoothSymbol (reducePosition S c) width n p : ℂ) *
       E.columnFun (greenProjection S (c+x)) p‖ ^ 2)
   have hCol := (measurePreserving_add_left (volume : Measure Phys) c).quasiMeasurePreserving.ae
     (ae_greenProjection_of_ae_cellMeasure S E.ae_column_eq_columnFun)
   have j_eq : ∀ᵐ x ∂(volume : Measure Phys), J x =ᵐ[columnMeasure S n] JR x := by
     filter_upwards [hCol] with x hx
     have hX : E.chartColumn c x = E.column (greenProjection S (c+x)) := E.chartColumn_eq c x
-    filter_upwards [oneHoleSmoothMask_coe S n (cellPoint S c) width (E.chartColumn c x),hx]
+    filter_upwards [oneHoleSmoothMask_coe S n (reducePosition S c) width (E.chartColumn c x),hx]
       with p hm hp
     dsimp only [J, JR, mask]
     rw [hm, hX, hp]
@@ -46,7 +48,7 @@ theorem oneHole_chart_mixed_mass_le_squares {Λ : Lattice} {M : NeutralMotif Λ}
     have hcol : Measurable (fun q : Phys × ColumnIndex n => E.columnFun (F q).1 (F q).2) :=
       E.columnFun_stronglyMeasurable.measurable.comp hF
     have hsym : Measurable (fun q : Phys × ColumnIndex n =>
-        (oneHoleSmoothSymbol (cellPoint S c) width n q.2 : ℂ)) :=
+        (oneHoleSmoothSymbol (reducePosition S c) width n q.2 : ℂ)) :=
       Complex.measurable_ofReal.comp ((measurable_oneHoleSmoothSymbol _ _ _).comp measurable_snd)
     exact ((hsym.mul hcol).norm.pow_const 2).ennreal_ofReal
   have hj (x : Phys) : AEMeasurable (J x) (columnMeasure S n) :=
@@ -78,63 +80,48 @@ theorem oneHole_chart_mixed_mass_le_squares {Λ : Lattice} {M : NeutralMotif Λ}
       exact mul_le_mul_left (ENNReal.ofReal_le_ofReal (by nlinarith [sq_nonneg (f p - s p)])) _
     _ = _ := lintegral_add_right' _ hm2
 
-/-- The count-only case of the weighted chart mass, for every fixed chart
-radius and count exponent, with no field moment assumption. -/
+/-- For fixed chart radius and count exponent, the count-weighted chart mass is bounded uniformly in
+the supercell and ensemble. -/
 theorem oneHole_chart_count_mass_le {Λ : Lattice} (M : NeutralMotif Λ) (R : ℝ) (b : ℕ) :
     ∃ C ≥ (0 : ℝ), ∀ {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl) (c : Phys) (width : ℝ),
       let S := Λ.supercell l hl
       let n := spectators M l
-      let mask := oneHoleSmoothMask S n (cellPoint S c) width
+      let mask := oneHoleSmoothMask S n (reducePosition S c) width
       (∫⁻ x in ball (0 : Phys) R, ∫⁻ p,
-        ENNReal.ofReal ((twoHoleCountMajorant l (cellPoint S c) (cellPoint S c)
+        ENNReal.ofReal ((twoHoleCountMajorant l (reducePosition S c) (reducePosition S c)
           (fun i => (p.2.2 i).1)) ^ (2*b)) *
           ENNReal.ofReal (‖mask (E.chartColumn c x) p‖ ^ 2) ∂columnMeasure S n) ≤
         ENNReal.ofReal C := by
   obtain ⟨T, hT, obs⟩ := oneHole_chart_observable_le_groundLaw Λ R
   obtain ⟨B, hB, smooth⟩ := oneHole_ground_smooth_count_moment M (2*b*2)
-  obtain ⟨r, hr, a, ha, D, hD, localMom⟩ := groundCountExpMoment_physical M
-  obtain ⟨cover, nonempty, hit⟩ := exists_radialCoreBall_chart_cover R hr
-  let K := (cover.card : ℝ) ^ (2+1) * twoTagMomentConst a D 2
-  have hK : 0 ≤ K := by
-    have hden : 0 ≤ 1 - Real.exp (-a / 2) := sub_nonneg.mpr (Real.exp_le_one_iff.mpr (by linarith))
-    dsimp [K, twoTagMomentConst]
-    positivity
+  obtain ⟨K, hK, cap⟩ := ground_count_moment M R 2
   refine ⟨T * (K+B), by positivity, ?_⟩
   intro l hl E c width S n mask
-  let V := radialCoreBall S c R
-  let A (X : SectorConfig (M.q * l ^ 3)) := taggedCount V X
-  let F (X : SectorConfig (M.q * l ^ 3)) := twoHoleCountMajorant l (cellPoint S c) (cellPoint S c)
+  let V := torusBall S c R
+  let A (X : SectorConfig (M.q * l ^ 3)) := electronCount V X
+  let F (X : SectorConfig (M.q * l ^ 3)) := twoHoleCountMajorant l (reducePosition S c) (reducePosition S c)
     (fun i => (X i).1)
   let Φ (X : SectorConfig (M.q * l ^ 3)) := ENNReal.ofReal (F X ^ (2*b))
-  have hA : Measurable A := measurable_taggedCount (measurableSet_radialCoreBall ..)
+  have hA : Measurable A := measurable_electronCount (measurableSet_radialCoreBall ..)
   have hF : Measurable F := by
     unfold F twoHoleCountMajorant
     exact (Finset.measurable_fun_sum Finset.univ fun i _ =>
-      (((continuous_twoHoleCountKernel l (cellPoint S c)).measurable.comp
+      (((continuous_twoHoleCountKernel l (reducePosition S c)).measurable.comp
         (measurable_fst.comp (measurable_pi_apply i)))).add
-      (((continuous_twoHoleCountKernel l (cellPoint S c)).measurable.comp
+      (((continuous_twoHoleCountKernel l (reducePosition S c)).measurable.comp
         (measurable_fst.comp (measurable_pi_apply i))))).const_add 1
   have hΦ : Measurable Φ := (hF.pow_const _).ennreal_ofReal
   have perm (σ : Equiv.Perm (Fin (M.q*l^3))) (X : SectorConfig (M.q*l^3)) : Φ (X ∘ σ) = Φ X := by
     unfold Φ F
     rw [show (fun i => ((X ∘ σ) i).1) = (fun i => (X i).1) ∘ σ from rfl,
       twoHoleCountMajorant_perm]
-  have cap : (∫⁻ X, ENNReal.ofReal ((1 + A X) ^ 2) ∂E.configurationLaw) ≤ ENNReal.ofReal K := by
-    have localCap (j) (_ : j ∈ cover) :=
-      E.count_pow_lintegral_le 2 (by linarith : 0 < a / 2) Subset.rfl (localMom E (c+j)).2
-    have H := E.count_pow_lintegral_le_cover nonempty (hit S c)
-      (fun j _ => measurableSet_radialCoreBall S (c+j) r) 2 localCap
-    dsimp only [K]
-    rw [ENNReal.ofReal_mul (pow_nonneg (Nat.cast_nonneg _) _),
-      ENNReal.ofReal_pow (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
-    exact H
   have subset (x : Phys) (p : ColumnIndex n) :
-      twoHoleCountMajorant l (cellPoint S c) (cellPoint S c) (fun i => (p.2.2 i).1) ≤
-        F (tagJoin (particles_succ M hl) ((cellPoint S (c+x), p.2.1), p.2.2)) := by
-    let X := tagJoin (particles_succ M hl) ((cellPoint S (c+x), p.2.1), p.2.2)
+      twoHoleCountMajorant l (reducePosition S c) (reducePosition S c) (fun i => (p.2.2 i).1) ≤
+        F (tagJoin (particles_succ M hl) ((reducePosition S (c+x), p.2.1), p.2.2)) := by
+    let X := tagJoin (particles_succ M hl) ((reducePosition S (c+x), p.2.1), p.2.2)
     let e := fun i : Fin n => Fin.cast (particles_succ M hl).symm i.succ
-    let f (j : Fin (M.q * l ^ 3)) := twoHoleCountKernel l (cellPoint S c) (X j).1 +
-      twoHoleCountKernel l (cellPoint S c) (X j).1
+    let f (j : Fin (M.q * l ^ 3)) := twoHoleCountKernel l (reducePosition S c) (X j).1 +
+      twoHoleCountKernel l (reducePosition S c) (X j).1
     have he : Function.Injective e := (Fin.cast_injective _).comp (Fin.succ_injective n)
     let emb : Fin n ↪ Fin (M.q*l^3) := ⟨e, he⟩
     have hsum : (∑ i : Fin n, f (e i)) ≤ ∑ j, f j := by
@@ -143,15 +130,15 @@ theorem oneHole_chart_count_mass_le {Λ : Lattice} (M : NeutralMotif Λ) (R : �
       exact Finset.sum_le_univ_sum_of_nonneg fun j =>
         add_nonneg (twoHoleCountKernel_pos ..).le (twoHoleCountKernel_pos ..).le
     have hX (i : Fin n) : X (e i) = p.2.2 i := by simp [X, e, tagJoin_apply]
-    have hread (i : Fin n) : f (e i) = twoHoleCountKernel l (cellPoint S c) (p.2.2 i).1 +
-        twoHoleCountKernel l (cellPoint S c) (p.2.2 i).1 := by dsimp only [f]; rw [hX]
+    have hread (i : Fin n) : f (e i) = twoHoleCountKernel l (reducePosition S c) (p.2.2 i).1 +
+        twoHoleCountKernel l (reducePosition S c) (p.2.2 i).1 := by dsimp only [f]; rw [hX]
     simp_rw [hread] at hsum
-    change _ ≤ twoHoleCountMajorant l (cellPoint S c) (cellPoint S c) (fun i => (X i).1)
+    change _ ≤ twoHoleCountMajorant l (reducePosition S c) (reducePosition S c) (fun i => (X i).1)
     unfold twoHoleCountMajorant
     exact add_le_add_right hsum 1
   calc
     _ ≤ ∫⁻ x in ball (0 : Phys) R, ∫⁻ p,
-        Φ (tagJoin (particles_succ M hl) ((cellPoint S (c+x), p.2.1), p.2.2)) *
+        Φ (tagJoin (particles_succ M hl) ((reducePosition S (c+x), p.2.1), p.2.2)) *
           ENNReal.ofReal (‖mask (E.chartColumn c x) p‖ ^ 2) ∂columnMeasure S n := by
       refine lintegral_mono fun x => lintegral_mono fun p => ?_
       exact mul_le_mul_left (ENNReal.ofReal_le_ofReal (pow_le_pow_left₀
@@ -168,16 +155,16 @@ theorem oneHole_chart_count_mass_le {Λ : Lattice} (M : NeutralMotif Λ) (R : �
           change configCountE V X * ENNReal.ofReal (F X ^ (2*b)) ≤
             ENNReal.ofReal ((1 + A X) ^ 2) + ENNReal.ofReal (F X ^ (2*b*2))
           have hF0 : 0 ≤ F X ^ (2*b*2) := by rw [pow_mul]; exact sq_nonneg _
-          rw [configCountE_eq_ofReal, ← ENNReal.ofReal_mul (taggedCount_nonneg' _ _),
+          rw [configCountE_eq_ofReal, ← ENNReal.ofReal_mul (electronCount_nonneg _ _),
             ← ENNReal.ofReal_add (sq_nonneg _) hF0]
           apply ENNReal.ofReal_le_ofReal
-          have h0 : 0 ≤ A X := taggedCount_nonneg' V X
+          have h0 : 0 ≤ A X := electronCount_nonneg V X
           rw [pow_mul (F X) (2*b) 2]
           nlinarith only [sq_nonneg (A X - F X ^ (2*b)), h0, sq_nonneg (A X),
             sq_nonneg (F X ^ (2*b))]
         _ ≤ _ := by
           rw [lintegral_add_left ((hA.const_add 1).pow_const 2).ennreal_ofReal]
-          exact add_le_add cap (smooth E c)
+          exact add_le_add (cap E c) (smooth E c)
     _ = _ := by rw [← ENNReal.ofReal_add hK hB, ← ENNReal.ofReal_mul hT]
 
 end ThermalCrystals.Ground

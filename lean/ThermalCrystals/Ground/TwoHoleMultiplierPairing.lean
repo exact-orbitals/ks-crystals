@@ -1,16 +1,18 @@
-import ThermalCrystals.Ground.TwoHoleExteriorMultiplier
+module
 
-/-! # Differentiation of compact-exterior multipliers in physical matrix elements -/
+public import ThermalCrystals.Ground.TwoHoleExteriorMultiplier
 
-noncomputable section
+/-! # Differentiation of compact-exterior multipliers in matrix elements -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ComplexConjugate Topology ContDiff
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private columnPair_integrable from ThermalCrystals.Ground.TwoHoleFormPolarization
+open Interacting
 
+/-- The exterior symbol extended by zero to the full spectator index space. -/
 private noncomputable def exteriorEval {n : ℕ} {X Y : Cell} {δ : ℝ}
-    (f : C(twoHoleExteriorSet n X Y δ,ℝ)) (p : ColumnIndex' n) : ℝ := by
+    (f : C(twoHoleExteriorSet n X Y δ,ℝ)) (p : TwoColumnIndex n) : ℝ := by
   classical
   exact if h : p.2.2.2 ∈ twoHoleExteriorSet n X Y δ then f ⟨p.2.2.2,h⟩ else 0
 
@@ -20,7 +22,7 @@ private theorem exteriorEval_measurable {n : ℕ} {X Y : Cell} {δ : ℝ} (f : C
   exact (f.continuous.measurable.dite (g := fun _ => 0) measurable_const
     (isClosed_twoHoleExteriorSet n X Y δ).measurableSet).comp (measurable_snd.comp (measurable_snd.comp measurable_snd))
 
-private theorem exteriorEval_bound {n : ℕ} {X Y : Cell} {δ : ℝ} (f : C(twoHoleExteriorSet n X Y δ,ℝ)) (p : ColumnIndex' n) :
+private theorem exteriorEval_bound {n : ℕ} {X Y : Cell} {δ : ℝ} (f : C(twoHoleExteriorSet n X Y δ,ℝ)) (p : TwoColumnIndex n) :
     ‖exteriorEval f p‖ ≤ ‖f‖ := by
   unfold exteriorEval
   split
@@ -29,18 +31,18 @@ private theorem exteriorEval_bound {n : ℕ} {X Y : Cell} {δ : ℝ} (f : C(twoH
 
 private theorem exists_exteriorPairing {S : Lattice} {n : ℕ} (X Y : Cell) (δ : ℝ) (u v : ColumnSpace' S n) :
     ∃ L : C(twoHoleExteriorSet n X Y δ,ℝ) →L[ℝ] ℂ, ∀ f,
-      Integrable (fun p : ColumnIndex' n => (exteriorEval f p:ℂ)*(conj (u p)*v p)) (columnMeasure' S n) ∧ L f =
-      ∫ p : ColumnIndex' n, (exteriorEval f p:ℂ)*(conj (u p)*v p) ∂columnMeasure' S n := by
+      Integrable (fun p : TwoColumnIndex n => (exteriorEval f p:ℂ)*(conj (u p)*v p)) (twoTagColumnMeasure S n) ∧ L f =
+      ∫ p : TwoColumnIndex n, (exteriorEval f p:ℂ)*(conj (u p)*v p) ∂twoTagColumnMeasure S n := by
   classical
   let K := twoHoleExteriorSet n X Y δ
-  let μ := columnMeasure' S n
-  let w (p : ColumnIndex' n) := conj (u p)*v p
+  let μ := twoTagColumnMeasure S n
+  let w (p : TwoColumnIndex n) := conj (u p)*v p
   have sq (h : ColumnSpace' S n) := (memLp_two_iff_integrable_sq_norm (Lp.aestronglyMeasurable h)).mp (Lp.memLp h)
   have iw : Integrable w μ := by
     simpa only [Complex.ofReal_one,one_mul] using columnPair_integrable (fun _ => 1) measurable_const u v
       (by simpa only [one_mul] using sq u) (by simpa only [one_mul] using sq v)
-  let P (f : C(K,ℝ)) (p : ColumnIndex' n) := (exteriorEval f p:ℂ)*w p
-  have major (f : C(K,ℝ)) (p : ColumnIndex' n) : ‖P f p‖ ≤ ‖w p‖*‖f‖ := by
+  let P (f : C(K,ℝ)) (p : TwoColumnIndex n) := (exteriorEval f p:ℂ)*w p
+  have major (f : C(K,ℝ)) (p : TwoColumnIndex n) : ‖P f p‖ ≤ ‖w p‖*‖f‖ := by
     change ‖(_ : ℂ)*_‖ ≤ _
     rw [norm_mul,Complex.norm_real,mul_comm]
     exact mul_le_mul_of_nonneg_left (exteriorEval_bound f p) (norm_nonneg _)
@@ -69,7 +71,7 @@ private theorem exists_exteriorPairing {S : Lattice} {n : ℕ} (X Y : Cell) (δ 
   exact norm_integral_le_of_norm_le (iw.norm.mul_const _) (ae_of_all _ (major f))
 
 /-- Differentiation through the exterior multiplier pairing. All derivative directions are
-arbitrary joint chart directions, with the true pointwise multiplier evaluated before the
+arbitrary joint chart directions, with the pointwise multiplier evaluated before the
 column integral. -/
 theorem twoHole_integral_multiplier_derivative {S : Lattice} {n : ℕ} {X Y : Cell} {δ : ℝ}
     {u v : ColumnSpace' S n} (hv : TwoHoleFormDomain X Y δ v)
@@ -77,13 +79,13 @@ theorem twoHole_integral_multiplier_derivative {S : Lattice} {n : ℕ} {X Y : Ce
     (ho : IsOpen U) (hF : ContDiffOn ℝ ∞ F U) (V : Phys × Phys → SectorConfig n → ℝ)
     (eq : ∀ z ∈ U, ∀ q : twoHoleExteriorSet n X Y δ, F z q=V z q.val)
     {z : Phys × Phys} (hz : z ∈ U) (d : ℕ) (t : Fin d → Phys × Phys) :
-    Integrable (fun p : ColumnIndex' n => ((iteratedFDeriv ℝ d (fun a => V a p.2.2.2) z t:ℝ):ℂ)*(conj (u p)*v p)) (columnMeasure' S n) ∧
-    iteratedFDeriv ℝ d (fun a => ∫ p : ColumnIndex' n, ((V a p.2.2.2:ℝ):ℂ)*(conj (u p)*v p) ∂columnMeasure' S n) z t =
-      ∫ p : ColumnIndex' n, ((iteratedFDeriv ℝ d (fun a => V a p.2.2.2) z t:ℝ):ℂ)*(conj (u p)*v p) ∂columnMeasure' S n := by
+    Integrable (fun p : TwoColumnIndex n => ((iteratedFDeriv ℝ d (fun a => V a p.2.2.2) z t:ℝ):ℂ)*(conj (u p)*v p)) (twoTagColumnMeasure S n) ∧
+    iteratedFDeriv ℝ d (fun a => ∫ p : TwoColumnIndex n, ((V a p.2.2.2:ℝ):ℂ)*(conj (u p)*v p) ∂twoTagColumnMeasure S n) z t =
+      ∫ p : TwoColumnIndex n, ((iteratedFDeriv ℝ d (fun a => V a p.2.2.2) z t:ℝ):ℂ)*(conj (u p)*v p) ∂twoTagColumnMeasure S n := by
   classical
   let K := twoHoleExteriorSet n X Y δ
   obtain ⟨L,hL⟩ := exists_exteriorPairing X Y δ u v
-  have localEq : (fun a => ∫ p : ColumnIndex' n, ((V a p.2.2.2:ℝ):ℂ)*(conj (u p)*v p) ∂columnMeasure' S n) =ᶠ[𝓝 z] L ∘ F := by
+  have localEq : (fun a => ∫ p : TwoColumnIndex n, ((V a p.2.2.2:ℝ):ℂ)*(conj (u p)*v p) ∂twoTagColumnMeasure S n) =ᶠ[𝓝 z] L ∘ F := by
     filter_upwards [ho.mem_nhds hz] with a ha
     rw [Function.comp_apply,(hL _).2]
     apply integral_congr_ae
@@ -94,7 +96,7 @@ theorem twoHole_integral_multiplier_derivative {S : Lattice} {n : ℕ} {X Y : Ce
     · have zero := he h
       simp [zero]
   have smooth := hF.contDiffAt (ho.mem_nhds hz)
-  have ae : (fun p : ColumnIndex' n => (exteriorEval (iteratedFDeriv ℝ d F z t) p:ℂ)*(conj (u p)*v p)) =ᵐ[columnMeasure' S n]
+  have ae : (fun p : TwoColumnIndex n => (exteriorEval (iteratedFDeriv ℝ d F z t) p:ℂ)*(conj (u p)*v p)) =ᵐ[twoTagColumnMeasure S n]
       fun p => ((iteratedFDeriv ℝ d (fun a => V a p.2.2.2) z t:ℝ):ℂ)*(conj (u p)*v p) := by
     filter_upwards [hv.exterior] with p he
     by_cases h : p.2.2.2 ∈ K

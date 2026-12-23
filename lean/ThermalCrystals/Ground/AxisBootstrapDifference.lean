@@ -1,14 +1,17 @@
-import ThermalCrystals.Ground.AxisBootstrapAffine
-import ThermalCrystals.Ground.AxisBootstrapParametric
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapAffine
+public import ThermalCrystals.Ground.AxisBootstrapParametric
 
 /-! # An exact compactly supported Laplacian for each dyadic difference -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
 
-private def logPotential (d : ℕ) (p : Chart d × ℝ) :=
+/-- The scaled radial potential with logarithmic scale as parameter. -/
+def logPotential (d : ℕ) (p : Chart d × ℝ) :=
   Real.exp (((dimension d:ℝ)-2)*p.2)*potential d (Real.exp p.2 • p.1)
 
 private theorem logPotential_smooth (d : ℕ) : ContDiff ℝ ∞ (logPotential d) := by
@@ -16,8 +19,8 @@ private theorem logPotential_smooth (d : ℕ) : ContDiff ℝ ∞ (logPotential d
   exact ((contDiff_const.mul contDiff_snd).exp).mul
     ((potential_smooth d).comp (contDiff_snd.exp.smul contDiff_fst))
 
-/-- Integrating in log scale keeps the family jointly smooth even outside the
-parameter interval. Its Laplacian is the difference of two consecutive mollifiers. -/
+/-- Integrating in log scale keeps the family jointly smooth with the logarithmic parameter. Its
+Laplacian is the difference of two consecutive mollifiers. -/
 def differenceTest (d : ℕ) (z : Chart d) :=
   ∫ u in Icc 0 (Real.log 2), logPotential d (z,u)
 
@@ -49,6 +52,7 @@ private theorem logPotential_laplacian {d : ℕ} (u : ℝ) (z : Chart d) :
     rw [pow_two,← Real.exp_add,← Real.exp_add]; congr 1; ring] at h
   exact h
 
+/-- The normalized kernel at logarithmic scale. -/
 private def logKernel {d : ℕ} (z : Chart d) (u : ℝ) :=
   Real.exp ((dimension d:ℝ)*u) * kernel d (Real.exp u • z)
 
@@ -67,6 +71,7 @@ private theorem logKernel_deriv {d : ℕ} (z : Chart d) (u : ℝ) :
     simp only [mul_one,Function.comp_apply,id]
     ring
 
+/-- The Laplacian of the dyadic test equals the difference of the two dilated kernels. -/
 theorem differenceTest_laplacian {d : ℕ} (z : Chart d) :
     laplacian (differenceTest d) z = kernel d z - (2:ℝ)^(dimension d)*kernel d ((2:ℝ)•z) := by
   change laplacian (fun w => ∫ u in Icc 0 (Real.log 2), logPotential d (w,u)) z = _

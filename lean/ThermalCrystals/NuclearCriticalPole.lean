@@ -1,16 +1,19 @@
-import ThermalCrystals.KatoLp
-import ThermalCrystals.BoundaryReadout
-import Common.Analysis.RegSet
+module
 
-/-! # The critical Coulomb pole in physical volume -/
-noncomputable section
+public import ThermalCrystals.KatoLp
+public import ThermalCrystals.NuclearPotential
+public import Common.Analysis.RegSet
+
+/-! The Coulomb potential `Z/|x|` just fails to be in `L³` near its pole, and a periodic potential
+with such a pole is not in `L³` of the cell. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Filter Set
 open scoped ENNReal
 
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-/-- The Coulomb pole has the sharp cubic distribution constant on physical
-space, hence on any restricted ball. The value assigned at the pole is zero. -/
+/-- The set where `|Z/x| > t` has volume at most `(4π/3) Z³ / t³`. -/
 theorem coulomb_weak_tail {Z t : ℝ} (hZ : 0 < Z) (ht : 0 < t) :
     t^3 * volume.real {x : Phys | t < |Z / ‖x‖|} ≤ (Real.pi * 4 / 3) * Z^3 := by
   have sub : {x : Phys | t < |Z / ‖x‖|} ⊆ Metric.ball 0 (Z/t) := by
@@ -30,8 +33,7 @@ theorem coulomb_weak_tail {Z t : ℝ} (hZ : 0 < Z) (ht : 0 < t) :
     _ ≤ t^3 * ((Z/t)^3 * (Real.pi*4/3)) := mul_le_mul_of_nonneg_left h (by positivity)
     _ = _ := by field_simp
 
-/-- A nonzero charge plus any strong cubic local remainder fails strong L³
-on every physical ball centered at its pole. -/
+/-- If `V - Z/|x|` is in `L³` of a ball about the origin and `Z ≠ 0`, then `V` is not. -/
 theorem coulomb_not_cubic {Z r : ℝ} (hZ : Z ≠ 0) (hr : 0 < r) {V : Phys → ℝ}
     (hrem : MemLp (fun x => V x - Z / ‖x‖) 3 (volume.restrict (Metric.ball 0 r))) :
     ¬ MemLp V 3 (volume.restrict (Metric.ball 0 r)) := by
@@ -49,8 +51,7 @@ theorem coulomb_not_cubic {Z r : ℝ} (hZ : Z ≠ 0) (hr : 0 < r) {V : Phys → 
     abs_of_nonneg (inv_nonneg.mpr (norm_nonneg _)), Real.rpow_ofNat,
     Real.rpow_neg (norm_nonneg _), inv_pow] using hpow
 
-/-- Cubic integrability on the reduced torus transfers to physical balls
-of radius at most one, including for merely almost-everywhere representatives. -/
+/-- The lift of a function in `L³` of the cell is in `L³` of every ball of radius at most one. -/
 theorem lift_cubic_on_ball (Λ : Lattice) {v : Cell → ℝ} (hv : MemLp v 3 μcell)
     (x : Phys) {r : ℝ} (hr : r ≤ 1) :
     MemLp (Λ.lift v) 3 (volume.restrict (Metric.ball x r)) := by
@@ -67,12 +68,11 @@ theorem lift_cubic_on_ball (Λ : Lattice) {v : Cell → ℝ} (hv : MemLp v 3 μc
   exact bound.trans_lt (ENNReal.mul_lt_top ENNReal.ofReal_lt_top
     (lintegral_rpow_eNorm_lt_top_of_eLpNorm_lt_top (by norm_num) (by norm_num) (hv.ae_eq he).eLpNorm_lt_top))
 
-/-- It suffices to identify the local Ewald expansion up to a strong cubic
-remainder at the origin. The full potential then fails the cell L³ test. -/
+/-- If `V - Z/|x|` is in `L³` near the origin and `Z ≠ 0`, then `V` is not in `L³` of the cell. -/
 theorem cell_not_cubic_of_coulomb_expansion (Λ : Lattice) {V : Cell → ℝ}
     {Z r : ℝ} (hZ : Z ≠ 0) (hr : 0 < r) (hr' : r ≤ 1)
     (hrem : MemLp (fun x => Λ.lift V x - Z / ‖x‖) 3 (volume.restrict (Metric.ball 0 r))) :
     ¬ MemLp V 3 μcell :=
   fun hv => coulomb_not_cubic hZ hr hrem (lift_cubic_on_ball Λ hv 0 hr')
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

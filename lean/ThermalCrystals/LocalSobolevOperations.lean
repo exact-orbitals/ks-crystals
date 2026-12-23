@@ -1,14 +1,17 @@
-import ThermalCrystals.LocalSobolev
+module
 
-/-! # Real-linear operations on genuine local H² data -/
+public import ThermalCrystals.LocalSobolev
+
+/-! Sums and real-linear images of functions in `H²(U)`. -/
+
 open MeasureTheory Set Filter Topology
 open scoped ContDiff ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals
 variable {𝕜 𝕜' : Type*} [RCLike 𝕜] [RCLike 𝕜']
 
-/-- A local L² scalar pairs integrably with a continuous compact test supported
-inside its open domain. Values outside that domain do not enter. -/
+/-- A function in `L²(U)` times a continuous function with compact support in `U` is integrable.
+-/
 theorem integrable_local_test {f : Phys → 𝕜} {U : Set Phys} (hU : IsOpen U)
     (hf : MemLp f 2 (volume.restrict U)) {φ : Phys → ℝ} (hφ : Continuous φ)
     (hc : HasCompactSupport φ) (hs : tsupport φ ⊆ U) :
@@ -23,7 +26,7 @@ theorem integrable_local_test {f : Phys → 𝕜} {U : Set Phys} (hU : IsOpen U)
     · simp [Set.indicator_of_notMem hx,
         image_eq_zero_of_notMem_tsupport (f := φ) (fun ht => hx (hs ht))])
 
-/-- Continuous real-linear maps act on actual L² quotient norms. -/
+/-- A continuous real-linear map `L` increases the `L²` norm by at most the factor `‖L‖`. -/
 theorem norm_toLp_map_le {μ : Measure Phys} {f : Phys → 𝕜} (hf : MemLp f 2 μ)
     (L : 𝕜 →L[ℝ] 𝕜') :
     ‖(hf.continuousLinearMap_comp L).toLp (fun x => L (f x))‖ ≤ ‖L‖ * ‖hf.toLp f‖ := by
@@ -35,7 +38,7 @@ theorem norm_toLp_map_le {μ : Measure Phys} {f : Phys → 𝕜} (hf : MemLp f 2
   rw [he]
   exact L.norm_compLp_le _
 
-/-- Local weak partials commute with continuous real-linear scalar maps. -/
+/-- Weak partial derivatives commute with continuous real-linear maps. -/
 theorem HasWeakPartialOn.map {f g : Phys → 𝕜} {U : Set Phys} {i : Fin 3}
     (h : HasWeakPartialOn f g U i) (hU : IsOpen U) (L : 𝕜 →L[ℝ] 𝕜') :
     HasWeakPartialOn (fun x => L (f x)) (fun x => L (g x)) U i := by
@@ -52,7 +55,7 @@ theorem HasWeakPartialOn.map {f g : Phys → 𝕜} {U : Set Phys} {i : Fin 3}
   simp only [map_smul] at eD eG
   rw [eD, eG, h.2.2 φ hφ hc hs, map_neg]
 
-/-- Add local weak partials without replacing finite integrals by formal sums. -/
+/-- Weak partial derivatives are additive. -/
 theorem HasWeakPartialOn.add {f g f' g' : Phys → 𝕜} {U : Set Phys} {i : Fin 3}
     (h : HasWeakPartialOn f g U i) (h' : HasWeakPartialOn f' g' U i) (hU : IsOpen U) :
     HasWeakPartialOn (f + f') (g + g') U i := by
@@ -70,7 +73,7 @@ theorem HasWeakPartialOn.add {f g f' g' : Phys → 𝕜} {U : Set Phys} {i : Fin
   rw [integral_add iD iD', integral_add iG iG', h.2.2 φ hφ hc hs, h'.2.2 φ hφ hc hs]
   abel
 
-/-- Apply a continuous real-linear scalar map to all weak H² data. -/
+/-- The derivatives of `L ∘ f` for a continuous real-linear map `L`. -/
 def H2Data.map {f : Phys → 𝕜} {U : Set Phys} (d : H2Data f U)
     (L : 𝕜 →L[ℝ] 𝕜') : H2Data (fun x => L (f x)) U where
   isOpen := d.isOpen
@@ -82,6 +85,7 @@ def H2Data.map {f : Phys → 𝕜} {U : Set Phys} (d : H2Data f U)
   weak_first := fun i => (d.weak_first i).map d.isOpen L
   weak_second := fun i j => (d.weak_second i j).map d.isOpen L
 
+/-- The `H²` norm of `L ∘ f` is at most `‖L‖` times that of `f`. -/
 theorem H2Data.map_norm_le {f : Phys → 𝕜} {U : Set Phys} (d : H2Data f U)
     (L : 𝕜 →L[ℝ] 𝕜') : (d.map L).norm ≤ ‖L‖ * d.norm := by
   calc
@@ -92,7 +96,7 @@ theorem H2Data.map_norm_le {f : Phys → 𝕜} {U : Set Phys} (d : H2Data f U)
         (Finset.sum_le_sum (fun i _ => Finset.sum_le_sum (fun j _ => norm_toLp_map_le (d.secondL2 i j) L)))
     _ = _ := by simp only [← Finset.mul_sum, H2Data.norm]; ring
 
-/-- Add actual H² data on the same open domain. -/
+/-- The derivatives of a sum. -/
 def H2Data.add {f g : Phys → 𝕜} {U : Set Phys} (d : H2Data f U) (e : H2Data g U) :
     H2Data (f + g) U where
   isOpen := d.isOpen
@@ -104,6 +108,7 @@ def H2Data.add {f g : Phys → 𝕜} {U : Set Phys} (d : H2Data f U) (e : H2Data
   weak_first := fun i => (d.weak_first i).add (e.weak_first i) d.isOpen
   weak_second := fun i j => (d.weak_second i j).add (e.weak_second i j) d.isOpen
 
+/-- The triangle inequality for the `H²` norm. -/
 theorem H2Data.add_norm_le {f g : Phys → 𝕜} {U : Set Phys} (d : H2Data f U) (e : H2Data g U) :
     (d.add e).norm ≤ d.norm + e.norm := by
   have hn {a b : Phys → 𝕜} (ha : MemLp a 2 (volume.restrict U)) (hb : MemLp b 2 (volume.restrict U)) :

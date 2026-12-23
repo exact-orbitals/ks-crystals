@@ -1,8 +1,12 @@
-import ThermalCrystals.Ground.TwoHoleLiftBase
+module
 
-/-! Receiver-ball testing suffices for the literal second trace.
-The exceptional first coordinates can depend on the test ball. -/
-noncomputable section
+public import ThermalCrystals.Ground.TwoHoleLiftBase
+public import ThermalCrystals.Ground.MixedSobolevPointValue
+
+/-! Small integrated rows on fixed second-tag balls determine the second trace; the exceptional
+first coordinates may depend on the test ball. -/
+
+@[expose] public noncomputable section
 set_option autoImplicit false
 open MeasureTheory Metric Filter Set Topology
 namespace ThermalCrystals.Ground
@@ -11,7 +15,7 @@ open Transport
 namespace ThinTrace
 variable {H : Type*} [NormedAddCommGroup H] [NormedSpace ℝ H] [CompleteSpace H]
 variable {d : ℕ} {a : ℝ}
-local notation "X" => PartialWaveSpace d
+local notation "X" => MixedSobolev.PartialWaveSpace d
 
 /-- The signed row is tested on a fixed ball before any norms are taken. -/
 def BallTests (a : ℝ) (F : X × Phys → H) (V : X → Phys → H) : Prop :=
@@ -19,8 +23,8 @@ def BallTests (a : ℝ) (F : X × Phys → H) (V : X → Phys → H) : Prop :=
     ∀ᵐ x ∂(volume : Measure X), ‖x‖ < a →
       (∫ z in ball y r, V x z) = ∫ z in ball y r, F (x,z)
 
-/-- A little-o estimate in the first coordinate, after integration over
-the fixed receiver ball. The radius can depend on the cell. -/
+/-- A little-o estimate in the first coordinate, after integration over a
+fixed ball. The radius can depend on the cell. -/
 def SmallRows (a : ℝ) (V : X → Phys → H) (g : Phys → H) : Prop :=
   ∀ ε : ℝ, 0 < ε → ∃ b : ℝ, 0 < b ∧
     ∀ᵐ x ∂(volume.restrict (ball (0 : X) b)),
@@ -28,6 +32,7 @@ def SmallRows (a : ℝ) (V : X → Phys → H) (g : Phys → H) : Prop :=
       IntegrableOn (fun z => ‖V x z - g z‖^2) (ball 0 a) ∧
       (∫ z in ball (0 : Phys) a, ‖V x z - g z‖^2) ≤ ε * ‖x‖^3
 
+omit [CompleteSpace H] in
 private theorem slice_estimate {v g : Phys → H} {y : Phys} {r t : ℝ}
     (ht : 0 < t) (inside : ball y r ⊆ ball 0 a)
     (nearby : ∀ z ∈ ball y r, ‖g z - g y‖ ≤ t)
@@ -57,10 +62,10 @@ private theorem slice_estimate {v g : Phys → H} {y : Phys} {r t : ℝ}
     _ ≤ _ := by
       rw [integral_add it ie',setIntegral_const,smul_eq_mul,integral_div]
       refine (add_le_add le_rfl (div_le_div_of_nonneg_right hs ht.le)).trans_eq ?_
-      field_simp
-      <;> ring
+      field_simp; ring
 
 set_option maxHeartbeats 800000 in
+/-- The ball-integrated signed row estimate bounds the difference of the second-tag averages. -/
 theorem pointwise_average {F : X × Phys → H} {V : X → Phys → H} {g : Phys → H}
     (hf : IntegrableOn F (ball 0 a)) (hg : ContinuousOn g (ball 0 a))
     (tests : BallTests a F V) (rows : SmallRows a V g) {y : Phys} (hy : y ∈ ball 0 a) :
@@ -140,13 +145,13 @@ end ThinTrace
 namespace GroundCell
 open ThinTrace
 
-/-- Evaluate the actual inner-mask limUnder before undoing the receiver gauge. -/
+/-- The limit with the inner mask, before the gauge in the second variable is undone. -/
 theorem secondTrace_of_smallRows {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl) (hn : 2 ≤ M.q*l^3) (c R : Phys) (Z ζ δ : ℝ)
     (d : ℕ) (i : Fin (2*d+1)) {a : ℝ}
-    (V : PartialWaveSpace d → Phys → ColumnSpace' (Λ.supercell l hl) (M.q*l^3-2))
+    (V : MixedSobolev.PartialWaveSpace d → Phys → ColumnSpace' (Λ.supercell l hl) (M.q*l^3-2))
     (u : Phys → ColumnSpace' (Λ.supercell l hl) (M.q*l^3-2)) :
-    let F := fun p => E.twoHolePhysicalSmoothMask c R δ (E.twoHoleLiftedMode hn c R Z ζ d i p)
+    let F := fun p => E.twoHoleSmoothMask c R δ (E.twoHoleLiftedMode hn c R Z ζ d i p)
     let g := fun z => Real.exp (ζ * ‖z‖) • u z
     IntegrableOn F (ball 0 a) → ContinuousOn g (ball 0 a) →
       BallTests a F V → SmallRows a V g →

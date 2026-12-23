@@ -1,19 +1,25 @@
-import Mathlib.Analysis.SpecialFunctions.Pow.Integral
-import Mathlib.MeasureTheory.Measure.Haar.NormedSpace
-import Mathlib.MeasureTheory.Integral.Prod
-import Mathlib.Analysis.InnerProductSpace.PiL2
+module
+
+public import Mathlib.Analysis.SpecialFunctions.Pow.Integral
+public import Mathlib.MeasureTheory.Measure.Haar.NormedSpace
+public import Mathlib.MeasureTheory.Integral.Prod
+public import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-! # Scale-correct pole mass on translated balls and product charts -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 namespace ThermalCrystals.Ground.AxisBootstrap
 
+/-- Euclidean space of dimension k+2. -/
 abbrev Dim (k : ℕ) := EuclideanSpace ℝ (Fin (k+2))
 
+/-- The inverse radial distance in dimension k+2. -/
 def pole (k : ℕ) (x : Dim k) : ℝ := ‖x‖⁻¹
 
+/-- The volume of the Euclidean unit ball. -/
 def unitVolume (k : ℕ) : ℝ := volume.real (ball (0 : Dim k) 1)
+/-- The sum of the pole mass and volume of the unit ball. -/
 def poleConstant (k : ℕ) : ℝ := (∫ x in ball (0 : Dim k) 1, pole k x) + unitVolume k
 
 theorem pole_nonneg (k : ℕ) (x : Dim k) : 0≤pole k x := inv_nonneg.mpr (norm_nonneg _)

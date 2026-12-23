@@ -1,5 +1,7 @@
-import ThermalCrystals.Ground.GaussianMass
-import ThermalCrystals.KatoLp
+module
+
+public import ThermalCrystals.Ground.GaussianMass
+public import ThermalCrystals.KatoLp
 
 /-!
 # Calculus of the Gaussian mass of a tagged column
@@ -9,13 +11,14 @@ sum therefore dominates every Gaussian moment used here.  This gives finiteness,
 differentiation under the integral sign for the Gaussian mass.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
+/-- The nonnegative part of the distance after allowing for the center shift. -/
 def gaussShift (b : ℝ) (k : ℤ) : ℝ := max (|(k : ℝ)| - b) 0
 
 theorem summable_gaussShift {a b : ℝ} (ha : 0 < a) (hb : 0 ≤ b) :
@@ -24,7 +27,7 @@ theorem summable_gaussShift {a b : ℝ} (ha : 0 < a) (hb : 0 ≤ b) :
   let s := Finset.Icc (-2 * B) (2 * B)
   have hB : b ≤ (B : ℝ) := Int.le_ceil _
   have hfin : Summable fun k : ℤ => if k ∈ s then (1 : ℝ) else 0 :=
-    summable_of_ne_finset_zero (s := s) fun _ hk => if_neg hk
+    summable_of_ne_finset_zero (s := s) fun _ hk => ite_eq_right hk
   refine Summable.of_nonneg_of_le (fun _ => (Real.exp_pos _).le) (fun k => ?_)
     ((summable_exp_neg_mul_int_sq (a := a / 4) (by positivity)).add hfin)
   by_cases hk : k ∈ s
@@ -68,6 +71,7 @@ theorem summable_gaussShift {a b : ℝ} (ha : 0 < a) (hb : 0 ≤ b) :
     apply Real.exp_le_exp.2
     nlinarith
 
+/-- A bound on the displacement of the Gaussian center in lattice coordinates. -/
 def gaussCenterBound (L : Lattice) (c : Phys) : ℝ :=
   1 + ∑ i : Fin 3, |toCoord L c i|
 
@@ -75,6 +79,7 @@ theorem gaussCenterBound_nonneg (L : Lattice) (c : Phys) : 0 ≤ gaussCenterBoun
   unfold gaussCenterBound
   positivity
 
+/-- A product Gaussian majorizing the weight on a translated lattice cell. -/
 def gaussCellMajorant (L : Lattice) (c : Phys) (r : ℝ) (m : Fin 3 → ℤ) : ℝ :=
   ∏ i : Fin 3, Real.exp (-((6 * (invCoordLip L + 1) ^ 2 * r ^ 2)⁻¹ *
     gaussShift (gaussCenterBound L c) (m i) ^ 2))
@@ -117,8 +122,8 @@ theorem gaussKernel_le_gaussCellMajorant (L : Lattice) (c : Phys) {r : ℝ} (hr 
       constructor <;> linarith [hθi.1, hθi.2]
     have htri : |(m i : ℝ) - toCoord L c i| ≤
         |(m i : ℝ) - θ i| + |θ i - toCoord L c i| := by
-      convert abs_add_le ((m i : ℝ) - θ i) (θ i - toCoord L c i) using 1 <;>
-        congr 1 <;> ring
+      convert abs_add_le ((m i : ℝ) - θ i) (θ i - toCoord L c i) using 1;
+        congr 1; ring
     have hc : |toCoord L c i| ≤ ∑ j : Fin 3, |toCoord L c j| :=
       Finset.single_le_sum (fun j _ => abs_nonneg (toCoord L c j)) (Finset.mem_univ i)
     have hm : |(m i : ℝ)| - gaussCenterBound L c ≤ |θ i - toCoord L c i| := by
@@ -193,7 +198,7 @@ private theorem lintegral_gauss_shifted_ofReal_lt_top (L : Lattice) (c : Phys) {
     (∑' m, ∫⁻ y in fromCoord L '' cellCube m, f y) ≤
         ∑' m, ENNReal.ofReal (gaussCellMajorant L c r m) *
           ∫⁻ θ, ENNReal.ofReal (ρ θ) ∂cellMeasure L := by
-      apply ENNReal.tsum_le_tsum fun m => ?_
+      apply tsum_le_tsum fun m => ?_
       calc
         (∫⁻ y in fromCoord L '' cellCube m, f y) ≤
             ∫⁻ y in fromCoord L '' cellCube m, ENNReal.ofReal (gaussCellMajorant L c r m) *
@@ -211,7 +216,7 @@ private theorem lintegral_gauss_shifted_ofReal_lt_top (L : Lattice) (c : Phys) {
     _ < ∞ := ENNReal.mul_lt_top (summable_gaussCellMajorant L c hr).tsum_ofReal_lt_top hfin
 
 private theorem lintegral_gauss_shifted_ofReal_pos (L : Lattice) (c : Phys) (r : ℝ)
-    {ρ : Cell → ℝ} (hρ : Measurable ρ) (hρ0 : ∀ θ, 0 ≤ ρ θ)
+    {ρ : Cell → ℝ} (hρ : Measurable ρ)
     (hpos : ∫⁻ θ, ENNReal.ofReal (ρ θ) ∂cellMeasure L ≠ 0) :
     ∫⁻ x : Phys, ENNReal.ofReal (gaussKernel r x) * L.lift (fun θ => ENNReal.ofReal (ρ θ)) (c + x) ≠ 0 := by
   let f : Phys → ℝ≥0∞ := fun y => ENNReal.ofReal (gaussKernel r (y - c)) *
@@ -256,7 +261,7 @@ private theorem integrable_gauss_shifted (L : Lattice) (c : Phys) {r : ℝ} (hr 
 theorem hasDerivAt_gaussKernel (x : Phys) {r : ℝ} (hr : 0 < r) :
     HasDerivAt (fun s => gaussKernel s x) (‖x‖ ^ 2 / r ^ 3 * gaussKernel r x) r := by
   have hden : HasDerivAt (fun s : ℝ => 2 * s ^ 2) (4 * r) r := by
-    convert (hasDerivAt_const r (2 : ℝ)).mul (hasDerivAt_pow 2 r) using 1 <;> ring
+    convert (hasDerivAt_const r (2 : ℝ)).mul (hasDerivAt_pow 2 r) using 1; ring
   have harg : HasDerivAt (fun s : ℝ => -(‖x‖ ^ 2) / (2 * s ^ 2)) (‖x‖ ^ 2 / r ^ 3) r := by
     convert (hasDerivAt_const r (-(‖x‖ ^ 2))).div hden (by positivity) using 1
     field_simp [hr.ne']
@@ -305,6 +310,7 @@ namespace GroundCell
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
+/-- The real density obtained by squaring the norm of the tagged column. -/
 private def realColumnDensity (E : GroundCell M l hl) : Cell → ℝ := fun y => ‖E.column y‖ ^ 2
 
 private theorem measurable_realColumnDensity (E : GroundCell M l hl) :
@@ -339,7 +345,7 @@ theorem gaussMass_pos (E : GroundCell M l hl) (c : Phys) (r : ℝ) : 0 < E.gauss
   apply pos_iff_ne_zero.2
   simpa only [ofReal_realColumnDensity] using
     lintegral_gauss_shifted_ofReal_pos (Λ.supercell l hl) c r
-      (measurable_realColumnDensity E) (fun y => sq_nonneg ‖E.column y‖)
+      (measurable_realColumnDensity E)
       (by
         rw [lintegral_realColumnDensity]
         have hN : 0 < M.q * l ^ 3 := Nat.mul_pos M.q_pos (pow_pos (by omega) 3)

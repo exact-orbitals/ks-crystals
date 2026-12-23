@@ -1,8 +1,10 @@
-import ThermalCrystals.Ground.TwoHoleRadialHarnack
+module
+
+public import ThermalCrystals.Ground.TwoHoleRadialHarnack
 
 /-! # Interior derivatives from a compact reproducing kernel on the joint tag chart -/
 
-noncomputable section
+@[expose] public noncomputable section
 open Set Metric MeasureTheory
 open scoped ContDiff Convolution Topology
 local notation "μ₂" => (Measure.prod (volume : Measure ThermalCrystals.Phys) volume)
@@ -36,7 +38,6 @@ private theorem convolution_derivative_bound (n : ℕ) {B C : Type} [NormedAddCo
     rw [← norm_iteratedFDeriv_fderiv,eq]
     exact bnd f hf z
 
-open private PositiveRadialReproduction.translated from ThermalCrystals.Ground.TwoHoleRadialHarnack
 
 private theorem radial_centered_integral {a : ℝ} {F : Phys → ℝ} (h : PositiveRadialReproduction a F)
     {z : Phys} {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (hz : ‖z‖+r<a) :
@@ -58,7 +59,7 @@ theorem exists_radial_reproduction_derivative_bound {a : ℝ} (ha : 0 < a) (n : 
   let b := a/32
   let W := ball (0:Phys × Phys) (a/8)
   have hb : 0 < b := by dsimp [b]; positivity
-  obtain ⟨η,hρ⟩ := PhysicalBoundary.small_green_smear hb
+  obtain ⟨η,hρ⟩ := Interacting.small_green_smear hb
   let ρ := η.profile
   let k (p : Phys × Phys) := ρ p.1*ρ p.2
   have kC : ContDiff ℝ ∞ k := (hρ.smooth.comp contDiff_fst).mul (hρ.smooth.comp contDiff_snd)

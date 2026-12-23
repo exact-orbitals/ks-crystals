@@ -1,17 +1,21 @@
-import ThermalCrystals.Ground.GenericProductWeakEquation
-import ThermalCrystals.Ground.TwoHoleFrozenChart
-import ThermalCrystals.SharedWardFrozenChart
+module
 
-/-! # The physical two-tag product-test equation on displacement charts -/
+public import Mathlib.Analysis.Calculus.ContDiff.Defs
+public import Mathlib.Analysis.Complex.Basic
+public import Mathlib.Topology.Algebra.Module.Basic
+public import ThermalCrystals.Ground.TwoHoleCoulombChart
+public import ThermalCrystals.TagFibreChart
 
-noncomputable section
+/-! # The two-tag product-test equation on displacement charts -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter
 open scoped InnerProductSpace
 namespace ThermalCrystals.Ground
-open PhysicalBoundary SharedWard
+open Interacting ForceBalance
 
 /-- Pull both physical displacement variables back simultaneously. A countable family of
-translated fundamental charts covers every physical pair, so both centres and the chart
+translated fundamental charts covers every pair, so both centres and the chart
 radii can be chosen independently. -/
 theorem ae_twoHoleChart (S : Lattice) (c R : Cell) {P : Cell × Cell → Prop}
     (h : ∀ᵐ xy ∂(cellMeasure S).prod (cellMeasure S), P xy) :
@@ -48,7 +52,7 @@ variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : Grou
 local notation "S" => Λ.supercell l hl
 local notation "N" => M.q*l^3
 
-/-- The two actual tag Laplacians with the two bare Coulomb attractions separated. -/
+/-- The two tag Laplacians with the two bare Coulomb attractions separated. -/
 def twoHoleTagGraph (hN : 2 ≤ N) (c R : Cell) (Z ζ : ℝ) (z : Phys × Phys) : ColumnSpace' S (N-2) :=
   let xy := (c+greenProjection S z.1,R+greenProjection S z.2)
   let F := E.twoColumn hN xy
@@ -56,7 +60,7 @@ def twoHoleTagGraph (hN : 2 ≤ N) (c R : Cell) (Z ζ : ℝ) (z : Phys × Phys) 
     (E.twoTagKinSecond hN xy - ((ζ/‖z.2‖ : ℝ):ℂ) • F)
 
 /-- The regular spectator graph from `twoColumn_graph`, with the ground energy removed.
-The potential part is the physical frozen multiplier by `ae_twoHoleRegularPotential_column`. -/
+The potential part is the held multiplier by `ae_twoHoleRegularPotential_column`. -/
 def twoHoleRestGraph (hN : 2 ≤ N) (c R : Cell) (Z ζ : ℝ) (z : Phys × Phys) : ColumnSpace' S (N-2) :=
   let xy := (c+greenProjection S z.1,R+greenProjection S z.2)
   let F := E.twoColumn hN xy

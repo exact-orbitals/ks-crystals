@@ -1,86 +1,85 @@
-import ThermalCrystals.Ground.OneHoleStatements
-import ThermalCrystals.Ground.FieldWeightedJetUniqueTag
-import ThermalCrystals.Ground.PartialWaveLiftDomain
-import ThermalCrystals.Ground.TheoremJRadialTransfer
+module
 
-/-! # Count moments before and after the one-hole harmonic trace -/
+public import ThermalCrystals.Ground.OneHoleForm
+public import ThermalCrystals.Ground.UniqueElectronNearPoint
+public import ThermalCrystals.Ground.PartialWaveLiftDomain
+public import ThermalCrystals.Ground.RadialTransfer
+public import ThermalCrystals.Ground.MixedSobolevPointValue
+public import ThermalCrystals.TagFibreChart
 
-noncomputable section
+/-! # Observables of a masked one-tag chart and of its harmonic lift -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Metric Set
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary Transport
+open Interacting Transport
 
 private theorem oneHoleSmoothRep_outerTube {Λ : Lattice} {l : ℕ} (hl : 1 ≤ l)
     (n : ℕ) (c : Phys) {δ : ℝ} (hδ : 0 < δ) :
     let S := Λ.supercell l hl
-    let θ := oneHoleSmoothRep (cellPoint S c) (δ / (l : ℝ)) n
+    let θ := oneHoleSmoothRep (reducePosition S c) (δ / (l : ℝ)) n
     (∀ q, 0 ≤ θ q ∧ θ q ≤ 1) ∧
-      ∀ q, taggedCount (radialCoreBall S c (oneHolePhysRadius Λ δ)) q ≠ 0 → θ q = 0 := by
+      ∀ q, electronCount (torusBall S c (oneHolePhysRadius Λ δ)) q ≠ 0 → θ q = 0 := by
   intro S θ
-  have hfit := radialCoreBall_subset_oneHoleBall hl (c := c) (mul_oneHolePhysRadius_lt_two_mul Λ hδ)
+  have hfit := torusBall_subset_oneHoleBall hl (c := c) (mul_oneHolePhysRadius_lt_two_mul Λ hδ)
   have hWidth : 0 < δ / (l : ℝ) := div_pos hδ (by exact_mod_cast (show 0 < l by omega))
   constructor
   · intro q
     exact ⟨oneHoleSmoothSymbol_nonneg _ _ _ (0, 0, q), oneHoleSmoothSymbol_le_one _ _ _ (0, 0, q)⟩
   · intro q hCount
-    change oneHoleSmoothSymbol (cellPoint S c) (δ / (l : ℝ)) n (0, 0, q) = 0
+    change oneHoleSmoothSymbol (reducePosition S c) (δ / (l : ℝ)) n (0, 0, q) = 0
     apply oneHoleSmoothSymbol_eq_zero hWidth
     intro hSupport
-    have hOut (i : Fin n) : (q i).1 ∉ radialCoreBall S c (oneHolePhysRadius Λ δ) := by
+    have hOut (i : Fin n) : (q i).1 ∉ torusBall S c (oneHolePhysRadius Λ δ) := by
       intro hIn
       have hDist := mem_ball.mp (hfit hIn)
       rw [dist_comm] at hDist
       exact (not_lt_of_ge (hSupport i)) hDist
     apply hCount
     classical
-    unfold taggedCount regionTagCount
+    unfold electronCount
     rw [Finset.filter_eq_empty_iff.mpr (fun i _ => hOut i)]
     simp
 
-/-- The smooth-masked one-hole column has all translated polynomial count moments
-on a fixed physical chart, uniformly over large cells and the ground ensemble. -/
-theorem oneHole_masked_chart_count_bound {Λ : Lattice} (M : NeutralMotif Λ)
-    {δ : ℝ} (hδ : 0 < δ) (r_window : ℝ) (p : ℕ) :
-    ∃ (C : ℝ) (L₀ : ℕ), 0 ≤ C ∧
-      ∀ l (hl : 1 ≤ l), L₀ ≤ l → ∀ (E : GroundCell M l hl) (c y : Phys),
-        let S := Λ.supercell l hl
-        let n := spectators M l
-        let b := oneHoleSmoothMask S n (cellPoint S c) (δ / (l : ℝ))
-        (∫⁻ X in ball (0 : Phys) (oneHolePhysRadius Λ δ),
-          ∫⁻ w, ENNReal.ofReal ((1 + taggedCount (radialCoreBall S y r_window) w.2.2) ^ p *
-            ‖b (E.chartColumn c X) w‖ ^ 2) ∂columnMeasure S n) ≤ ENNReal.ofReal C := by
+/-- On a fixed chart the smooth mask leaves the tag alone near the centre. A nonnegative
+permutation-invariant observable of the full configuration therefore costs only its expectation
+under the ground law, with no local count. -/
+theorem oneHole_masked_chart_le_configurationLaw {Λ : Lattice} {M : NeutralMotif Λ}
+    {δ : ℝ} (hδ : 0 < δ) {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl)
+    (hFit : ChartFits (Λ.supercell l hl) (oneHolePhysRadius Λ δ)) (c : Phys)
+    {Φ : SectorConfig (M.q * l ^ 3) → ℝ≥0∞} (hΦ : Measurable Φ)
+    (hPerm : ∀ (σ : Equiv.Perm (Fin (M.q * l ^ 3))) X, Φ (X ∘ σ) = Φ X) :
+    let S := Λ.supercell l hl
+    let n := spectators M l
+    let b := oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ))
+    (∫⁻ x in ball (0 : Phys) (oneHolePhysRadius Λ δ), ∫⁻ p,
+      Φ (tagJoin (particles_succ M hl) ((reducePosition S (c + x), p.2.1), p.2.2)) *
+        ‖b (E.chartColumn c x) p‖ₑ ^ 2 ∂columnMeasure S n) ≤ ∫⁻ X, Φ X ∂E.configurationLaw := by
+  intro S n b
   let r := oneHolePhysRadius Λ δ
-  obtain ⟨L₀, hFits⟩ := chartFits_supercell Λ r
-  obtain ⟨C, hC, hBound⟩ := FieldWeightedJets.outerTube_base_count_moment_bound M r_window p
-  refine ⟨C, L₀, hC, ?_⟩
-  intro l hl hL E c y
-  let S := Λ.supercell l hl
-  let n := spectators M l
-  let θ := oneHoleSmoothRep (cellPoint S c) (δ / (l : ℝ)) n
+  let θ := oneHoleSmoothRep (reducePosition S c) (δ / (l : ℝ)) n
   obtain ⟨hθ, hZero⟩ := oneHoleSmoothRep_outerTube hl n c hδ
-  let f (x : Phys) :=
-    ∫⁻ w, ENNReal.ofReal ((1 + taggedCount (radialCoreBall S y r_window) w.2.2) ^ p *
-      ‖columnMult S θ (E.column (cellPoint S x)) w‖ ^ 2) ∂columnMeasure S n
-  have hPhysical : (∫⁻ x in closedBall c r, f x) ≤ ENNReal.ofReal C :=
-    hBound l hl E c y le_rfl le_rfl (hFits l hl hL) θ hθ hZero
+  let f (x : Phys) := ∫⁻ p, Φ (tagJoin (particles_succ M hl) ((reducePosition S x, p.2.1), p.2.2)) *
+    ‖columnMult S θ (E.column (reducePosition S x)) p‖ₑ ^ 2 ∂columnMeasure S n
   have hShift := (measurePreserving_add_left (volume : Measure Phys) c).setLIntegral_comp_emb
     (MeasurableEquiv.addLeft c).measurableEmbedding f (ball (0 : Phys) r)
-  have hSub : (fun X : Phys => c + X) '' ball (0 : Phys) r ⊆ closedBall c r := by
-    rintro _ ⟨X, hX, rfl⟩
+  have hSub : (fun x : Phys => c + x) '' ball (0 : Phys) r ⊆ closedBall c r := by
+    rintro _ ⟨x, hx, rfl⟩
     rw [mem_closedBall, dist_eq_norm, add_sub_cancel_left]
-    exact (mem_ball_zero_iff.mp hX).le
+    exact (mem_ball_zero_iff.mp hx).le
   calc
-    _ = ∫⁻ X in ball (0 : Phys) r, f (c + X) := by
-      simp only [f, E.chartColumn_eq, oneHoleSmoothMask_eq_columnMult, θ, n, S]
+    _ = ∫⁻ x in ball (0 : Phys) r, f (c + x) := by
+      simp only [f, E.chartColumn_eq, b, oneHoleSmoothMask_eq_columnMult, θ, n, S]
       rfl
     _ ≤ ∫⁻ x in closedBall c r, f x := by
       rw [hShift]
       exact lintegral_mono_set hSub
-    _ ≤ ENNReal.ofReal C := hPhysical
+    _ ≤ _ := FieldWeightedJets.unique_tag_column_lintegral_le_configurationLaw E le_rfl le_rfl
+      hFit c θ hθ hZero hΦ hPerm
 
 private theorem radial_coefficient_mass_le {H : Type*} [NormedAddCommGroup H]
     [InnerProductSpace ℂ H] [CompleteSpace H] {f : Phys → H} (hf : StronglyMeasurable f)
@@ -103,7 +102,7 @@ theorem gauged_harmonic_lift_weighted_mass_le {H : Type*} [NormedAddCommGroup H]
     (T : H →L[ℂ] H) {r κ : ℝ} (hκ : 0 ≤ κ)
     (hLp : MemLp f 2 ((volume : Measure Phys).restrict (ball 0 r)))
     (k : ℕ) (a : Fin (2 * k + 1)) :
-    (∫⁻ X in ball (0 : PartialWaveSpace k) r,
+    (∫⁻ X in ball (0 : MixedSobolev.PartialWaveSpace k) r,
       ‖T ((Real.exp (κ * ‖X‖) * (‖X‖ ^ k)⁻¹) • angCoeff ⟨k, a⟩ f ‖X‖)‖ₑ ^ 2) ≤
       partialWaveArea k * ENNReal.ofReal (Real.exp (κ * r)) ^ 2 *
         ∫⁻ x in ball (0 : Phys) r, ‖T (f x)‖ₑ ^ 2 := by
@@ -139,7 +138,7 @@ theorem gauged_harmonic_lift_weighted_mass_le {H : Type*} [NormedAddCommGroup H]
     change T (∫ ω : sphere (0 : Phys) 1, Yk i ω • u (t • (ω : Phys)) ∂sphMeasure) = _
     rw [← T.integral_comp_comm hInt]
     simp only [b, angCoeff, Function.comp_apply, ContinuousLinearMap.map_smul_of_tower]
-  have hLift := ae_norm_of_ae (volume : Measure (PartialWaveSpace k)) hRad
+  have hLift := ae_norm_of_ae (volume : Measure (MixedSobolev.PartialWaveSpace k)) hRad
   have hExp :
       (∫⁻ t in Ioi (0 : ℝ), ENNReal.ofReal (t ^ 2) * ‖A t‖ₑ ^ 2) ≤
         ENNReal.ofReal (Real.exp (κ * r)) ^ 2 *
@@ -170,13 +169,13 @@ theorem gauged_harmonic_lift_weighted_mass_le {H : Type*} [NormedAddCommGroup H]
     intro x
     by_cases hx : x ∈ ball (0 : Phys) r <;> simp [u, hx]
   calc
-    _ = ∫⁻ X in ball (0 : PartialWaveSpace k) r, ‖(‖X‖⁻¹) ^ k • A ‖X‖‖ₑ ^ 2 := by
+    _ = ∫⁻ X in ball (0 : MixedSobolev.PartialWaveSpace k) r, ‖(‖X‖⁻¹) ^ k • A ‖X‖‖ₑ ^ 2 := by
       refine lintegral_congr_ae ?_
       filter_upwards [ae_restrict_of_ae hLift, ae_restrict_mem measurableSet_ball] with X hX hB
       rw [ContinuousLinearMap.map_smul_of_tower, hX (mem_ball_zero_iff.mp hB)]
       simp only [A, smul_smul, inv_pow]
       rw [mul_comm]
-    _ ≤ ∫⁻ X : PartialWaveSpace k, ‖(‖X‖⁻¹) ^ k • A ‖X‖‖ₑ ^ 2 :=
+    _ ≤ ∫⁻ X : MixedSobolev.PartialWaveSpace k, ‖(‖X‖⁻¹) ^ k • A ‖X‖‖ₑ ^ 2 :=
       setLIntegral_le_lintegral _ _
     _ = partialWaveArea k *
         ∫⁻ t in Ioi (0 : ℝ), ENNReal.ofReal (t ^ 2) * ‖A t‖ₑ ^ 2 :=
@@ -188,5 +187,48 @@ theorem gauged_harmonic_lift_weighted_mass_le {H : Type*} [NormedAddCommGroup H]
       rw [mul_assoc, ← hChart]
       exact mul_le_mul' le_rfl (mul_le_mul' le_rfl
         (radial_coefficient_mass_le hTU (T.comp_memLp' hULp) i))
+
+/-- The one-tag column is square integrable on a ball that fits in the cell. -/
+theorem chartColumn_memLp_on_ball {Λ : Lattice} {M : NeutralMotif Λ}
+    {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl) (c : Phys) {r : ℝ}
+    (hr : 0 ≤ r) (hFit : ChartFits (Λ.supercell l hl) r) :
+    MemLp (E.chartColumn c) 2 ((volume : Measure Phys).restrict (ball 0 r)) := by
+  let S := Λ.supercell l hl
+  let D := hardyChartRegion S (centredChart S c)
+  have hm : MeasurePreserving (reducePosition S) (volume.restrict D) (cellMeasure S) :=
+    ForceBalance.project_chart_preserving S (centredChart S c)
+  have hSub : ball c r ⊆ D :=
+    ball_subset_closedBall.trans ((closedBall_subset_closedBall (by linarith : r ≤ 2 * r)).trans
+      (closedBall_subset_chartRegion hFit c))
+  have hLp : MemLp (fun x => E.column (reducePosition S x)) 2 (volume.restrict (ball c r)) :=
+    (E.column_memLp.comp_measurePreserving hm).mono_measure (Measure.restrict_mono hSub le_rfl)
+  have hShift : MeasurePreserving (fun X : Phys => c + X)
+      ((volume : Measure Phys).restrict (ball 0 r)) (volume.restrict (ball c r)) := by
+    have h := (measurePreserving_add_left (volume : Measure Phys) c).restrict_preimage
+      (measurableSet_ball (x := c) (ε := r))
+    have he : (fun X : Phys => c + X) ⁻¹' ball c r = ball 0 r := by
+      ext X
+      simp only [mem_preimage, mem_ball, dist_eq_norm, add_sub_cancel_left, sub_zero]
+    rwa [he] at h
+  rw [show E.chartColumn c = (fun x => E.column (reducePosition S x)) ∘ (fun X => c + X) from
+    funext (E.chartColumn_eq c)]
+  exact hLp.comp_measurePreserving hShift
+
+/-- The mass after a real spectator multiplier is the mass weighted by its square. -/
+theorem enorm_sq_spectatorMul {S : Lattice} {n : ℕ} (f : ColumnIndex n → ℝ)
+    (hf : Measurable f) {B : ℝ} (hB : ∀ p, |f p| ≤ B) (u : ColumnSpace S n) :
+    ‖spectatorMul S n f u‖ₑ ^ 2 =
+      ∫⁻ p, ENNReal.ofReal (f p ^ 2) * ‖u p‖ₑ ^ 2 ∂columnMeasure S n := by
+  let v := spectatorMul S n f u
+  have hFinite := (memLp_two_iff_lintegral (Lp.aestronglyMeasurable v)).mp (Lp.memLp v)
+  have hNorm := norm_sq_toLp (Lp.memLp v)
+  rw [Lp.toLp_coeFn, integral_norm_sq_eq_lintegral (Lp.aestronglyMeasurable v)] at hNorm
+  change ‖v‖ₑ ^ 2 = _
+  rw [← ofReal_norm, ← ENNReal.ofReal_pow (norm_nonneg _), hNorm, ENNReal.ofReal_toReal hFinite.ne]
+  apply lintegral_congr_ae
+  filter_upwards [spectatorMul_coe hf hB u] with p hp
+  change v p = _ at hp
+  rw [hp, eNorm_mul, mul_pow, ← ofReal_norm (f p : ℂ), Complex.norm_real, Real.norm_eq_abs,
+    ← ENNReal.ofReal_pow (abs_nonneg _), sq_abs]
 
 end ThermalCrystals.Ground

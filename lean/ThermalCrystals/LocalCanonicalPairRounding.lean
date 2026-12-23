@@ -1,16 +1,25 @@
-import ThermalCrystals.CanonicalOccupations
+module
 
-/-! # Fixed-particle occupation sampling with pair domination for local Slater mixtures -/
-noncomputable section
+public import ThermalCrystals.CanonicalOccupations
+
+/-! Fractional occupation numbers with integer sum `q` as the means of a random set of `q`
+occupied orbitals. Two distinct orbitals are both occupied with probability at most the product of
+their occupations. The pair density of the corresponding mixture of determinants is therefore at
+most the product of the densities. -/
+
+@[expose] public noncomputable section
 open Finset
 namespace ThermalCrystals.CanonicalOccupations
 variable {ι : Type} [Fintype ι] [DecidableEq ι]
 
+/-- The indicator that the orbital `i` is in the set `I`. -/
 def occupied (I : Finset ι) (i : ι) : ℝ := if i ∈ I then 1 else 0
+/-- The expectation of `f(I)` over sets `I` with probabilities `P`. -/
 def moment (P f : Finset ι → ℝ) : ℝ := ∑ I, P I * f I
 
-/-- Sampling exactly q modes keeps the density and bounds every distinct
-occupation pair by its independent value. -/
+/-- A probability distribution on sets of `q` occupied orbitals with mean occupations `X`, for
+which two distinct orbitals are both occupied with probability at most the product of their means.
+-/
 structure PauliLaw (X : ι → ℝ) (q : ℕ) where
   prob : Finset ι → ℝ
   nonneg : ∀ I, 0 ≤ prob I
@@ -39,7 +48,7 @@ private theorem pure_pauli (X : ι → ℝ) (q : ℕ) (bounds : ∀ i, 0 ≤ X i
   refine ⟨⟨P,fun I => by dsimp only [P]; split_ifs <;> simp,eval _,?_,fun i => (eval _).trans (value i),?_⟩⟩
   · intro I h
     change (if J=I then (1:ℝ) else 0) = 0
-    exact if_neg (fun eq : J=I => h (eq ▸ card))
+    exact ite_eq_right (fun eq : J=I => h (eq ▸ card))
   · intro i j _
     simp only [eval,value,le_refl]
 
@@ -57,21 +66,22 @@ private theorem two_site_pauli {X Y Z : ι → ℝ} {q : ℕ} (L : PauliLaw Y q)
   · intro i j h; rw [eval]; exact (add_le_add (mul_le_mul_of_nonneg_left (L.pair i j h) ha)
       (mul_le_mul_of_nonneg_left (R.pair i j h) hb)).trans (pair i j h)
 
+/-- The vector with entries `1` at `i` and `-1` at `j`. -/
 private def direction (i j k : ι) : ℝ := (if k=i then 1 else 0)-(if k=j then 1 else 0)
 
+omit [Fintype ι] in
 private lemma move_eq (X : ι → ℝ) (i j k : ι) (p : ℝ) :
     pairShift X i j p k = X k + p * direction i j k := by
   classical
   unfold pairShift direction
   split_ifs <;> ring
 
+omit [Fintype ι] in
 private lemma move_pair {i j k l : ι} (h : k ≠ l) : direction i j k * direction i j l ≤ 0 := by
   by_cases hk : k=i <;> by_cases hl : l=i <;> by_cases hk' : k=j <;> by_cases hl' : l=j <;>
     simp_all [direction]
 
-/-- Finite fixed-spin mode sampling, applicable separately to each spin species.
-The same canonical law matches all first moments and dominates every distinct
-second moment simultaneously. -/
+/-- Such a distribution exists for all occupations in `[0, 1]` with sum `q`. -/
 theorem exists_pauli_law (X : ι → ℝ) (q : ℕ) (bounds : ∀ i, 0 ≤ X i ∧ X i ≤ 1)
     (total : (∑ i, X i) = (q : ℝ)) : Nonempty (PauliLaw X q) := by
   classical
@@ -116,12 +126,13 @@ theorem exists_pauli_law (X : ι → ℝ) (q : ℕ) (bounds : ∀ i, 0 ≤ X i �
         rw [yd,yd,zd,zd]; field_simp [den.ne']; ring
       rw [eqn]; exact add_le_of_nonpos_right (mul_nonpos_of_nonneg_of_nonpos (mul_nonneg hp.le hs.le) (move_pair h))
 
-
-/-- Ordered-pair Slater density at two sample points, written with occupation
-weights so zero, one and fractional occupations share the same formula. -/
+/-- The pair density of a determinant at two points where the orbitals have the values `v` and
+`w`, with occupations `t`. -/
 def slaterPairValue (t v w : ι → ℝ) : ℝ :=
   ∑ i, ∑ j, t i * t j * ((v i*w j - v j*w i)^2/2)
 
+omit [DecidableEq ι] in
+/-- The pair density is the product of the densities minus the exchange term. -/
 theorem slaterPairValue_eq_direct_exchange (t v w : ι → ℝ) :
     slaterPairValue t v w =
       (∑ i, t i*v i^2)*(∑ i, t i*w i^2) - (∑ i, t i*(v i*w i))^2 := by
@@ -134,8 +145,8 @@ theorem slaterPairValue_eq_direct_exchange (t v w : ι → ℝ) :
   dsimp only [X,Y,C]
   ring
 
-/-- Occupation sampling preserves every linear one-body observable, including
-the spatial density and the diagonal orbital kinetic energy. -/
+/-- The expectation of a sum over the occupied orbitals is the sum weighted with the occupations.
+-/
 theorem PauliLaw.linear {X : ι → ℝ} {q : ℕ} (P : PauliLaw X q) (v : ι → ℝ) :
     moment P.prob (fun I => ∑ i, occupied I i * v i) = ∑ i, X i * v i := by
   unfold moment
@@ -147,17 +158,13 @@ theorem PauliLaw.linear {X : ι → ℝ} {q : ℕ} (P : PauliLaw X q) (v : ι �
   rw [← P.mean i]
   rfl
 
-/-- The same canonical mixture bounds the real Slater pair density pointwise
-by its fractional direct-minus-exchange expression, hence by direct Hartree.
-The determinant marginal interpretation applies to orthonormal occupied rows. -/
+/-- The expected pair density is at most the product of the densities. -/
 theorem PauliLaw.hartree {X : ι → ℝ} {q : ℕ} (P : PauliLaw X q) (v w : ι → ℝ) :
-    moment P.prob (fun I => slaterPairValue (occupied I) v w) ≤
-      (∑ i, X i*v i^2)*(∑ i, X i*w i^2) - (∑ i, X i*(v i*w i))^2 ∧
     moment P.prob (fun I => slaterPairValue (occupied I) v w) ≤
       (∑ i, X i*v i^2)*(∑ i, X i*w i^2) := by
   suffices main : moment P.prob (fun I => slaterPairValue (occupied I) v w) ≤ slaterPairValue X v w by
     rw [slaterPairValue_eq_direct_exchange] at main
-    exact ⟨main,main.trans (sub_le_self _ (sq_nonneg _))⟩
+    exact main.trans (sub_le_self _ (sq_nonneg _))
   let K := fun i j => (v i*w j - v j*w i)^2/2
   change (∑ I, P.prob I * ∑ i, ∑ j, occupied I i*occupied I j*K i j) ≤ _
   simp_rw [mul_sum]

@@ -1,17 +1,18 @@
-import ThermalCrystals.Ground.OneHoleEvenMomentGate
-import ThermalCrystals.Ground.OneHoleOccupiedTagFubini
+module
+
+public import ThermalCrystals.Ground.OneHoleEvenMomentMultiplier
+public import ThermalCrystals.Ground.OneHoleOccupiedTagFubini
 
 /-! # A canonical selected-tag multiplier preserves spectator antisymmetry -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Filter
 open scoped ContDiff
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary GateKinetic OneHoleOccupiedField SpectatorSymbol
-open private tagJoin_comp_perm ae_spaceSpin from ThermalCrystals.Ground.SpectatorFormSlice
+open Interacting SmoothMultiplier OneHoleOccupiedField SpectatorSymbol
 
 /-- An (H^1) multiplier may single out the tag, provided it is invariant
 under relabeling the spectator coordinates. Such a multiplier preserves
@@ -56,8 +57,8 @@ theorem ae_tagSlice_mem_fermionSpace_of_localized {S : Lattice} {N n : ℕ}
   rw [h1, h2, Pi.smul_apply, smul_eq_mul, h3, h4', hg, h5]
   ring
 
-/-- For a permutation-invariant field component, the actual p=4 gate
-at the canonical tag leaves the spectators antisymmetric. -/
+/-- For a permutation-invariant field component, the fourth-moment multiplier at the selected tag
+preserves spectator antisymmetry. -/
 theorem evenMoment_canonical_tagSlice_mem_fermionSpace (pwr : ℕ) {S : Lattice} {N n : ℕ}
     (hN : N = n+1) {ψ : SpaceSpinL2 S N} (hψ : ψ ∈ FermionSpace S N)
     {χ : Cell → ℝ} {Y : (Fin N → Cell) → ℝ}
@@ -66,7 +67,7 @@ theorem evenMoment_canonical_tagSlice_mem_fermionSpace (pwr : ℕ) {S : Lattice}
     (hperm : ∀ q : Fin N → Cell, ∀ τ : Equiv.Perm (Fin N), Y (q ∘ τ) = Y q)
     (sgn : ℝ) :
     ∀ᵐ x ∂cellMeasure S, ∀ σ : Fin 2,
-      tagSlice S hN (mult S (evenMomentGate pwr hχ hY (tagSlot hN) sgn) ψ) (x, σ) ∈
+      tagSlice S hN (mult S (evenMomentMultiplier pwr hχ hY (tagIndex hN) sgn) ψ) (x, σ) ∈
         FermionSpace S n := by
   subst N
   apply ae_tagSlice_mem_fermionSpace_of_localized rfl hψ

@@ -1,27 +1,33 @@
-import ThermalCrystals.Uniqueness.Tails
-import ThermalCrystals.Uniqueness.Free
+module
+
+public import ThermalCrystals.Uniqueness.Tails
+public import ThermalCrystals.MeasurableEigen
+
+/-! The Gibbs variational inequality in one Bloch fibre, for occupations of an arbitrary Hilbert
+basis. -/
+
 open MeasureTheory Filter Set Topology
 open scoped ENNReal InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Uniqueness
 
-theorem overlap_raw {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
+theorem overlap_eq_integral {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (E : Eigenbasis L v κ) (c : HilbertBasis ℕ ℂ (Lp ℂ 2 μcell)) (i j : ℕ) :
     overlap (hilbertBasis E) c i j = ‖inner2 (E.φ i) (c j)‖^2 := by
   rw [overlap,hilbertBasis_apply]
   change ‖inner ℂ ((E.memL2 i).toLp (E.φ i)) (c j)‖^2 = _
-  have hh := raw_inner_toLp (E.memL2 i) (Lp.memLp (c j))
+  have hh := MeasurableEigen.inner_toLp_eq_inner2 (E.memL2 i) (Lp.memLp (c j))
   rw [Lp.toLp_coeFn] at hh
   rw [hh]
 
-theorem basis_raw_mass (c : HilbertBasis ℕ ℂ (Lp ℂ 2 μcell)) (j : ℕ) :
+theorem basis_mass (c : HilbertBasis ℕ ℂ (Lp ℂ 2 μcell)) (j : ℕ) :
     (inner2 (c j) (c j)).re = 1 := by
-  rw [← raw_inner_toLp (Lp.memLp (c j)) (Lp.memLp (c j)),
+  rw [← MeasurableEigen.inner_toLp_eq_inner2 (Lp.memLp (c j)) (Lp.memLp (c j)),
     Lp.toLp_coeFn,inner_self_eq_norm_sq_to_K,c.orthonormal.norm_eq_one]
   norm_num
 
-/-- The canonical spectral comparison applies to every represented competitor
-basis vector on its occupied form domain; the basis need not be an eigenbasis. -/
+/-- For a function of an arbitrary Hilbert basis that lies in the form domain, the mean of the
+shifted eigenvalues is at most the shifted form. -/
 theorem canonical_basis_shifted_spectral {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (hv : AEStronglyMeasurable v μcell) (E : Eigenbasis L v κ)
     (c : HilbertBasis ℕ ℂ (Lp ℂ 2 μcell)) (C : ℝ)
@@ -31,11 +37,11 @@ theorem canonical_basis_shifted_spectral {L : Lattice} {v : Cell → ℝ} {κ : 
       (∑' i, overlap (hilbertBasis E) c i j*(E.ε i+C)) ≤
         (form L v κ (c j) (c j)).re+C := by
   have hh := canonical_semibounded_spectral_le hv E C hbound hj
-  simpa only [overlap_raw,basis_raw_mass,mul_one,mul_comm] using hh
+  simpa only [overlap_eq_integral,basis_mass,mul_one,mul_comm] using hh
 
-/-- A competitor may have arbitrary L2 kernel vectors: only occupied vectors
-must lie in the form domain. Its finite form energy controls both the genuine
-product spectral series and its value. -/
+/-- The sum of the eigenvalues against the occupations of an arbitrary Hilbert basis converges and
+is at most the energy of these occupations. Only the functions with nonzero occupation need to lie
+in the form domain. -/
 theorem canonical_basis_cross_bound {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (hv : AEStronglyMeasurable v μcell) (E : Eigenbasis L v κ)
     (c : HilbertBasis ℕ ℂ (Lp ℂ 2 μcell)) (C μ : ℝ)
@@ -106,6 +112,8 @@ theorem canonical_basis_cross_bound {L : Lattice} {v : Cell → ℝ} {κ : Fin 3
   rw [heq]
   linarith
 
+/-- **The Gibbs variational inequality in one fibre.** The Fermi–Dirac occupations of the
+eigenfunctions minimize the free energy among all occupations of all Hilbert bases. -/
 theorem canonical_basis_gibbs_le {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
     (hv : AEStronglyMeasurable v μcell) (E : Eigenbasis L v κ)
     (c : HilbertBasis ℕ ℂ (Lp ℂ 2 μcell)) {β : ℝ} (hβ : 0 < β) (C μ : ℝ)
@@ -121,76 +129,4 @@ theorem canonical_basis_gibbs_le {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 �
   exact (gibbs_operator_le (hilbertBasis E) c hβ E.ε a ha hG hh.1 hS).trans
     (sub_le_sub_right hh.2 _)
 
-theorem fdEntropy_nonneg_of_mem {x : ℝ} (hx : x ∈ Icc (0 : ℝ) 2) : 0 ≤ fdEntropy x := by
-  rw [fdEntropy_eq_two_mul_binEntropy]
-  exact mul_nonneg (by norm_num) (Real.binEntropy_nonneg (by linarith [hx.1]) (by linarith [hx.2]))
-
-/-- Finite kinetic energy implies genuine entropy summability for every
-occupation representation. No entropy finiteness is added to admissibility. -/
-theorem finite_kinetic_entropy_partial_bound (L : Lattice) {κ : Fin 3 → ℝ}
-    (E : Eigenbasis L (fun _ => 0) κ)
-    (hG : Summable fun i => (E.ε i-0)*fd 1 0 (E.ε i)-fdEntropy (fd 1 0 (E.ε i))/1)
-    (c : HilbertBasis ℕ ℂ (Lp ℂ 2 μcell)) (a : ℕ → ℝ)
-    (ha : ∀ j, a j ∈ Icc 0 2) (_htrace : Summable a)
-    (hdom : ∀ j, a j ≠ 0 → MemH1 (c j))
-    (hK : Summable fun j => a j*(kinForm L κ (c j) (c j)).re) :
-    ∀ s : Finset ℕ, (∑ j ∈ s, fdEntropy (a j)) ≤
-      (∑' j, a j*(kinForm L κ (c j) (c j)).re)-
-        (∑' i, (E.ε i*fd 1 0 (E.ε i)-
-          fdEntropy (fd 1 0 (E.ε i)))) := by
-  classical
-  have hv : AEStronglyMeasurable (fun _ : Cell => (0 : ℝ)) μcell := aestronglyMeasurable_const
-  have hb : ∀ f, FormDom (fun _ : Cell => (0 : ℝ)) f →
-      -(0 : ℝ)*(inner2 f f).re ≤ (form L (fun _ => 0) κ f f).re := by
-    intro f hf
-    simpa only [form,Complex.ofReal_zero,zero_mul,integral_zero,add_zero,neg_zero] using
-      (kinForm_self_nonneg L κ hf.1).2
-  have hnK (j : ℕ) : 0 ≤ a j*(kinForm L κ (c j) (c j)).re := by
-    by_cases hj : a j = 0
-    · simp [hj]
-    · exact mul_nonneg (ha j).1 (kinForm_self_nonneg L κ (hdom j hj)).2
-  intro s
-  let b : ℕ → ℝ := fun j => if j ∈ s then a j else 0
-  have hab : ∀ j, b j ∈ Icc (0 : ℝ) 2 := by
-    intro j
-    by_cases hj : j ∈ s <;> simp [b,hj,ha j]
-  have htb : Summable b := summable_of_ne_finset_zero (s := s) (by intro j hj; simp [b,hj])
-  have hdb : ∀ j, b j ≠ 0 → FormDom (fun _ : Cell => (0 : ℝ)) (c j) := by
-    intro j hj
-    have haj : a j ≠ 0 := by intro hz; simp [b,hz] at hj
-    exact ⟨hdom j haj,by simp⟩
-  have hQb : Summable (fun j => b j*(form L (fun _ => 0) κ (c j) (c j)).re) :=
-    summable_of_ne_finset_zero (s := s) (by intro j hj; simp [b,hj])
-  have hSb : Summable (fun j => fdEntropy (b j)) :=
-    summable_of_ne_finset_zero (s := s) (by intro j hj; simp [b,hj,fdEntropy])
-  have hEqK : (∑' j, b j*(form L (fun _ => 0) κ (c j) (c j)).re) =
-      ∑ j ∈ s, a j*(kinForm L κ (c j) (c j)).re := by
-    rw [tsum_eq_sum (s := s) (by intro j hj; simp [b,hj])]
-    apply Finset.sum_congr rfl
-    intro j hj
-    simp [b,hj,form]
-  have hEqS : (∑' j, fdEntropy (b j)) = ∑ j ∈ s, fdEntropy (a j) := by
-    rw [tsum_eq_sum (s := s) (by intro j hj; simp [b,hj,fdEntropy])]
-    exact Finset.sum_congr rfl (fun j hj => by simp [b,hj])
-  have hh := canonical_basis_gibbs_le hv E c (show 0 < (1 : ℝ) by norm_num) 0 0 hb b hab htb hdb hQb hSb hG
-  rw [hEqK,hEqS] at hh
-  have hk := hK.sum_le_tsum s (fun j _ => hnK j)
-  simp only [zero_mul,sub_zero,div_one] at hh
-  exact le_trans (by linarith : (∑ j ∈ s, fdEntropy (a j)) ≤
-    (∑ j ∈ s, a j*(kinForm L κ (c j) (c j)).re)-
-      (∑' i, (E.ε i*fd 1 0 (E.ε i)-fdEntropy (fd 1 0 (E.ε i)))))
-    (sub_le_sub_right hk _)
-
-/-- Finite kinetic energy supplies entropy finiteness rather than assuming it. -/
-theorem finite_kinetic_entropy_summable (L : Lattice) {κ : Fin 3 → ℝ} (hκ : κ ∈ BZ)
-    (c : HilbertBasis ℕ ℂ (Lp ℂ 2 μcell)) (a : ℕ → ℝ)
-    (ha : ∀ j, a j ∈ Icc 0 2) (htrace : Summable a)
-    (hdom : ∀ j, a j ≠ 0 → MemH1 (c j))
-    (hK : Summable fun j => a j*(kinForm L κ (c j) (c j)).re) :
-    Summable (fun j => fdEntropy (a j)) :=
-  summable_of_sum_le (fun j => fdEntropy_nonneg_of_mem (ha j))
-    (finite_kinetic_entropy_partial_bound L (freeEigenbasis L κ)
-      (by simpa only [sub_zero,div_one] using
-        free_grand_potential_summable L (show 0 < (1 : ℝ) by norm_num) hκ)
-      c a ha htrace hdom hK)
 end ThermalCrystals.Uniqueness

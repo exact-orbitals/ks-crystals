@@ -1,39 +1,44 @@
-import ThermalCrystals.PeriodicGreenSymbol
-import ThermalCrystals.RadialMeanPoisson
-import ThermalCrystals.Uniqueness.Fourier
-import ThermalCrystals.CutoffEstimates
-import Common.Analysis.TestFnOps
+module
 
-/-!
-# Local representatives of the periodic Coulomb Green function
+public import ThermalCrystals.PeriodicGreenSymbol
+public import ThermalCrystals.LaplacianNormSq
+public import ThermalCrystals.Uniqueness.Fourier
+public import ThermalCrystals.CutoffEstimates
+public import Common.Analysis.TestFnOps
+public import ThermalCrystals.CellCoordinates
+public import ThermalCrystals.EuclideanWeyl
+public import ThermalCrystals.RadialSmear
 
-All radii and Laplacians below are in physical Euclidean coordinates.
--/
+/-! The periodic Green function near its pole and away from it, in Cartesian coordinates. It is
+smooth away from the lattice, and near the origin it is `1/|x|` plus a harmonic function plus a
+quadratic term. The bounds are uniform in the supercell. -/
 
 open MeasureTheory Set Filter Topology Metric
 open scoped ContDiff Laplacian ENNReal
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
+/-- The reduced coordinates of a point, as a linear map. -/
 private def greenToCoord (Λ : Lattice) : Phys →L[ℝ] (Fin 3 → ℝ) :=
   (Matrix.mulVecLin Λ.A⁻¹).toContinuousLinearMap.comp
     (PiLp.continuousLinearEquiv 2 ℝ (fun _ : Fin 3 => ℝ)).toContinuousLinearMap
 
-private def greenFromCoord (Λ : Lattice) : (Fin 3 → ℝ) →L[ℝ] Phys :=
+/-- The point with given reduced coordinates, as a linear map. -/
+def greenFromCoord (Λ : Lattice) : (Fin 3 → ℝ) →L[ℝ] Phys :=
   (PiLp.continuousLinearEquiv 2 ℝ (fun _ : Fin 3 => ℝ)).symm.toContinuousLinearMap.comp
     (Matrix.mulVecLin Λ.A).toContinuousLinearMap
 
 private theorem greenToCoord_apply (Λ : Lattice) (x : Phys) : greenToCoord Λ x = toCoord Λ x := rfl
 
-private theorem greenFromCoord_apply (Λ : Lattice) (x : Fin 3 → ℝ) :
+theorem greenFromCoord_apply (Λ : Lattice) (x : Fin 3 → ℝ) :
     greenFromCoord Λ x = fromCoord Λ x := rfl
 
-/-- The lattice projection to the reduced torus, viewed in physical coordinates. -/
+/-- The projection of `ℝ³` to the cell. -/
 def greenProjection (Λ : Lattice) : Phys → Cell := Λ.lift id
 
-private theorem greenProjection_openQuotient (Λ : Lattice) :
+theorem greenProjection_openQuotient (Λ : Lattice) :
     IsOpenQuotientMap (greenProjection Λ) := by
   let e : Phys ≃ₜ (Fin 3 → ℝ) :=
     ⟨⟨toCoord Λ, fromCoord Λ, fromCoord_toCoord Λ, toCoord_fromCoord Λ⟩,
@@ -43,34 +48,52 @@ private theorem greenProjection_openQuotient (Λ : Lattice) :
       (QuotientAddGroup.isOpenQuotientMap_mk : IsOpenQuotientMap (fun x : ℝ => (x : UnitAddCircle))))
   exact h.comp e.isOpenQuotientMap
 
-private theorem greenProjection_zero (Λ : Lattice) : greenProjection Λ 0 = 0 := by
+theorem greenProjection_zero (Λ : Lattice) : greenProjection Λ 0 = 0 := by
   change toCell (greenToCoord Λ 0) = 0
   rw [map_zero]
   rfl
 
-private theorem greenProjection_add (Λ : Lattice) (x y : Phys) :
+theorem greenProjection_add (Λ : Lattice) (x y : Phys) :
     greenProjection Λ (x + y) = greenProjection Λ x + greenProjection Λ y := by
   change toCell (greenToCoord Λ (x + y)) = toCell (greenToCoord Λ x) + toCell (greenToCoord Λ y)
   rw [map_add]
   rfl
 
-private theorem greenProjection_sub (Λ : Lattice) (x y : Phys) :
+theorem greenProjection_sub (Λ : Lattice) (x y : Phys) :
     greenProjection Λ (x - y) = greenProjection Λ x - greenProjection Λ y := by
   change toCell (greenToCoord Λ (x - y)) = toCell (greenToCoord Λ x) - toCell (greenToCoord Λ y)
   rw [map_sub]
   rfl
 
-/-- The physical positions which represent the deleted pole of the reduced torus. -/
+theorem greenProjection_neg (Λ : Lattice) (x : Phys) :
+    greenProjection Λ (-x) = -greenProjection Λ x := by
+  simpa [greenProjection_zero] using greenProjection_sub Λ 0 x
+
+theorem greenProjection_eq (Λ : Lattice) (x : Phys) : greenProjection Λ x = toCell (toCoord Λ x) :=
+  rfl
+
+theorem greenProjection_surjective (Λ : Lattice) : Function.Surjective (greenProjection Λ) :=
+  (greenProjection_openQuotient Λ).surjective
+
+theorem continuous_greenProjection_add (Λ : Lattice) (c : Phys) :
+    Continuous fun x : Phys => greenProjection Λ (c + x) :=
+  (greenProjection_openQuotient Λ).continuous.comp (continuous_const.add continuous_id)
+
+/-- The periodic lift is evaluation at the projection. -/
+theorem lift_eq_greenProjection {β : Type*} (Λ : Lattice) (f : Cell → β) (x : Phys) :
+    Λ.lift f x = f (greenProjection Λ x) := rfl
+
+/-- The points of `ℝ³` that are not lattice vectors. -/
 def greenOffPole (Λ : Lattice) : Set Phys := {x | greenProjection Λ x ≠ 0}
 
-private theorem isOpen_greenOffPole (Λ : Lattice) : IsOpen (greenOffPole Λ) :=
+theorem isOpen_greenOffPole (Λ : Lattice) : IsOpen (greenOffPole Λ) :=
   isClosed_singleton.isOpen_compl.preimage (greenProjection_openQuotient Λ).continuous
 
 /-- The lattice vector with integer coefficients `n` in the columns of the primitive matrix. -/
 def greenLatticeVector (Λ : Lattice) (n : Fin 3 → ℤ) : Phys :=
   fromCoord Λ (fun i => (n i : ℝ))
 
-private theorem greenLatticeVector_zero (Λ : Lattice) : greenLatticeVector Λ 0 = 0 := by
+theorem greenLatticeVector_zero (Λ : Lattice) : greenLatticeVector Λ 0 = 0 := by
   change greenFromCoord Λ (fun i : Fin 3 => ((0 : Fin 3 → ℤ) i : ℝ)) = 0
   rw [show (fun i : Fin 3 => ((0 : Fin 3 → ℤ) i : ℝ)) = 0 from funext fun _ => Int.cast_zero,
     map_zero]
@@ -83,7 +106,7 @@ private theorem greenLatticeVector_injective (Λ : Lattice) :
   funext i
   exact_mod_cast congrFun hc i
 
-private theorem greenProjection_eq_zero_iff (Λ : Lattice) (x : Phys) :
+theorem greenProjection_eq_zero_iff (Λ : Lattice) (x : Phys) :
     greenProjection Λ x = 0 ↔ ∃ n, greenLatticeVector Λ n = x := by
   constructor
   · intro hx
@@ -100,11 +123,12 @@ private theorem greenProjection_eq_zero_iff (Λ : Lattice) (x : Phys) :
     rw [toCoord_fromCoord]
     exact (AddCircle.coe_eq_zero_iff (1 : ℝ)).mpr ⟨n i, by simp⟩
 
-/-- The injectivity radius is half the shortest nonzero physical lattice-vector length. -/
+/-- Half the length of a shortest nonzero lattice vector. -/
 def greenInjectivityRadius (Λ : Lattice) : ℝ :=
   (sInf {r : ℝ | ∃ n : Fin 3 → ℤ, n ≠ 0 ∧ ‖greenLatticeVector Λ n‖ = r}) / 2
 
-private theorem finite_short_greenVectors (Λ : Lattice) (M : ℝ) :
+/-- Finitely many lattice vectors have length at most `M`. -/
+theorem finite_short_greenVectors (Λ : Lattice) (M : ℝ) :
     {n : Fin 3 → ℤ | ‖greenLatticeVector Λ n‖ ≤ M}.Finite := by
   let B := ⌈‖greenToCoord Λ‖ * M⌉
   refine (Set.Finite.pi (fun _ : Fin 3 => Set.finite_Icc (-B) B)).subset ?_
@@ -124,7 +148,8 @@ private theorem finite_short_greenVectors (Λ : Lattice) (M : ℝ) :
   obtain ⟨hl, hu⟩ := abs_le.mp hbound
   exact ⟨by exact_mod_cast hl, by exact_mod_cast hu⟩
 
-/-- The radius is attained by a nonzero lattice vector and is strictly positive. -/
+/-- This radius is positive, and twice its value is the length of a nonzero lattice vector and at
+most the length of every other one. -/
 theorem greenInjectivityRadius_spec (Λ : Lattice) :
     0 < greenInjectivityRadius Λ ∧
       (∃ n : Fin 3 → ℤ, n ≠ 0 ∧ ‖greenLatticeVector Λ n‖ = 2 * greenInjectivityRadius Λ) ∧
@@ -153,7 +178,7 @@ theorem greenInjectivityRadius_spec (Λ : Lattice) :
   convert hle m hm using 1
   ring
 
-private theorem green_ball_offPole (Λ : Lattice) {x : Phys}
+theorem green_ball_offPole (Λ : Lattice) {x : Phys}
     (hx : x ∈ ball 0 (greenInjectivityRadius Λ)) (hx0 : x ≠ 0) : x ∈ greenOffPole Λ := by
   intro hp
   obtain ⟨n, rfl⟩ := (greenProjection_eq_zero_iff Λ x).mp hp
@@ -183,8 +208,8 @@ private theorem periodicGreen_ae_unique {Λ : Lattice} {G H : Cell → ℝ}
   filter_upwards [he] with θ hθ
   exact Complex.ofReal_injective (sub_eq_zero.mp hθ)
 
-/-- A pointwise representative on the punctured torus and its Euclidean expansion around
-the pole. The harmonic part extends smoothly through the origin. -/
+/-- A representative of `G` that is smooth away from the pole and near it equals `1/|x|` plus a
+smooth harmonic function plus `2π|x|²/3` divided by the volume of the cell. -/
 structure GreenLocalRepresentative (Λ : Lattice) (G : Cell → ℝ) where
   value : Cell → ℝ
   ae_eq : value =ᵐ[μcell] G
@@ -202,7 +227,7 @@ private theorem greenValue_eqOn {f g : Cell → ℝ} (h : f =ᵐ[μcell] g)
   let _ : μcell.IsAddHaarMeasure := by unfold μcell; infer_instance
   exact μcell.eqOn_open_of_ae_eq (ae_restrict_of_ae h) isClosed_singleton.isOpen_compl hf hg
 
-/-- Representatives with the same weak Green equation agree pointwise off the pole. -/
+/-- Two such representatives agree at every point other than the pole. -/
 theorem GreenLocalRepresentative.unique {Λ : Lattice} {G H : Cell → ℝ}
     (g : GreenLocalRepresentative Λ G) (h : GreenLocalRepresentative Λ H)
     (hG : IsPeriodicGreen Λ G) (hH : IsPeriodicGreen Λ H) :
@@ -210,7 +235,7 @@ theorem GreenLocalRepresentative.unique {Λ : Lattice} {G H : Cell → ℝ}
   greenValue_eqOn (g.ae_eq.trans ((periodicGreen_ae_unique hG hH).trans h.ae_eq.symm))
     g.continuous h.continuous
 
-private theorem greenProjection_supercell (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L) (x : Phys) :
+theorem greenProjection_supercell (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L) (x : Phys) :
     greenProjection (Λ.supercell L hL) x = greenProjection Λ ((L : ℝ)⁻¹ • x) := by
   have hx := toCoord_supercell_fromCoord Λ L hL (toCoord (Λ.supercell L hL) x)
   rw [fromCoord_toCoord] at hx
@@ -218,7 +243,7 @@ private theorem greenProjection_supercell (Λ : Lattice) (L : ℕ) (hL : 1 ≤ L
   rw [map_smul, greenToCoord_apply, hx, smul_smul, inv_mul_cancel₀, one_smul]
   exact Nat.cast_ne_zero.mpr (by omega)
 
-private theorem GreenLocalRepresentative.pointwise_scale {Λ : Lattice} {G : Cell → ℝ}
+theorem GreenLocalRepresentative.pointwise_scale {Λ : Lattice} {G : Cell → ℝ}
     (hG : IsPeriodicGreen Λ G) (g : GreenLocalRepresentative Λ G)
     (L : ℕ) (hL : 1 ≤ L) {H : Cell → ℝ} (hH : IsPeriodicGreen (Λ.supercell L hL) H)
     (h : GreenLocalRepresentative (Λ.supercell L hL) H) {x : Phys}
@@ -234,7 +259,7 @@ private theorem GreenLocalRepresentative.pointwise_scale {Λ : Lattice} {G : Cel
   rw [he hx, greenProjection_supercell]
   rfl
 
-/-- Primitive off-pole lower bound and local uniform Coulomb remainder. -/
+/-- The representative is bounded below, and `G - 1/|x|` is bounded near the pole. -/
 theorem GreenLocalRepresentative.base_bounds {Λ : Lattice} {G : Cell → ℝ}
     (g : GreenLocalRepresentative Λ G) {δ : ℝ} (hδ : 0 < δ) (hsmall : δ < greenInjectivityRadius Λ) :
     ∃ C ≥ (0 : ℝ),
@@ -277,9 +302,8 @@ theorem GreenLocalRepresentative.base_bounds {Λ : Lattice} {G : Cell → ℝ}
     rw [he', ← Real.norm_eq_abs]
     exact (hM x hxclosed).trans ((le_max_left M B).trans (le_max_right 0 _))
 
-/-- Continuity off the pole upgrades the scaling identity to pointwise equality.
-For every fixed smear radius below one quarter of the primitive injectivity radius, the
-same finite constant bounds the negative part and the Coulomb-subtracted remainder by `C/L`. -/
+/-- In the supercell of size `L` the Green function is `L⁻¹ G(x/L)`, its negative part is at most
+`C/L`, and near the pole it differs from `1/|x|` by at most `C/L`. -/
 theorem GreenLocalRepresentative.lower_scaled {Λ : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen Λ G)
     (g : GreenLocalRepresentative Λ G) {δ : ℝ} (hδ : 0 < δ)
     (hsmall : δ < greenInjectivityRadius Λ / 4) :
@@ -323,9 +347,11 @@ theorem GreenLocalRepresentative.lower_scaled {Λ : Lattice} {G : Cell → ℝ} 
     rw [hs, ← hsing, ← mul_sub, abs_mul, abs_of_pos hinv, div_eq_inv_mul]
     exact mul_le_mul_of_nonneg_left (hreg y hyp hyδ) hinv.le
 
-private def greenClosedChart (Λ : Lattice) (a : Fin 3 → ℝ) : Set Phys :=
+/-- The half-open parallelepiped with smallest corner `a` in reduced coordinates. -/
+def greenClosedChart (Λ : Lattice) (a : Fin 3 → ℝ) : Set Phys :=
   fromCoord Λ '' {z | ∀ i, z i ∈ Ioc (a i) (a i + 1)}
 
+/-- The open parallelepiped with smallest corner `a` in reduced coordinates. -/
 private def greenOpenChart (Λ : Lattice) (a : Fin 3 → ℝ) : Set Phys :=
   {x | ∀ i, toCoord Λ x i ∈ Ioo (a i) (a i + 1)}
 
@@ -344,17 +370,14 @@ private theorem greenOpenChart_subset (Λ : Lattice) (a : Fin 3 → ℝ) :
   intro x hx
   exact ⟨toCoord Λ x, fun i => Ioo_subset_Ioc_self (hx i), fromCoord_toCoord Λ x⟩
 
-private def greenChartLift (Λ : Lattice) (a : Fin 3 → ℝ) (θ : Cell) : Phys :=
-  fromCoord Λ ((UnitAddTorus.measurableEquivPiIoc a) θ).1
-
-private theorem greenProjection_chartLift (Λ : Lattice) (a : Fin 3 → ℝ) (θ : Cell) :
-    greenProjection Λ (greenChartLift Λ a θ) = θ := by
+theorem greenProjection_chartLift (Λ : Lattice) (a : Fin 3 → ℝ) (θ : Cell) :
+    greenProjection Λ (chartLift Λ a θ) = θ := by
   change toCell (toCoord Λ (fromCoord Λ ((UnitAddTorus.measurableEquivPiIoc a) θ).1)) = θ
   rw [toCoord_fromCoord]
   exact (UnitAddTorus.measurableEquivPiIoc a).symm_apply_apply θ
 
 private theorem greenChartLift_projection (Λ : Lattice) (a : Fin 3 → ℝ) {x : Phys}
-    (hx : x ∈ greenClosedChart Λ a) : greenChartLift Λ a (greenProjection Λ x) = x := by
+    (hx : x ∈ greenClosedChart Λ a) : chartLift Λ a (greenProjection Λ x) = x := by
   obtain ⟨z, hz, rfl⟩ := hx
   let e := UnitAddTorus.measurableEquivPiIoc a
   change fromCoord Λ (e (toCell (toCoord Λ (fromCoord Λ z)))).1 = fromCoord Λ z
@@ -363,7 +386,7 @@ private theorem greenChartLift_projection (Λ : Lattice) (a : Fin 3 → ℝ) {x 
   rw [e.apply_symm_apply]
 
 private theorem greenChartLift_map (Λ : Lattice) (a : Fin 3 → ℝ) :
-    Measure.map (greenChartLift Λ a) μcell =
+    Measure.map (chartLift Λ a) μcell =
       ENNReal.ofReal Λ.vol⁻¹ • (volume : Measure Phys).restrict (greenClosedChart Λ a) := by
   let T := {z : Fin 3 → ℝ | ∀ i, z i ∈ Ioc (a i) (a i + 1)}
   let e := UnitAddTorus.measurableEquivPiIoc a
@@ -382,7 +405,7 @@ private theorem greenChartLift_map (Λ : Lattice) (a : Fin 3 → ℝ) :
     change volume.restrict (e₀ '' T) = ENNReal.ofReal Λ.vol • Measure.map e₀ (volume.restrict T)
     nth_rw 1 [← hvol]
     rw [Measure.restrict_smul, e₀.restrict_map, preimage_image_eq _ e₀.injective]
-  have hcomp : greenChartLift Λ a = fromCoord Λ ∘ Subtype.val ∘ e := rfl
+  have hcomp : chartLift Λ a = fromCoord Λ ∘ Subtype.val ∘ e := rfl
   rw [hcomp, ← Measure.map_map (continuous_fromCoord Λ).measurable
     (measurable_subtype_coe.comp e.measurable), ← Measure.map_map measurable_subtype_coe e.measurable,
     hμ]
@@ -393,19 +416,19 @@ private theorem greenChartLift_map (Λ : Lattice) (a : Fin 3 → ℝ) :
     ← ENNReal.ofReal_mul (inv_nonneg.mpr (vol_pos Λ).le), inv_mul_cancel₀ (vol_pos Λ).ne',
     ENNReal.ofReal_one, one_smul]
 
-private theorem greenProjection_chart_map (Λ : Lattice) (a : Fin 3 → ℝ) :
+theorem greenProjection_chart_map (Λ : Lattice) (a : Fin 3 → ℝ) :
     Measure.map (greenProjection Λ) ((volume : Measure Phys).restrict (greenClosedChart Λ a)) =
       ENNReal.ofReal Λ.vol • μcell := by
   have hres : (volume : Measure Phys).restrict (greenClosedChart Λ a) =
-      ENNReal.ofReal Λ.vol • Measure.map (greenChartLift Λ a) μcell := by
+      ENNReal.ofReal Λ.vol • Measure.map (chartLift Λ a) μcell := by
     rw [greenChartLift_map, smul_smul, ← ENNReal.ofReal_mul (vol_pos Λ).le,
       mul_inv_cancel₀ (vol_pos Λ).ne', ENNReal.ofReal_one, one_smul]
   have hp : Measurable (greenProjection Λ) := (greenProjection_openQuotient Λ).continuous.measurable
-  have hq : Measurable (greenChartLift Λ a) :=
+  have hq : Measurable (chartLift Λ a) :=
     (continuous_fromCoord Λ).measurable.comp
       (measurable_subtype_coe.comp (UnitAddTorus.measurableEquivPiIoc a).measurable)
   rw [hres, Measure.map_smul _ hp.aemeasurable, Measure.map_map hp hq]
-  have hid : greenProjection Λ ∘ greenChartLift Λ a = id :=
+  have hid : greenProjection Λ ∘ chartLift Λ a = id :=
     funext (greenProjection_chartLift Λ a)
   rw [hid, Measure.map_id]
 
@@ -434,9 +457,9 @@ private theorem green_lift_chart_integrable (Λ : Lattice) (a : Fin 3 → ℝ)
 private theorem green_periodize_test (Λ : Lattice) (a : Fin 3 → ℝ) {φ : Phys → ℝ}
     (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (hs : tsupport φ ⊆ greenOpenChart Λ a) :
     ∃ p : Cell → ℂ, IsSmoothCell p ∧
-      (∀ θ, p θ = (φ (greenChartLift Λ a θ) : ℂ)) ∧
+      (∀ θ, p θ = (φ (chartLift Λ a θ) : ℂ)) ∧
       ∀ x ∈ greenClosedChart Λ a, Λ.lift p =ᶠ[𝓝 x] fun y => (φ y : ℂ) := by
-  let p : Cell → ℂ := fun θ => (φ (greenChartLift Λ a θ) : ℂ)
+  let p : Cell → ℂ := fun θ => (φ (chartLift Λ a θ) : ℂ)
   let q := greenProjection Λ
   have hclosed : IsClosed (q '' tsupport φ) :=
     (hc.isCompact.image (greenProjection_openQuotient Λ).continuous).isClosed
@@ -454,15 +477,15 @@ private theorem green_periodize_test (Λ : Lattice) (a : Fin 3 → ℝ) {φ : Ph
     have hqz : q (z + (y - x)) = q z := by
       change greenProjection Λ (z + (y - x)) = q z
       rw [greenProjection_add, show greenProjection Λ (y - x) = 0 from hd, add_zero]
-    change (φ (greenChartLift Λ a (q z)) : ℂ) = _
+    change (φ (chartLift Λ a (q z)) : ℂ) = _
     rw [← hqz, greenChartLift_projection Λ a (greenOpenChart_subset Λ a hz)]
   have hz {x : Phys} (hx : q x ∉ q '' tsupport φ) : Λ.lift p =ᶠ[𝓝 x] 0 := by
     have hn : q ⁻¹' (q '' tsupport φ)ᶜ ∈ 𝓝 x :=
       (hclosed.isOpen_compl.preimage (greenProjection_openQuotient Λ).continuous).mem_nhds hx
     filter_upwards [hn] with z hz
-    have hzn : greenChartLift Λ a (q z) ∉ tsupport φ := fun hmem =>
+    have hzn : chartLift Λ a (q z) ∉ tsupport φ := fun hmem =>
       hz ⟨_, hmem, greenProjection_chartLift Λ a (q z)⟩
-    change (φ (greenChartLift Λ a (q z)) : ℂ) = 0
+    change (φ (chartLift Λ a (q z)) : ℂ) = 0
     rw [image_eq_zero_of_notMem_tsupport hzn, Complex.ofReal_zero]
   have hphys : ContDiff ℝ ∞ (Λ.lift p) := by
     rw [contDiff_iff_contDiffAt]
@@ -484,7 +507,7 @@ private theorem green_periodize_test (Λ : Lattice) (a : Fin 3 → ℝ) {φ : Ph
     · simpa only [sub_self, add_zero] using htrans (hs hxs) (rfl : q x = q x)
     · have hq : q x ∉ q '' tsupport φ := by
         rintro ⟨y, hy, he⟩
-        have h := congrArg (greenChartLift Λ a) he
+        have h := congrArg (chartLift Λ a) he
         rw [greenChartLift_projection Λ a (greenOpenChart_subset Λ a (hs hy)),
           greenChartLift_projection Λ a hx] at h
         exact hxs (h ▸ hy)
@@ -493,15 +516,15 @@ private theorem green_periodize_test (Λ : Lattice) (a : Fin 3 → ℝ) {φ : Ph
       change (0 : ℂ) = (φ y : ℂ)
       rw [image_eq_zero_of_notMem_tsupport hy, Complex.ofReal_zero]
 
-/-- The landed torus Green equation gives the Euclidean weak equation for a test supported
-inside a physical chart. The pole term is evaluated at the unique lift of the cell origin
-in the chart's half-open parallelepiped. -/
+/-- The periodic Poisson equation tested with a function supported in one translate of the
+primitive parallelepiped. The pole contributes the value of the test function at the lattice point
+there. -/
 private theorem green_chart_weak {Λ : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen Λ G)
     (a : Fin 3 → ℝ) {φ : Phys → ℝ} (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ)
     (hs : tsupport φ ⊆ greenOpenChart Λ a) :
     Integrable (fun x => Λ.lift G x * (-(Δ φ x))) volume ∧
     (∫ x, Λ.lift G x * (-(Δ φ x))) =
-      4 * Real.pi * (φ (greenChartLift Λ a 0) - (∫ x, φ x) / Λ.vol) := by
+      4 * Real.pi * (φ (chartLift Λ a 0) - (∫ x, φ x) / Λ.vol) := by
   obtain ⟨p, hps, hp, hnear⟩ := green_periodize_test Λ a hφ hc hs
   obtain ⟨d, hd, htest⟩ := periodicGreen_smooth_test hG p hps
   let P := greenClosedChart Λ a
@@ -564,21 +587,13 @@ private theorem green_chart_weak {Λ : Lattice} {G : Cell → ℝ} (hG : IsPerio
     rw [hval, hμ]
     field_simp
 
-/-- The Euclidean classical inputs used by local Green regularity. These statements concern
-arbitrary physical open sets and test functions. -/
-structure GreenEuclideanRegularity : Prop where
-  /-- Weyl's lemma in dimension three for a weakly harmonic locally integrable function.
-  A classical input. -/
-  weyl : ∀ (U : Set Phys), IsOpen U → ∀ f : Phys → ℝ, LocallyIntegrableOn f U volume →
-    (∀ φ : Phys → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ ⊆ U →
-      Integrable (fun x => f x * (-(Δ φ x))) volume ∧ (∫ x, f x * (-(Δ φ x))) = 0) →
-    ∃ h : Phys → ℝ, ContDiffOn ℝ ∞ h U ∧ (∀ x ∈ U, Δ h x = 0) ∧ h =ᵐ[volume.restrict U] f
-  /-- The three-dimensional Laplace fundamental solution and its local integrability.
-  A classical input; the test integral equals `4π f(0)`. -/
-  newton : LocallyIntegrable (fun x : Phys => ‖x‖⁻¹) volume ∧
-    ∀ φ : Phys → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ →
-      Integrable (fun x => ‖x‖⁻¹ * (-(Δ φ x))) volume ∧
-      (∫ x, ‖x‖⁻¹ * (-(Δ φ x))) = 4 * Real.pi * φ 0
+/-- The test of `-Δ(1/|x|) = 4π δ₀` against a smooth function of compact support. -/
+private theorem inv_norm_laplacian_test {φ : Phys → ℝ} (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) :
+    Integrable (fun x => ‖x‖⁻¹ * (-(Δ φ x))) volume ∧
+      (∫ x, ‖x‖⁻¹ * (-(Δ φ x))) = 4 * Real.pi * φ 0 :=
+  have h := AdjointCoulomb.laplacian_test hs hc
+  ⟨AdjointCoulomb.integrable_mul_test greenBareCoulomb_locallyIntegrable h.1.continuous.neg h.2.neg,
+    newton_point_poisson hs hc⟩
 
 private theorem green_quadratic_smooth (c : ℝ) : ContDiff ℝ ∞ (fun x : Phys => c * ‖x‖ ^ 2) :=
   contDiff_const.mul (contDiff_norm_sq ℝ)
@@ -623,10 +638,10 @@ private theorem green_quadratic_pairing (c : ℝ) {φ : Phys → ℝ} (hφ : Con
   change (∫ x, Q x * (-(Δ φ x))) = _
   simp_rw [mul_neg, integral_neg, heq, neg_mul]
 
-private theorem green_chart_harmonic (inputs : GreenEuclideanRegularity)
+private theorem green_chart_harmonic
     {Λ : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen Λ G) (a : Fin 3 → ℝ)
     {U : Set Phys} (hU : IsOpen U) (hchart : U ⊆ greenOpenChart Λ a)
-    (hasPole : Bool) (hpole : if hasPole then greenChartLift Λ a 0 = 0 else greenChartLift Λ a 0 ∉ U) :
+    (hasPole : Bool) (hpole : if hasPole then chartLift Λ a 0 = 0 else chartLift Λ a 0 ∉ U) :
     ∃ h : Phys → ℝ, ContDiffOn ℝ ∞ h U ∧ (∀ x ∈ U, Δ h x = 0) ∧
       h =ᵐ[volume.restrict U] fun x => Λ.lift G x - (if hasPole then ‖x‖⁻¹ else 0) -
         (2 * Real.pi / (3 * Λ.vol)) * ‖x‖ ^ 2 := by
@@ -636,23 +651,23 @@ private theorem green_chart_harmonic (inputs : GreenEuclideanRegularity)
   have hN : LocallyIntegrable N volume := by
     cases hasPole
     · exact continuous_const.locallyIntegrable
-    · exact inputs.newton.1
+    · exact greenBareCoulomb_locallyIntegrable
   have hQ : LocallyIntegrable Q volume := (green_quadratic_smooth c).continuous.locallyIntegrable
   have hGlocal := ((green_lift_chart_integrable Λ a hG.1).mono_set
     (hchart.trans (greenOpenChart_subset Λ a))).locallyIntegrableOn
   have hloc := (hGlocal.sub (hN.locallyIntegrableOn U)).sub (hQ.locallyIntegrableOn U)
-  refine inputs.weyl U hU _ hloc fun φ hφ hc hs => ?_
+  refine euclidean_harmonic_weyl U hU _ hloc fun φ hφ hc hs => ?_
   obtain ⟨hGi, hGe⟩ := green_chart_weak hG a hφ hc (hs.trans hchart)
   obtain ⟨hQi, hQe⟩ := green_quadratic_pairing c hφ hc
   have hNe : Integrable (fun x => N x * (-(Δ φ x))) volume ∧
-      (∫ x, N x * (-(Δ φ x))) = 4 * Real.pi * φ (greenChartLift Λ a 0) := by
+      (∫ x, N x * (-(Δ φ x))) = 4 * Real.pi * φ (chartLift Λ a 0) := by
     cases hasPole
-    · have hzero : φ (greenChartLift Λ a 0) = 0 :=
+    · have hzero : φ (chartLift Λ a 0) = 0 :=
         image_eq_zero_of_notMem_tsupport fun hx => hpole (hs hx)
       simp [N, hzero]
-    · have hp : greenChartLift Λ a 0 = 0 := hpole
+    · have hp : chartLift Λ a 0 = 0 := hpole
       rw [hp]
-      exact inputs.newton.2 φ hφ hc
+      exact inv_norm_laplacian_test hφ hc
   simp_rw [sub_mul]
   refine ⟨(hGi.sub hNe.1).sub hQi, ?_⟩
   change (∫ x, ((fun x => Λ.lift G x * (-(Δ φ x))) - (fun x => N x * (-(Δ φ x)))) x -
@@ -664,7 +679,7 @@ private theorem green_chart_harmonic (inputs : GreenEuclideanRegularity)
   field_simp [(vol_pos Λ).ne']
   ring
 
-private theorem smooth_green_lift (inputs : GreenEuclideanRegularity)
+private theorem smooth_green_lift
     {Λ : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen Λ G) :
     ∃ w : Phys → ℝ, ContDiffOn ℝ ∞ w (greenOffPole Λ) ∧
       (∀ x ∈ greenOffPole Λ, Δ w x = 4 * Real.pi / Λ.vol) ∧
@@ -680,10 +695,10 @@ private theorem smooth_green_lift (inputs : GreenEuclideanRegularity)
     let U := greenOpenChart Λ a ∩ D
     have hU : IsOpen U := (greenOpenChart_open Λ a).inter hd
     have hp : p.1 ∈ U := ⟨fun i => ⟨by dsimp [a]; linarith, by dsimp [a]; linarith⟩, p.2⟩
-    have hno : greenChartLift Λ a 0 ∉ U := by
+    have hno : chartLift Λ a 0 ∉ U := by
       intro hg
       exact hg.2 (greenProjection_chartLift Λ a 0)
-    obtain ⟨h, hs, hΔ, he⟩ := green_chart_harmonic inputs hG a hU inter_subset_left false hno
+    obtain ⟨h, hs, hΔ, he⟩ := green_chart_harmonic hG a hU inter_subset_left false hno
     let Q := fun x : Phys => c * ‖x‖ ^ 2
     let f := h + Q
     have hQ := green_quadratic_smooth c
@@ -745,7 +760,7 @@ private theorem green_descend_lift {Λ : Lattice} {G : Cell → ℝ} {w : Phys �
     (hzero : EqOn w (Λ.lift G) (greenOffPole Λ)ᶜ) :
     ∃ f : Cell → ℝ, f =ᵐ[μcell] G ∧ ContinuousOn f ({0}ᶜ : Set Cell) ∧ Λ.lift f = w := by
   let q := greenProjection Λ
-  let lift₀ := greenChartLift Λ (fun _ => 0)
+  let lift₀ := chartLift Λ (fun _ => 0)
   let f : Cell → ℝ := w ∘ lift₀
   have hf : Λ.lift f = w := by
     funext x
@@ -785,14 +800,14 @@ private theorem green_descend_lift {Λ : Lattice} {G : Cell → ℝ} {w : Phys �
     (measurable_subtype_coe.comp (UnitAddTorus.measurableEquivPiIoc _).measurable)
   have hmp : QuasiMeasurePreserving lift₀ μcell volume := by
     refine ⟨hm.aemeasurable, ?_⟩
-    change Measure.map (greenChartLift Λ _) μcell ≪ volume
+    change Measure.map (chartLift Λ _) μcell ≪ volume
     rw [greenChartLift_map]
     exact (Measure.restrict_le_self.absolutelyContinuous).smul_left _
   refine ⟨f, ?_, ?_, hf⟩
   · have he := hmp.ae_eq_comp hae
     filter_upwards [he] with θ hθ
     change w (lift₀ θ) = G (q (lift₀ θ)) at hθ
-    change w (lift₀ θ) = G (greenProjection Λ (greenChartLift Λ _ θ)) at hθ
+    change w (lift₀ θ) = G (greenProjection Λ (chartLift Λ _ θ)) at hθ
     rw [greenProjection_chartLift] at hθ
     exact hθ
   · apply (greenProjection_openQuotient Λ).isQuotientMap.continuousOn_isOpen_iff
@@ -801,18 +816,18 @@ private theorem green_descend_lift {Λ : Lattice} {G : Cell → ℝ} {w : Phys �
     rw [hf]
     exact hw.continuousOn
 
-private theorem green_newton_off_origin (inputs : GreenEuclideanRegularity) :
+private theorem green_newton_off_origin :
     ContDiffOn ℝ ∞ (fun x : Phys => ‖x‖⁻¹) ({0}ᶜ : Set Phys) ∧
       ∀ x : Phys, x ≠ 0 → Δ (fun y : Phys => ‖y‖⁻¹) x = 0 := by
   let D : Set Phys := {0}ᶜ
   have hD : IsOpen D := isClosed_singleton.isOpen_compl
   have hzero (φ : Phys → ℝ) (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (hs : tsupport φ ⊆ D) :
       Integrable (fun x => ‖x‖⁻¹ * (-(Δ φ x))) volume ∧ (∫ x, ‖x‖⁻¹ * (-(Δ φ x))) = 0 := by
-    obtain ⟨hi, he⟩ := inputs.newton.2 φ hφ hc
+    obtain ⟨hi, he⟩ := inv_norm_laplacian_test hφ hc
     refine ⟨hi, ?_⟩
     have hφ0 : φ 0 = 0 := image_eq_zero_of_notMem_tsupport (fun hm => (hs hm) rfl)
     rw [he, hφ0, mul_zero]
-  obtain ⟨h, hs, hΔ, he⟩ := inputs.weyl D hD _ (inputs.newton.1.locallyIntegrableOn D) hzero
+  obtain ⟨h, hs, hΔ, he⟩ := euclidean_harmonic_weyl D hD _ (greenBareCoulomb_locallyIntegrable.locallyIntegrableOn D) hzero
   have hc : ContinuousOn (fun x : Phys => ‖x‖⁻¹) D :=
     continuous_norm.continuousOn.inv₀ fun x hx => norm_ne_zero_iff.mpr (fun h => hx h)
   have hEq := volume.eqOn_open_of_ae_eq he hD hs.continuousOn hc
@@ -822,17 +837,16 @@ private theorem green_newton_off_origin (inputs : GreenEuclideanRegularity) :
     filter_upwards [hD.mem_nhds (show x ∈ D from hx)] with y hy using (hEq hy).symm
   exact (InnerProductSpace.laplacian_congr_nhds hh).eq_of_nhds.trans (hΔ x hx)
 
-/-- Any zero-mean weak Green function has a smooth off-pole representative, unique there,
-with its Newton singularity, smoothly harmonic remainder and the physical quadratic term.
-The local proof uses the Euclidean fundamental solution and Weyl's lemma after transferring
-the landed weak equation to physical charts. -/
-theorem green_local_regular (inputs : GreenEuclideanRegularity)
+/-- Every periodic Green function has a representative that is smooth away from the pole and has
+the expansion above near it. Weyl's lemma is applied to `G` minus the Newton potential and the
+quadratic term. -/
+theorem green_local_regular
     {Λ : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen Λ G) :
     Nonempty (GreenLocalRepresentative Λ G) := by
   classical
-  obtain ⟨w, hw, hΔw, hwG, hzero⟩ := smooth_green_lift inputs hG
+  obtain ⟨w, hw, hΔw, hwG, hzero⟩ := smooth_green_lift hG
   obtain ⟨g, hg, hgc, hglift⟩ := green_descend_lift hw hwG hzero
-  obtain ⟨hNs, hNΔ⟩ := green_newton_off_origin inputs
+  obtain ⟨hNs, hNΔ⟩ := green_newton_off_origin
   let a : Fin 3 → ℝ := fun _ => -(1 / 2)
   let U := greenOpenChart Λ a
   let V := ball (0 : Phys) (greenInjectivityRadius Λ)
@@ -849,10 +863,10 @@ theorem green_local_regular (inputs : GreenEuclideanRegularity)
     rw [map_zero]
     norm_num [a]
   have h0V : (0 : Phys) ∈ V := mem_ball_self (greenInjectivityRadius_spec Λ).1
-  have ha : greenChartLift Λ a 0 = 0 := by
+  have ha : chartLift Λ a 0 = 0 := by
     rw [← greenProjection_zero Λ]
     exact greenChartLift_projection Λ a (greenOpenChart_subset Λ a h0U)
-  obtain ⟨h, hs, hΔ, he⟩ := green_chart_harmonic inputs hG a hU subset_rfl true ha
+  obtain ⟨h, hs, hΔ, he⟩ := green_chart_harmonic hG a hU subset_rfl true ha
   have hVO : V ∩ D ⊆ greenOffPole Λ := fun x hx => green_ball_offPole Λ hx.1 hx.2
   have hRs : ContDiffOn ℝ ∞ R (V ∩ D) :=
     ((hw.mono hVO).sub (hNs.mono inter_subset_right)).sub hQs.contDiffOn
@@ -903,9 +917,8 @@ theorem green_local_regular (inputs : GreenEuclideanRegularity)
     dsimp [R, Q]
     ring
 
-/-- The `C/L` bounds hold on the constructed representatives of any weak Green solutions on
-the homothetic supercells. -/
-theorem green_lower_scaled (inputs : GreenEuclideanRegularity)
+/-- The bounds of order `1/L` for the Green functions of the supercells. -/
+theorem green_lower_scaled
     {Λ : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen Λ G) {δ : ℝ} (hδ : 0 < δ)
     (hsmall : δ < greenInjectivityRadius Λ / 4) :
     ∃ (g : GreenLocalRepresentative Λ G) (C : ℝ), 0 ≤ C ∧
@@ -916,25 +929,21 @@ theorem green_lower_scaled (inputs : GreenEuclideanRegularity)
           -(C / (L : ℝ)) ≤ (Λ.supercell L hL).lift h.value x) ∧
         ∀ x : Phys, 0 < ‖x‖ → ‖x‖ ≤ δ →
           |(Λ.supercell L hL).lift h.value x - ‖x‖⁻¹| ≤ C / (L : ℝ) := by
-  obtain ⟨g⟩ := green_local_regular inputs hG
+  obtain ⟨g⟩ := green_local_regular hG
   obtain ⟨C, hC, hbound⟩ := GreenLocalRepresentative.lower_scaled hG g hδ hsmall
   refine ⟨g, C, hC, ?_⟩
   intro L hL H hH
-  obtain ⟨h⟩ := green_local_regular inputs hH
+  obtain ⟨h⟩ := green_local_regular hH
   exact ⟨h, hbound L hL hH h⟩
 
-/-- The cubic lattice has radius `1/2`. Its first unit coordinate projects to the pole,
-and the quarter-unit displacement on the same coordinate is genuinely off the pole. -/
-theorem probe_green_geometry :
-    greenInjectivityRadius NeutralMotif.probeLattice = 1 / 2 ∧
-    greenLatticeVector NeutralMotif.probeLattice (Pi.single 0 1) = EuclideanSpace.single 0 1 ∧
-    greenProjection NeutralMotif.probeLattice (EuclideanSpace.single 0 1) = 0 ∧
-    (1 / 4 : ℝ) • EuclideanSpace.single 0 1 ∈ greenOffPole NeutralMotif.probeLattice := by
-  let Λ := NeutralMotif.probeLattice
+/-- For the cubic lattice the radius is `1/2`. -/
+theorem cubicLattice_greenInjectivityRadius :
+    greenInjectivityRadius NeutralMotif.cubicLattice = 1 / 2 := by
+  let Λ := NeutralMotif.cubicLattice
   let n : Fin 3 → ℤ := Pi.single 0 1
   have hn : n ≠ 0 := fun h => by simpa [n] using congrFun h (0 : Fin 3)
   have hv (m : Fin 3 → ℤ) (i : Fin 3) : greenLatticeVector Λ m i = m i := by
-    simp [greenLatticeVector, fromCoord, Λ, NeutralMotif.probeLattice]
+    simp [greenLatticeVector, fromCoord, Λ, NeutralMotif.cubicLattice]
   have he : greenLatticeVector Λ n = EuclideanSpace.single 0 1 := by
     ext i
     rw [hv]
@@ -961,24 +970,17 @@ theorem probe_green_geometry :
   have hli : 1 ≤ 2 * greenInjectivityRadius Λ := by
     rw [Real.norm_eq_abs, hv] at hl
     exact habs.trans hl
-  have hrad : greenInjectivityRadius Λ = 1 / 2 := by linarith
-  refine ⟨hrad, he, (greenProjection_eq_zero_iff Λ _).mpr ⟨n, he⟩, ?_⟩
-  apply green_ball_offPole Λ
-  · rw [mem_ball, dist_zero_right, hrad, norm_smul, hE]
-    norm_num
-  · rw [← norm_pos_iff, norm_smul, hE]
-    norm_num
+  linarith
 
-/-- A measurable primitive chart carries physical cell volume to a
-submeasure of Euclidean volume. Subtracting its Coulomb pole leaves a
-globally bounded remainder for the local Green representative. -/
+/-- There is a measurable choice `p(θ)` of lifts to `ℝ³` that does not increase volume and for
+which `G(θ) - 1/|p(θ)|` is bounded. -/
 theorem GreenLocalRepresentative.coulomb_chart {Λ : Lattice} {G : Cell → ℝ}
     (g : GreenLocalRepresentative Λ G) :
     ∃ p : Cell → Phys, Measurable p ∧
       Measure.map p (ENNReal.ofReal Λ.vol • μcell) ≤ volume ∧
       ∃ C : ℝ, ∀ θ, |g.value θ - ‖p θ‖⁻¹| ≤ C := by
   let a : Fin 3 → ℝ := fun _ => -(1/2)
-  let p := greenChartLift Λ a
+  let p := chartLift Λ a
   have meas : Measurable p := (continuous_fromCoord Λ).measurable.comp
     (measurable_subtype_coe.comp (UnitAddTorus.measurableEquivPiIoc a).measurable)
   refine ⟨p,meas,?_,?_⟩

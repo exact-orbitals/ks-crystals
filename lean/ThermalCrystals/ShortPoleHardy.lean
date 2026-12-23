@@ -1,39 +1,33 @@
-import Common.Analysis.MulticentreHardy
-import Common.Analysis.IMS
-import Common.Analysis.NaturalFormDomain.ScalarTruncation
+module
+
+public import Common.Analysis.MulticentreHardy
+public import Common.Analysis.IMS
+public import Common.Analysis.LocalH1
 
 /-!
-# Bounded-overlap absorption of the short nuclear attraction
+# The short-range attraction of many nuclei
 
-The inequality
-`∫ ∑ Zⱼ w(x − Rⱼ) |u|² ≤ ε ∫ |∇u|² + C ‖u‖²`, with `C` independent of the number of sites.
+The inequality is `∫ ∑ Zⱼ w(x − Rⱼ) |u|² ≤ ε ∫ |∇u|² + C ‖u‖²`, with `C` independent of the number
+of nuclei. The function `w` satisfies `0 ≤ w ≤ 1/|x|` and vanishes outside the ball of radius
+`2a`, and every point lies in at most `B` of the balls of radius `4a` about the nuclei.
 
-**Setting.** The finite-site and countable-cover estimates concern real functions in the
-Euclidean `H¹` space `RealAnalysis.H1`. The countable cover includes embedded periodic sites
-in `ℝ³`. Each bound also has a smooth compactly supported core version.
-
-**Proof.** One reference cutoff `cut a` (a `ContDiffBump` equal to one on the closed `2a`-ball
-and supported in the open `3a`-ball, hence in the `4a`-ball) is translated to every site. At
-each site the translated Hardy bound `CoulombSystems.MulticentreHardy.hardy_eps` (from
-`CoulombSystems.ProbeHydrogen.hardy_coulomb`, the ground-state form of `1/r ≤ δ/r² + 1/(4δ)` plus
-Hardy) is applied to `χⱼ u`; the product rule error `|∇(χⱼu)|² ≤ 2χⱼ²|∇u|² + 2u²|∇χⱼ|²` is
-summed with the overlap multiplicity `B`. Strong `H¹` approximation and Fatou's lemma
-extend the two smooth estimates and establish integrability of their limiting energies.
--/
+Hardy's inequality, with `1/r ≤ δ/r² + 1/(4δ)`, is applied to `χⱼ u`, where `χⱼ` is a smooth
+cutoff about the nucleus `j`. The bounds `|∇(χⱼu)|² ≤ 2χⱼ²|∇u|² + 2u²|∇χⱼ|²` are added, and each
+point is counted at most `B` times. -/
 
 open MeasureTheory Filter Topology Set
 open scoped ContDiff ENNReal InnerProductSpace
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.ShortPoleHardy
 
-open RealAnalysis.C2WeakGradient RealAnalysis.H1 CoulombSystems
+open RealAnalysis.WeakGradient RealAnalysis.H1 CoulombSystems
 
-/-! ## Input bundles -/
+/-! ## The nuclei and the short-range function -/
 
-/-- Finitely many sites in `ℝ³` whose `4a`-balls have overlap multiplicity at most `B`, with
-charges in `[0, Zmax]`. -/
+/-- Finitely many points of `ℝ³` with charges in `[0, Zmax]`, such that every point lies in at
+most `B` of the balls of radius `4a` about them. -/
 structure Sites (a Zmax : ℝ) (B : ℕ) where
   N : ℕ
   R : Fin N → R3
@@ -42,28 +36,28 @@ structure Sites (a Zmax : ℝ) (B : ℕ) where
   Z_le : ∀ j, Z j ≤ Zmax
   overlap : ∀ x : R3, (Finset.univ.filter fun j => dist x (R j) < 4 * a).card ≤ B
 
-/-- A short-range pole profile: measurable, `0 ≤ w ≤ 1/|x|` almost everywhere, and `w = 0`
-almost everywhere outside the `2a`-ball. -/
+/-- A short-range function: `0 ≤ w ≤ 1/|x|` almost everywhere, and `w = 0` almost everywhere
+outside the ball of radius `2a`. -/
 structure Profile (a : ℝ) (w : R3 → ℝ) : Prop where
   meas : AEStronglyMeasurable w vol3
   bound : ∀ᵐ x ∂vol3, 0 ≤ w x ∧ w x ≤ 1 / ‖x‖ ∧ (2 * a ≤ ‖x‖ → w x = 0)
 
-/-- The short nuclear attraction `∑ⱼ Zⱼ w(x − Rⱼ)`. -/
+/-- The sum `∑ⱼ Zⱼ w(x − Rⱼ)`. -/
 def shortPotential {a Zmax : ℝ} {B : ℕ} (S : Sites a Zmax B) (w : R3 → ℝ) (x : R3) : ℝ :=
   ∑ j, S.Z j * w (x - S.R j)
 
-/-- The short attraction energy `∫ (∑ⱼ Zⱼ w(x − Rⱼ)) u²`. -/
+/-- The energy `∫ (∑ⱼ Zⱼ w(x − Rⱼ)) u²`. -/
 def shortEnergy {a Zmax : ℝ} {B : ℕ} (S : Sites a Zmax B) (w : R3 → ℝ) (u : R3 → ℝ) : ℝ :=
   ∫ x, shortPotential S w x * u x ^ 2
 
-/-! ## The reference cutoff -/
+/-! ## The cutoff -/
 
-/-- The bump behind the reference cutoff: equal to one on `closedBall 0 (2a)`, with support
-`ball 0 (3a)`. -/
+/-- A smooth function that equals one on the ball of radius `2a` and is supported in the ball of
+radius `3a`. -/
 def bump {a : ℝ} (ha : 0 < a) : ContDiffBump (0 : R3) :=
   ⟨2 * a, 3 * a, by positivity, by linarith⟩
 
-/-- The reference cutoff. -/
+/-- The cutoff about the origin. -/
 def cut {a : ℝ} (ha : 0 < a) (x : R3) : ℝ := bump ha x
 
 lemma cut_contDiff {a : ℝ} (ha : 0 < a) : ContDiff ℝ ∞ (cut ha) := (bump ha).contDiff
@@ -102,9 +96,9 @@ lemma exists_gradient_bound {a : ℝ} (ha : 0 < a) :
   obtain ⟨C, hC⟩ := hgc.bounded_above_of_compact_support hgcs
   exact ⟨max C 0, le_max_right _ _, fun x => (hC x).trans (le_max_left _ _)⟩
 
-/-! ## One site -/
+/-! ## One nucleus -/
 
-/-- The cutoff translated to the site `R`. -/
+/-- The cutoff about the point `R`. -/
 def cutAt {a : ℝ} (ha : 0 < a) (R : R3) (x : R3) : ℝ := cut ha (x - R)
 
 lemma cutAt_eq {a : ℝ} (ha : 0 < a) (R : R3) :
@@ -121,16 +115,7 @@ lemma gradient_cutAt {a : ℝ} (ha : 0 < a) (R x : R3) :
     gradient (cutAt ha R) x = gradient (cut ha) (x - R) := by
   rw [cutAt_eq, MulticentreHardy.gradient_translate (cut_contDiff ha), sub_eq_add_neg]
 
-lemma integrable_of_cs {f : R3 → ℝ} (hf : Continuous f) (hcs : HasCompactSupport f) :
-    Integrable f vol3 := hf.integrable_of_hasCompactSupport hcs
-
-lemma continuous_gradient {f : R3 → ℝ} (hf : ContDiff ℝ ∞ f) : Continuous (gradient f) :=
-  (InnerProductSpace.toDual ℝ R3).symm.continuous.comp (hf.continuous_fderiv (by simp))
-
-lemma hcs_gradient {f : R3 → ℝ} (hcs : HasCompactSupport f) : HasCompactSupport (gradient f) :=
-  (hcs.fderiv ℝ).comp_left (g := (InnerProductSpace.toDual ℝ R3).symm) (map_zero _)
-
-/-- Pointwise product-rule error: `|∇(χu)|² ≤ 2χ²|∇u|² + 2u²|∇χ|²`. -/
+/-- The product rule gives `|∇(χu)|² ≤ 2χ²|∇u|² + 2u²|∇χ|²`. -/
 lemma norm_gradient_mul_sq_le {χ u : R3 → ℝ} (hχ : ContDiff ℝ ∞ χ) (hu : ContDiff ℝ ∞ u)
     (x : R3) :
     ‖gradient (fun y => χ y * u y) x‖ ^ 2 ≤
@@ -146,7 +131,7 @@ lemma norm_gradient_mul_sq_le {χ u : R3 → ℝ} (hχ : ContDiff ℝ ∞ χ) (h
   rw [e1, e2]
   nlinarith [sq_nonneg (|χ x| * ‖gradient u x‖ - |u x| * ‖gradient χ x‖)]
 
-/-- The per-site bound: Hardy on `χ u` with `χ` the cutoff at `R`. -/
+/-- The bound for one nucleus: Hardy's inequality for `χ u`, where `χ` is the cutoff about `R`. -/
 theorem site_bound {a : ℝ} (ha : 0 < a) {w : R3 → ℝ} (hw : Profile a w) (R : R3)
     {Z δ : ℝ} (hZ : 0 ≤ Z) (hδ : 0 < δ) {u : R3 → ℝ} (hu : ContDiff ℝ ∞ u)
     (hcs : HasCompactSupport u) :
@@ -194,11 +179,11 @@ theorem site_bound {a : ℝ} (ha : 0 < a) {w : R3 → ℝ} (hw : Profile a w) (R
   have hgu := ProbeHydrogen.integrable_norm_gradient_sq hu hcs
   have hgχ := ProbeHydrogen.integrable_norm_gradient_sq hχ hχcs
   have hA : Integrable (fun x => χ x ^ 2 * ‖gradient u x‖ ^ 2) vol3 := by
-    refine integrable_of_cs ((hχ.continuous.pow 2).mul ((continuous_gradient hu).norm.pow 2)) ?_
-    exact ((hcs_gradient hcs).norm.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num)).mul_left
+    refine LocalH1.integrable_of_cont_cs ((hχ.continuous.pow 2).mul ((LocalH1.continuous_gradient hu).norm.pow 2)) ?_
+    exact ((LocalH1.hasCompactSupport_gradient hcs).norm.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num)).mul_left
   have hB : Integrable (fun x => u x ^ 2 * ‖gradient χ x‖ ^ 2) vol3 := by
-    refine integrable_of_cs ((hu.continuous.pow 2).mul ((continuous_gradient hχ).norm.pow 2)) ?_
-    exact ((hcs_gradient hχcs).norm.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num)).mul_left
+    refine LocalH1.integrable_of_cont_cs ((hu.continuous.pow 2).mul ((LocalH1.continuous_gradient hχ).norm.pow 2)) ?_
+    exact ((LocalH1.hasCompactSupport_gradient hχcs).norm.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num)).mul_left
   have hstep2 : (∫ x, ‖gradient ζ x‖ ^ 2) ≤
       (2 * (∫ x, χ x ^ 2 * ‖gradient u x‖ ^ 2)) +
         2 * (∫ x, u x ^ 2 * ‖gradient χ x‖ ^ 2) := by
@@ -214,10 +199,9 @@ theorem site_bound {a : ℝ} (ha : 0 < a) {w : R3 → ℝ} (hw : Profile a w) (R
     _ ≤ _ := hH
     _ ≤ _ := by gcongr
 
-/-! ## Summation with bounded overlap -/
+/-! ## The sum over the nuclei -/
 
-/-- Pointwise overlap count: a family supported in the `4a`-balls and bounded by `c` sums to at
-most `B c`. -/
+/-- A sum of functions bounded by `c` and supported in the balls of radius `4a` is at most `B c`. -/
 lemma sum_le_overlap {a Zmax : ℝ} {B : ℕ} (S : Sites a Zmax B) (x : R3) (f : Fin S.N → ℝ)
     {c : ℝ} (hc0 : 0 ≤ c) (hfc : ∀ j, f j ≤ c)
     (hsupp : ∀ j, f j ≠ 0 → dist x (S.R j) < 4 * a) :
@@ -230,7 +214,7 @@ lemma sum_le_overlap {a Zmax : ℝ} {B : ℕ} (S : Sites a Zmax B) (x : R3) (f :
     _ = (s.card : ℝ) * c := nsmul_eq_mul _ _
     _ ≤ (B : ℝ) * c := mul_le_mul_of_nonneg_right (by exact_mod_cast S.overlap x) hc0
 
-/-- Integrated overlap count. -/
+/-- The integrated form of this bound. -/
 lemma sum_integral_le_overlap {a Zmax : ℝ} {B : ℕ} (S : Sites a Zmax B) (F : Fin S.N → R3 → ℝ)
     (g : R3 → ℝ) {c : ℝ} (hc : 0 ≤ c) (hg : Integrable g vol3) (hg0 : ∀ x, 0 ≤ g x)
     (hF : ∀ j, Integrable (fun x => F j x * g x) vol3)
@@ -244,9 +228,9 @@ lemma sum_integral_le_overlap {a Zmax : ℝ} {B : ℕ} (S : Sites a Zmax B) (F :
   exact sum_le_overlap S x (fun j => F j x) hc (fun j => hFc j x)
     (fun j => hsupp j x)
 
-/-! ## The absorption bound -/
+/-! ## The inequality -/
 
-/-- Pointwise facts about the translated cutoffs used in the summation. -/
+/-- The cutoff about `R` is supported in the ball of radius `4a`. -/
 lemma cutAt_sq_supp {a : ℝ} (ha : 0 < a) (R x : R3) (h : cutAt ha R x ^ 2 ≠ 0) :
     dist x R < 4 * a := by
   rw [dist_eq_norm]
@@ -259,14 +243,9 @@ lemma gradient_cutAt_sq_supp {a : ℝ} (ha : 0 < a) (R x : R3)
   by_contra hx
   exact h (by rw [gradient_cutAt, gradient_cut_eq_zero ha (by linarith [not_lt.mp hx])]; simp)
 
-/-- **Bounded-overlap absorption of the short nuclear attraction**, on `ℝ³` for smooth compactly supported real `u`.
-
-For `a > 0`, `Zmax`, the overlap multiplicity `B` and `ε > 0` there is one constant `C`
-(chosen before the sites, so it depends only on `a`, `Zmax`, `B`, `ε`) such that for every
-finite family of sites with `4a`-ball overlap at most `B` and charges in `[0, Zmax]`, every
-profile `w` with `0 ≤ w ≤ 1/|x|` a.e. and `w = 0` a.e. outside the `2a`-ball, and every test
-function `u`, the energy integrand is integrable and
-`∫ (∑ⱼ Zⱼ w(x − Rⱼ)) u² ≤ ε ∫ |∇u|² + C ∫ u²`. -/
+/-- **The short-range attraction is bounded by the kinetic energy**, for smooth real functions `u`
+with compact support on `ℝ³`: `∫ (∑ⱼ Zⱼ w(x − Rⱼ)) u² ≤ ε ∫ |∇u|² + C ∫ u²`. The constant `C`
+depends only on `a`, `Zmax`, `B` and `ε`. -/
 theorem local_poles_absorb_test {a : ℝ} (ha : 0 < a) (Zmax : ℝ) (B : ℕ) {ε : ℝ} (hε : 0 < ε) :
     ∃ C : ℝ, ∀ (S : Sites a Zmax B) (w : R3 → ℝ), Profile a w →
       ∀ u : R3 → ℝ, ContDiff ℝ ∞ u → HasCompactSupport u →
@@ -314,7 +293,7 @@ theorem local_poles_absorb_test {a : ℝ} (ha : 0 < a) (Zmax : ℝ) (B : ℕ) {�
   -- the three overlap sums
   have hgu := ProbeHydrogen.integrable_norm_gradient_sq hu hcs
   have hu2 : Integrable (fun x => u x ^ 2) vol3 :=
-    integrable_of_cs (hu.continuous.pow 2) (hcs.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num))
+    LocalH1.integrable_of_cont_cs (hu.continuous.pow 2) (hcs.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num))
   have hcj := fun j => cutAt_contDiff ha (S.R j)
   have hcjcs := fun j => cutAt_hcs ha (S.R j)
   have hsq1 : ∀ j x, cutAt ha (S.R j) x ^ 2 ≤ 1 := fun j x =>
@@ -322,9 +301,9 @@ theorem local_poles_absorb_test {a : ℝ} (ha : 0 < a) (Zmax : ℝ) (B : ℕ) {�
   have hSA : (∑ j, A j) ≤ ((B : ℝ) * 1) * (∫ x, ‖gradient u x‖ ^ 2) := by
     refine sum_integral_le_overlap S (fun j x => cutAt ha (S.R j) x ^ 2) _ zero_le_one hgu
       (fun x => by positivity) (fun j => ?_) hsq1 (fun j x h => cutAt_sq_supp ha _ x h)
-    refine integrable_of_cs (((hcj j).continuous.pow 2).mul
-      ((continuous_gradient hu).norm.pow 2)) ?_
-    exact ((hcs_gradient hcs).norm.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num)).mul_left
+    refine LocalH1.integrable_of_cont_cs (((hcj j).continuous.pow 2).mul
+      ((LocalH1.continuous_gradient hu).norm.pow 2)) ?_
+    exact ((LocalH1.hasCompactSupport_gradient hcs).norm.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num)).mul_left
   have hSB : (∑ j, Bj j) ≤ ((B : ℝ) * G ^ 2) * (∫ x, u x ^ 2) := by
     have heq : ∀ j, Bj j = ∫ x, ‖gradient (cutAt ha (S.R j)) x‖ ^ 2 * u x ^ 2 := fun j => by
       simp only [Bj]; congr 1; funext x; ring
@@ -333,13 +312,13 @@ theorem local_poles_absorb_test {a : ℝ} (ha : 0 < a) (Zmax : ℝ) (B : ℕ) {�
       (sq_nonneg G) hu2 (fun x => by positivity) (fun j => ?_)
       (fun j x => pow_le_pow_left₀ (norm_nonneg _) (by rw [gradient_cutAt]; exact hG _) 2)
       (fun j x h => gradient_cutAt_sq_supp ha _ x h)
-    refine integrable_of_cs (((continuous_gradient (hcj j)).norm.pow 2).mul
+    refine LocalH1.integrable_of_cont_cs (((LocalH1.continuous_gradient (hcj j)).norm.pow 2).mul
       (hu.continuous.pow 2)) ?_
     exact (hcs.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num)).mul_left
   have hSC : (∑ j, Cj j) ≤ ((B : ℝ) * 1) * (∫ x, u x ^ 2) := by
     refine sum_integral_le_overlap S (fun j x => cutAt ha (S.R j) x ^ 2) _ zero_le_one hu2
       (fun x => by positivity) (fun j => ?_) hsq1 (fun j x h => cutAt_sq_supp ha _ x h)
-    refine integrable_of_cs (((hcj j).continuous.pow 2).mul (hu.continuous.pow 2)) ?_
+    refine LocalH1.integrable_of_cont_cs (((hcj j).continuous.pow 2).mul (hu.continuous.pow 2)) ?_
     exact (hcs.comp_left (g := fun t : ℝ => t ^ 2) (by norm_num)).mul_left
   have hgrad0 : 0 ≤ ∫ x, ‖gradient u x‖ ^ 2 := integral_nonneg fun x => by positivity
   have hu0 : 0 ≤ ∫ x, u x ^ 2 := integral_nonneg fun x => by positivity
@@ -352,20 +331,5 @@ theorem local_poles_absorb_test {a : ℝ} (ha : 0 < a) (Zmax : ℝ) (B : ℕ) {�
   have e3 : 2 * δ * B * (∫ x, ‖gradient u x‖ ^ 2) ≤ ε * (∫ x, ‖gradient u x‖ ^ 2) :=
     mul_le_mul_of_nonneg_right hδB hgrad0
   nlinarith
-
-/-! ## Transfer to a countable (periodic) cover of sites in `ℝ³`
-
-An embedded periodic crystal has infinitely many sites, e.g. `ι = (Fin 3 → ℤ) × Fin K` with
-`R (n, k) = A n + X_k`. A test function meets only finitely many of them, so the finite bound
-applies with the same constant. -/
-
-/-- Countably many sites in `ℝ³` whose `4a`-balls have overlap multiplicity at most `B`: every
-finite set of sites whose `4a`-balls contain a common point has at most `B` elements. -/
-structure CoverSites (a Zmax : ℝ) (B : ℕ) (ι : Type*) where
-  R : ι → R3
-  Z : ι → ℝ
-  Z_nonneg : ∀ i, 0 ≤ Z i
-  Z_le : ∀ i, Z i ≤ Zmax
-  overlap : ∀ (x : R3) (s : Finset ι), (∀ i ∈ s, dist x (R i) < 4 * a) → s.card ≤ B
 
 end ThermalCrystals.ShortPoleHardy

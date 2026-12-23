@@ -1,5 +1,7 @@
-import ThermalCrystals.Ground.FrequencyCountBound
-import ThermalCrystals.Ground.OneHoleStatements
+module
+
+public import ThermalCrystals.Ground.FrequencyCountBound
+public import ThermalCrystals.Ground.OneHoleForm
 
 /-! # Transfer of ground-law observables to a one-hole chart
 
@@ -8,14 +10,14 @@ particular, using the full ground law does not introduce a supercell particle
 factor. The one-hole mask can only reduce this cost.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary Transport
+open Interacting Transport
 
 /-- A nonnegative permutation-invariant configuration observable on the masked
 one-tag chart is bounded by its local-count-weighted ground-law integral.
@@ -27,17 +29,17 @@ theorem oneHole_chart_observable_le_groundLaw (Λ : Lattice) (R : ℝ) :
       (∀ (σ : Equiv.Perm (Fin (M.q * l ^ 3))) X, Φ (X ∘ σ) = Φ X) →
       let S := Λ.supercell l hl
       let n := spectators M l
-      let mask := oneHoleSmoothMask S n (cellPoint S c) width
+      let mask := oneHoleSmoothMask S n (reducePosition S c) width
       (∫⁻ x in ball (0 : Phys) R, ∫⁻ p,
-        Φ (tagJoin (particles_succ M hl) ((cellPoint S (c + x), p.2.1), p.2.2)) *
+        Φ (tagJoin (particles_succ M hl) ((reducePosition S (c + x), p.2.1), p.2.2)) *
           ENNReal.ofReal (‖mask (E.chartColumn c x) p‖ ^ 2) ∂columnMeasure S n) ≤
         ENNReal.ofReal T * ∫⁻ X,
-          configCountE (radialCoreBall S c R) X * Φ X ∂E.configurationLaw := by
-  obtain ⟨T, hT, lift⟩ := countBound_setLIntegral_ball_le Λ R
+          configCountE (torusBall S c R) X * Φ X ∂E.configurationLaw := by
+  obtain ⟨T, hT, lift⟩ := setLIntegral_chart_ball_le Λ R
   refine ⟨T, hT, ?_⟩
   intro M l hl E c width Φ hΦ perm S n mask
   let hN := particles_succ M hl
-  let V := radialCoreBall S c R
+  let V := torusBall S c R
   let g (q : (Cell × Fin 2) × SectorConfig n) :=
     V.indicator 1 q.1.1 * Φ (tagJoin hN q)
   have hV : MeasurableSet V := measurableSet_radialCoreBall _ _ _
@@ -62,17 +64,17 @@ theorem oneHole_chart_observable_le_groundLaw (Λ : Lattice) (R : ℝ) :
     _ ≤ ∫⁻ x in ball (0 : Phys) R, J (greenProjection S (c + x)) := by
       apply lintegral_mono_ae
       filter_upwards [ae_restrict_of_ae hColumn, ae_restrict_mem measurableSet_ball] with x hx hxb
-      have hv : cellPoint S (c+x) ∈ V := by
+      have hv : reducePosition S (c+x) ∈ V := by
         refine ⟨c+x, ?_, rfl⟩
         rw [mem_closedBall, dist_eq_norm, add_sub_cancel_left]
         exact (mem_ball_zero_iff.mp hxb).le
       have hu : E.chartColumn c x = E.column (greenProjection S (c+x)) := E.chartColumn_eq c x
       refine lintegral_mono_ae ?_
-      filter_upwards [oneHoleSmoothMask_coe S n (cellPoint S c) width (E.chartColumn c x), hx]
+      filter_upwards [oneHoleSmoothMask_coe S n (reducePosition S c) width (E.chartColumn c x), hx]
         with p hm hp
       rw [hm, norm_mul, Complex.norm_real, Real.norm_eq_abs, hu, hp]
-      change _ ≤ V.indicator 1 (cellPoint S (c+x)) *
-        Φ (tagJoin hN ((cellPoint S (c+x), p.2.1), p.2.2)) * ‖E.columnFun (greenProjection S (c+x)) p‖ₑ ^ 2
+      change _ ≤ V.indicator 1 (reducePosition S (c+x)) *
+        Φ (tagJoin hN ((reducePosition S (c+x), p.2.1), p.2.2)) * ‖E.columnFun (greenProjection S (c+x)) p‖ₑ ^ 2
       rw [indicator_of_mem hv, Pi.one_apply, one_mul]
       rw [← ofReal_norm, ← ENNReal.ofReal_pow (norm_nonneg _)]
       exact mul_le_mul_right (ENNReal.ofReal_le_ofReal
@@ -92,11 +94,11 @@ theorem oneHole_chart_observable_le_groundLaw (Λ : Lattice) (R : ℝ) :
       dsimp only [J]
       rw [E.lintegral_columnFun_tagJoin hg]
       have hI (X : SectorConfig (M.q * l ^ 3)) :
-          g ((tagJoin hN).symm X) = V.indicator 1 (X (tagSlot hN)).1 * Φ X := by
+          g ((tagJoin hN).symm X) = V.indicator 1 (X (tagIndex hN)).1 * Φ X := by
         dsimp only [g]
         rw [(tagJoin hN).apply_symm_apply]
         rw [tagJoin_symm_apply]
       simp_rw [hI]
-      exact congrArg (ENNReal.ofReal T * ·) (E.countBound_tag_symm hV hΦ perm (tagSlot hN))
+      exact congrArg (ENNReal.ofReal T * ·) (E.tag_exchange hV hΦ perm (tagIndex hN))
 
 end ThermalCrystals.Ground

@@ -1,23 +1,22 @@
-import Common.Analysis.ProbeFree
-import Mathlib.Analysis.Calculus.BumpFunction.Convolution
-import Mathlib.Analysis.Calculus.ContDiff.Convolution
+module
 
-/-! # Shared analysis lemmas: BoundedCompact
+public import Common.Analysis.ProbeFree
+public import Mathlib.Analysis.Calculus.BumpFunction.Convolution
+public import Mathlib.Analysis.Calculus.ContDiff.Convolution
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # Convolution in `L²` -/
 
 open MeasureTheory Filter Set Topology ContinuousLinearMap
 open scoped ContDiff Convolution InnerProductSpace ENNReal Pointwise
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace CoulombSystems.BoundedCompact
 
-open RealAnalysis.C2WeakGradient RealAnalysis.H1
+open RealAnalysis.WeakGradient RealAnalysis.H1
 
-/-- Convolution transfers a locally integrable weak gradient to the classical gradient.
-The integrability hypotheses make both distributional test pairings honest integrals. -/
+/-- If `g` is the weak gradient of `f`, then `g ⋆ η` is the classical gradient of `f ⋆ η` for
+every smooth compactly supported `η`. -/
 theorem gradient_convolution {f : R3 → ℝ} {g : R3 → R3}
     (hf : LocallyIntegrable f vol3) (hg : LocallyIntegrable g vol3)
     (hw : HasWeakGradient f g) {η : R3 → ℝ}
@@ -55,26 +54,6 @@ theorem gradient_convolution {f : R3 → ℝ} {g : R3 → R3}
       ⟪∫ y, η (x - y) • g y, v⟫_ℝ := by
     simpa only [inner_smul_right, real_inner_comm, mul_comm] using hI
   simpa only [lsmul_apply, smul_eq_mul] using (neg_injective ht).trans hI'
-
-/-- Small convolutions stay inside a prescribed open neighborhood of the compact support. -/
-theorem convolution_mem_testFns {f : R3 → ℝ} (hf : LocallyIntegrable f vol3)
-    (hfc : HasCompactSupport f) {U : Set R3} (hU : IsOpen U)
-    (hfU : tsupport f ⊆ U) :
-    ∃ δ > (0 : ℝ), ∀ b : ContDiffBump (0 : R3), b.rOut ≤ δ →
-      (f ⋆[lsmul ℝ ℝ, vol3] b.normed vol3) ∈ testFns U := by
-  obtain ⟨δ, hδ, hδU⟩ := hfc.exists_cthickening_subset_open hU hfU
-  refine ⟨δ, hδ, fun b hb => ⟨?_, hfc.convolution (lsmul ℝ ℝ) b.hasCompactSupport_normed, ?_⟩⟩
-  · exact b.hasCompactSupport_normed.contDiff_convolution_right (lsmul ℝ ℝ) hf
-      b.contDiff_normed
-  · apply Subset.trans _ hδU
-    apply closure_minimal _ Metric.isClosed_cthickening
-    intro x hx
-    obtain ⟨y, hy, z, hz, rfl⟩ := support_convolution_subset (lsmul ℝ ℝ) hx
-    have hzδ : ‖z‖ ≤ δ := by
-      rw [b.support_normed_eq] at hz
-      exact (show ‖z‖ < b.rOut by simpa [Metric.mem_ball] using hz).le.trans hb
-    exact Metric.mem_cthickening_of_dist_le (y + z) y δ (tsupport f) (subset_closure hy)
-      (by simpa using hzδ)
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E]
 
@@ -166,8 +145,9 @@ theorem integral_norm_convolution_sq_le {g : R3 → E} (hg : MemLp g 2 vol3)
       rw [integral_convolution (lsmul ℝ ℝ) b.integrable_normed hs, b.integral_normed]
       simp
 
-/-- In a real Hilbert-valued `L²` space, a.e. convergence and an upper bound by the
-limit's norm imply strong convergence. The proof uses Fatou and the parallelogram identity. -/
+omit [CompleteSpace E] in
+/-- In `L²` with values in a real Hilbert space, convergence almost everywhere and an upper bound
+of the norms by the norm of the limit imply strong convergence. -/
 theorem l2_tendsto_of_ae_of_bound {u : ℕ → R3 → E} {g : R3 → E}
     (hu : ∀ n, MemLp (u n) 2 vol3) (hg : MemLp g 2 vol3)
     (hb : ∀ n, eLpNorm (u n) 2 vol3 ≤ eLpNorm g 2 vol3)
@@ -207,7 +187,7 @@ theorem l2_tendsto_of_ae_of_bound {u : ℕ → R3 → E} {g : R3 → E}
     exact ENNReal.toReal_mono hg.eLpNorm_ne_top (hb n)
   have hsq : Tendsto (fun n => ‖U n - G‖ ^ 2) atTop (𝓝 0) := by
     have htop : Tendsto (fun n => 4 * ‖G‖ ^ 2 - ‖U n + G‖ ^ 2) atTop (𝓝 0) := by
-      convert (tendsto_const_nhds (x := 4 * ‖G‖ ^ 2)).sub (hnorm.pow 2) using 1 <;> ring
+      convert (tendsto_const_nhds (x := 4 * ‖G‖ ^ 2)).sub (hnorm.pow 2) using 1; ring_nf
     apply squeeze_zero (fun n => sq_nonneg _) (fun n => ?_) htop
     have hp := parallelogram_law_with_norm ℝ (U n) G
     have hbn' := sq_le_sq₀ (norm_nonneg (U n)) (norm_nonneg G) |>.mpr (hbn n)
@@ -219,7 +199,8 @@ theorem l2_tendsto_of_ae_of_bound {u : ℕ → R3 → E} {g : R3 → E}
     ENNReal.zero_ne_top).mp
   simpa only [G, U, ← MemLp.toLp_sub, Lp.norm_toLp, ENNReal.toReal_zero] using hn
 
-/-- Strong `L²` convergence of normalized bump convolutions, including weak-gradient fields. -/
+/-- Convolutions of an `L²` field with normalized bumps that shrink to a point converge to it in
+`L²`. -/
 theorem convolution_tendsto_l2 {g : R3 → E} (hg : MemLp g 2 vol3)
     {b : ℕ → ContDiffBump (0 : R3)}
     (hr : Tendsto (fun n => (b n).rOut) atTop (𝓝 0))

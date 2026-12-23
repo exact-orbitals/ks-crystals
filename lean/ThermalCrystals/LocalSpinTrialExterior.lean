@@ -1,15 +1,19 @@
-import ThermalCrystals.LocalSymmetricSpinTrial
-import ThermalCrystals.GibbsLocalSpinChamber
+module
 
-/-! # Exterior overlap of fixed-spin spatial trials at the measured inside list -/
-noncomputable section
+public import ThermalCrystals.LocalSymmetricSpinTrial
+public import ThermalCrystals.GibbsLocalSpinRegion
+
+/-! Replacing the inside electrons by a normalized determinant does not change the reduced density
+matrix of the outside electrons. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Finset
 open scoped ComplexConjugate
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 variable {N n m : ℕ}
 
-/-- Integrating the physical fixed-spin wave in the supercell retains exactly
-the ordinary spatial mass. Both sides use physical volume on every electron. -/
+/-- The symmetric spin function is normalized, so the squared norm of the trial function is that
+of its spatial part. -/
 theorem fixedSpinTrial_mass (S : Lattice) (old : Fin n → Fin 2) (f : (Fin n → Cell) → ℝ) :
     (∫ z, (fixedSpinTrial old f z)^2 ∂fermionConfigMeasure S n) =
       ∫ x, (f x)^2 ∂Measure.pi (fun _ : Fin n => cellMeasure S) := by
@@ -26,8 +30,8 @@ theorem fixedSpinTrial_mass (S : Lattice) (old : Fin n → Fin 2) (f : (Fin n �
   rw [integral_prod_mul (fun x => (f x)^2) (fun s => (symmetricSpin old s)^2),
     integral_count,symmetricSpin_normalized,mul_one]
 
-/-- A normalized spatial Slater trial with the old up-count leaves the
-entire off-diagonal exterior kernel of its conditional chamber column intact. -/
+/-- Integrating the product of the determinant and `v(y, ·)` over the inside electrons leaves the
+kernel of `v(y, ·)` in the outside variables. -/
 theorem fixedSpinSlater_exterior (S : Lattice) (e : Fin n ⊕ Fin m ≃ Fin N) (U : Set Cell)
     (v : SpaceSpinL2 S N) (y : SectorConfig n) (b b' : SectorConfig m) (u : Fin n → Cell → ℝ)
     (hu : ∀ i, MemLp (u i) 2 (cellMeasure S))
@@ -46,4 +50,4 @@ theorem fixedSpinSlater_exterior (S : Lattice) (e : Fin n ⊕ Fin m ≃ Fin N) (
   simp_rw [point]
   rw [integral_mul_const,integral_complex_ofReal,mass,Complex.ofReal_one,one_mul]
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

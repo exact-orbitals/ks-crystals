@@ -1,14 +1,18 @@
-import ThermalCrystals.LocalCompactWitness
-import Mathlib.Analysis.Matrix.Spectrum
-import Mathlib.Analysis.Matrix.MeasurableSpace
+module
 
-/-! # Borel real diagonalizers for finite local Gram matrices -/
-noncomputable section
+public import ThermalCrystals.MeasurableCompactSelection
+public import Mathlib.Analysis.Matrix.Spectrum
+public import Mathlib.Analysis.Matrix.MeasurableSpace
+
+/-! An orthogonal matrix that diagonalizes a real symmetric matrix can be chosen as a measurable
+function of the matrix. -/
+
+@[expose] public noncomputable section
 open Set MeasureTheory Matrix
-namespace ThermalCrystals.BlobBudget
+namespace ThermalCrystals.Crowding
 
-/-- Choose real orthogonal diagonalizing columns measurably on the entire
-symmetric matrix space. Repeated eigenvalues and the kernel may have any rank. -/
+/-- There is a measurable function `Q` on the real symmetric matrices with `Q(G)` orthogonal and
+`Q(G)ᵀ G Q(G)` diagonal. -/
 theorem measurable_gram_basis (n : ℕ) :
     let X := {G : Matrix (Fin n) (Fin n) ℝ // G.IsHermitian}
     ∃ Q : X → Matrix (Fin n) (Fin n) ℝ, (∀ i j, Measurable (fun t => Q t i j)) ∧
@@ -17,7 +21,7 @@ theorem measurable_gram_basis (n : ℕ) :
   classical
   intro X
   let Y := Fin n → Fin n → Icc (-1:ℝ) 1
-  letI : Nonempty (Icc (-1:ℝ) 1) := ⟨⟨0,by norm_num,by norm_num⟩⟩
+  let : Nonempty (Icc (-1:ℝ) 1) := ⟨⟨0,by norm_num,by norm_num⟩⟩
   let B (s : Y) : Matrix (Fin n) (Fin n) ℝ := fun i j => s i j
   have hB : Continuous B := continuous_matrix fun i j =>
     continuous_subtype_val.comp ((continuous_apply j).comp (continuous_apply i))
@@ -27,7 +31,7 @@ theorem measurable_gram_basis (n : ℕ) :
   let R : Set (X × Y) := {t | (Q t)ᵀ * Q t = 1 ∧ Q t * (Q t)ᵀ = 1 ∧
     ∀ i j, i ≠ j → ((Q t)ᵀ * t.1.val * Q t) i j = 0}
   have closed : IsClosed R := by
-    simp only [R,setOf_and,setOf_forall]
+    simp only [R,Set.ofPred_and,Set.ofPred_forall]
     apply (isClosed_eq (hQ.matrix_transpose.matrix_mul hQ) continuous_const).inter
     apply (isClosed_eq (hQ.matrix_mul hQ.matrix_transpose) continuous_const).inter
     exact isClosed_iInter fun i => isClosed_iInter fun j => isClosed_iInter fun _ =>
@@ -50,7 +54,7 @@ theorem measurable_gram_basis (n : ℕ) :
     change (Mᵀ * t.val * M) i j = 0
     simpa [M,U,Unitary.conjStarAlgAut_star_apply,Matrix.diagonal_apply_ne _ ne,
       Matrix.star_eq_conjTranspose] using atij
-  obtain ⟨f,mf,spec⟩ := measurable_compact_witness R closed hne
+  obtain ⟨f,mf,spec⟩ := measurable_compact_selection R closed hne
   exact ⟨fun t => B (f t),fun i j => ((hB.matrix_elem i j).measurable.comp mf),spec⟩
 
-end ThermalCrystals.BlobBudget
+end ThermalCrystals.Crowding

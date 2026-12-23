@@ -1,37 +1,36 @@
-import ThermalCrystals.Ground.TransportObjects
+module
+
+public import ThermalCrystals.Ground.LocalFlowEnergies
+public import ThermalCrystals.CellCoordinates
 
 /-!
-# Signed transport: the torus map induced by a Euclidean map supported in one chart ball
+# The torus map induced by a Euclidean map supported in one chart ball
 
 A map `f : Phys → Phys` that is the identity outside a ball about `c` induces a map of the
 supercell torus through the fundamental chart region centred at `c`.
 
-* `cellPoint S x`: the projection of physical space onto the torus.
+* `reducePosition S x`: the projection of physical space onto the torus.
 * `ChartFits S ρ`: the closed ball of radius `ρ` has reduced coordinates below `1/4`.
 * `chartPoint S c θ`: the representative of `θ` in the fundamental region centred at `c`.
-* `cellPush S c f = cellPoint S ∘ f ∘ chartPoint S c`, `configPush` its action on configurations
-  and `configPull` the induced isometry of sector vectors.
-
-Results:
-
-* `chartFits_supercell` (C0), `chartFits_mono`, `chartFits_gap` (C2): every radius fits all large
+* `cellPush S c f = reducePosition S ∘ f ∘ chartPoint S c`, `configPush` its action on
+  configurations and `configPull` the induced isometry of sector vectors.
+* `chartFits_supercell`, `chartFits_mono`, `chartFits_gap`: every radius fits all large
   supercells; fitting is monotone; nonzero lattice vectors are longer than `4ρ`.
-* `mem_chartRegion_iff`, `closedBall_subset_chartRegion`, `chartPoint_cellPoint_of_mem`,
-  `chartPoint_cellPoint_of_le_two_mul`, `chartPoint_cellPoint` (C1): the chart inverts the
+* `mem_chartRegion_iff`, `closedBall_subset_chartRegion`, `chartPoint_reducePosition_of_mem`,
+  `chartPoint_reducePosition_of_le_two_mul`, `chartPoint_reducePosition`: the chart inverts the
   projection on the region, which contains the closed ball of radius `2ρ` about `c`.
 * `mem_radialCoreBall_iff_chartPoint`: the projected ball in chart terms.
-* `cellPush_contDiff` (C7): the displacement read in reduced coordinates is `C¹`, and the induced
-  map is the torus translation by it.
+* `cellPush_contDiff`: the displacement read in reduced coordinates is `C¹`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ENNReal ContDiff
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 namespace Transport
 
@@ -40,9 +39,6 @@ section Push
 variable {n : ℕ}
 
 /-! ## Definitions -/
-
-/-- The projection of physical space onto the supercell torus. -/
-def cellPoint (S : Lattice) (x : Phys) : Cell := toCell (toCoord S x)
 
 /-- The closed physical ball of radius `ρ` has reduced coordinates below `1/4`. Then every ball
 of radius `ρ` lies inside the fundamental chart region centred at its centre, the projection is
@@ -55,12 +51,12 @@ def centredChart (S : Lattice) (c : Phys) : Fin 3 → ℝ := fun d => toCoord S 
 
 /-- The representative of a torus point in the fundamental chart region centred at `c`. -/
 def chartPoint (S : Lattice) (c : Phys) (θ : Cell) : Phys :=
-  hardyChartPosition S (centredChart S c) θ
+  chartLift S (centredChart S c) θ
 
 /-- The torus map induced by `f : Phys → Phys` through the chart centred at `c`. It is meant for
 `f` equal to the identity outside a ball about `c` that fits in the chart. -/
 def cellPush (S : Lattice) (c : Phys) (f : Phys → Phys) (θ : Cell) : Cell :=
-  cellPoint S (f (chartPoint S c θ))
+  reducePosition S (f (chartPoint S c θ))
 
 /-- Simultaneous transport of all positions, spins kept. -/
 def configPush (S : Lattice) (c : Phys) (f : Phys → Phys) (q : Fin n → Cell × Fin 2) :
@@ -68,7 +64,7 @@ def configPush (S : Lattice) (c : Phys) (f : Phys → Phys) (q : Fin n → Cell 
   fun i => (cellPush S c f (q i).1, (q i).2)
 
 /-- Pullback of sector vectors along a measure-preserving configuration transport. The unitary
-`U_φ` of (P11) is `configPull S c (φ (-t))`: its density is the push-forward by `φ t`. -/
+`U_φ` is `configPull S c (φ (-t))`: its density is the push-forward by `φ t`. -/
 def configPull (S : Lattice) (c : Phys) (f : Phys → Phys)
     (h : MeasurePreserving (configPush S c f (n := n)) (fermionConfigMeasure S n)
       (fermionConfigMeasure S n)) : SpaceSpinL2 S n →ₗᵢ[ℂ] SpaceSpinL2 S n :=
@@ -76,19 +72,19 @@ def configPull (S : Lattice) (c : Phys) (f : Phys → Phys)
 
 /-! ## The projection and the chart -/
 
-theorem cellPoint_chartPoint (S : Lattice) (c : Phys) (θ : Cell) :
-    cellPoint S (chartPoint S c θ) = θ :=
+theorem reducePosition_chartPoint (S : Lattice) (c : Phys) (θ : Cell) :
+    reducePosition S (chartPoint S c θ) = θ :=
   hardyChartPosition_project S (centredChart S c) θ
 
 /-- Outside the projected ball the induced map is the identity. No size condition is needed. -/
 theorem cellPush_eq_self (S : Lattice) (c : Phys) {R : ℝ} {f : Phys → Phys}
-    (hf : ∀ x, R < ‖x - c‖ → f x = x) {θ : Cell} (hθ : θ ∉ radialCoreBall S c R) :
+    (hf : ∀ x, R < ‖x - c‖ → f x = x) {θ : Cell} (hθ : θ ∉ torusBall S c R) :
     cellPush S c f θ = θ := by
   have hx : R < ‖chartPoint S c θ - c‖ := by
     by_contra h
     exact hθ ⟨chartPoint S c θ, mem_closedBall_iff_norm.mpr (not_lt.mp h),
-      cellPoint_chartPoint S c θ⟩
-  rw [cellPush, hf _ hx, cellPoint_chartPoint]
+      reducePosition_chartPoint S c θ⟩
+  rw [cellPush, hf _ hx, reducePosition_chartPoint]
 
 /-- The configuration transport preserves the configuration measure when the one-body map
 preserves the cell measure. -/
@@ -103,31 +99,33 @@ theorem configPush_measurePreserving (S : Lattice) (c : Phys) (f : Phys → Phys
 
 /-! ### Reduced coordinates are linear -/
 
-private theorem toCoord_add' (S : Lattice) (x y : Phys) :
-    toCoord S (x + y) = toCoord S x + toCoord S y := by
-  unfold toCoord
-  exact Matrix.mulVec_add _ _ _
-
-private theorem toCoord_sub' (S : Lattice) (x y : Phys) :
-    toCoord S (x - y) = toCoord S x - toCoord S y := by
-  unfold toCoord
-  exact Matrix.mulVec_sub _ _ _
-
-private theorem toCoord_smul' (S : Lattice) (a : ℝ) (x : Phys) :
+theorem toCoord_smul' (S : Lattice) (a : ℝ) (x : Phys) :
     toCoord S (a • x) = a • toCoord S x := by
   unfold toCoord
   exact Matrix.mulVec_smul _ _ _
 
 /-- The projection is additive. -/
-theorem cellPoint_add (S : Lattice) (x y : Phys) :
-    cellPoint S (x + y) = cellPoint S x + cellPoint S y := by
-  unfold cellPoint
-  rw [toCoord_add']
+theorem reducePosition_add (S : Lattice) (x y : Phys) :
+    reducePosition S (x + y) = reducePosition S x + reducePosition S y := by
+  unfold reducePosition
+  rw [toCoord_add]
   funext k
   exact AddCircle.coe_add _ _ _
 
+theorem reducePosition_sub (S : Lattice) (x y : Phys) :
+    reducePosition S (x - y) = reducePosition S x - reducePosition S y := by
+  have h := reducePosition_add S (x - y) y
+  rw [sub_add_cancel] at h
+  rw [h, add_sub_cancel_right]
+
+theorem reducePosition_zero (S : Lattice) : reducePosition S 0 = 0 := by
+  simpa using reducePosition_sub S 0 0
+
+theorem continuous_reducePosition (S : Lattice) : Continuous (reducePosition S) :=
+  isOpenQuotientMap_toCell.continuous.comp (by unfold toCoord; fun_prop)
+
 /-- The projection is measurable. -/
-theorem measurable_cellPoint (S : Lattice) : Measurable (cellPoint S) :=
+theorem measurable_reducePosition (S : Lattice) : Measurable (reducePosition S) :=
   measurable_liftId S
 
 /-- The chart section is measurable. -/
@@ -136,7 +134,7 @@ theorem measurable_chartPoint (S : Lattice) (c : Phys) : Measurable (chartPoint 
 
 /-! ## Fitting radii -/
 
-/-- **(a)** A smaller radius fits when a larger one does. -/
+/-- A smaller radius fits when a larger one does. -/
 theorem chartFits_mono {S : Lattice} {ρ ρ' : ℝ} (h : ChartFits S ρ) (hρ : ρ' ≤ ρ) :
     ChartFits S ρ' :=
   fun v hv => h v (hv.trans hρ)
@@ -153,10 +151,10 @@ theorem chartFits_abs_lt_half {S : Lattice} {ρ : ℝ} (h : ChartFits S ρ) {v :
     abs_of_pos (by norm_num : (0 : ℝ) < 1 / 2)] at h2
   linarith
 
-/-- **(C0)** Every fixed radius fits all large supercells. -/
+/-- Every fixed radius fits all large supercells. -/
 theorem chartFits_supercell (Λ : Lattice) (ρ : ℝ) :
     ∃ L₀ : ℕ, ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l → ChartFits (Λ.supercell l hl) ρ := by
-  obtain ⟨D, -, bd⟩ := WardShell.primitive_chart_radius Λ (le_max_right ρ 0)
+  obtain ⟨D, -, bd⟩ := CubePartition.primitive_chart_radius Λ (le_max_right ρ 0)
   refine ⟨⌊16 * D⌋₊ + 1, fun l hl hL v hv d => ?_⟩
   have hvj : ∀ j, |v j| ≤ max ρ 0 := fun j =>
     ((show |v j| ≤ ‖v‖ by
@@ -167,10 +165,10 @@ theorem chartFits_supercell (Λ : Lattice) (ρ : ℝ) :
     have h2 : ((⌊16 * D⌋₊ + 1 : ℕ) : ℝ) ≤ l := by exact_mod_cast hL
     push_cast at h2
     linarith
-  have h3 := WardShell.fits_supercell Λ hl v D (bd v hvj) hsize d
+  have h3 := CubePartition.fits_supercell Λ hl v D (bd v hvj) hsize d
   linarith
 
-/-- **(C2)** Nonzero lattice vectors are longer than four times a fitting radius. -/
+/-- Nonzero lattice vectors are longer than four times a fitting radius. -/
 theorem chartFits_gap (S : Lattice) (ρ : ℝ) (h : ChartFits S ρ) (m : Fin 3 → ℤ) (hm : m ≠ 0) :
     4 * ρ < ‖fromCoord S fun i => (m i : ℝ)‖ := by
   by_contra hcon
@@ -203,7 +201,7 @@ theorem mem_chartRegion_iff (S : Lattice) (c x : Phys) :
       ∀ d, toCoord S (x - c) d ∈ Ioc (-(1 / 2) : ℝ) (1 / 2) := by
   rw [mem_region_iff]
   refine forall_congr' fun d => ?_
-  rw [toCoord_sub', Pi.sub_apply]
+  rw [toCoord_sub, Pi.sub_apply]
   simp only [centredChart, mem_Ioc]
   constructor <;> rintro ⟨h1, h2⟩ <;> constructor <;> linarith
 
@@ -221,7 +219,7 @@ theorem measurableSet_chartRegion (S : Lattice) (c : Phys) :
   rw [h]
   exact (MeasurableSet.univ_pi' fun _ => measurableSet_Ioc).preimage (measurable_toCoord S)
 
-/-- **(b), region form.** Under `ChartFits S ρ` the closed ball of radius `2ρ` about `c` lies in
+/-- Under `ChartFits S ρ` the closed ball of radius `2ρ` about `c` lies in
 the fundamental chart region centred at `c`. -/
 theorem closedBall_subset_chartRegion {S : Lattice} {ρ : ℝ} (h : ChartFits S ρ) (c : Phys) :
     closedBall c (2 * ρ) ⊆ hardyChartRegion S (centredChart S c) := by
@@ -233,40 +231,40 @@ theorem closedBall_subset_chartRegion {S : Lattice} {ρ : ℝ} (h : ChartFits S 
   exact ⟨h1.1, h1.2.le⟩
 
 /-- On the fundamental chart region the chart inverts the projection. -/
-theorem chartPoint_cellPoint_of_mem (S : Lattice) (c : Phys) {x : Phys}
-    (hx : x ∈ hardyChartRegion S (centredChart S c)) : chartPoint S c (cellPoint S x) = x := by
+theorem chartPoint_reducePosition_of_mem (S : Lattice) (c : Phys) {x : Phys}
+    (hx : x ∈ hardyChartRegion S (centredChart S c)) : chartPoint S c (reducePosition S x) = x := by
   have hx' := (mem_region_iff S _ x).mp hx
-  unfold chartPoint hardyChartPosition
+  unfold chartPoint chartLift
   convert fromCoord_toCoord S x using 2
   funext i
   exact AddCircle.equivIoc_coe_of_mem (hx' i)
 
-/-- **(b), inverse form.** Under `ChartFits S ρ` the chart inverts the projection on the closed
+/-- Under `ChartFits S ρ` the chart inverts the projection on the closed
 ball of radius `2ρ` about `c`, boundary included. -/
-theorem chartPoint_cellPoint_of_le_two_mul {S : Lattice} {ρ : ℝ} (h : ChartFits S ρ) {c x : Phys}
-    (hx : ‖x - c‖ ≤ 2 * ρ) : chartPoint S c (cellPoint S x) = x :=
-  chartPoint_cellPoint_of_mem S c
+theorem chartPoint_reducePosition_of_le_two_mul {S : Lattice} {ρ : ℝ} (h : ChartFits S ρ) {c x : Phys}
+    (hx : ‖x - c‖ ≤ 2 * ρ) : chartPoint S c (reducePosition S x) = x :=
+  chartPoint_reducePosition_of_mem S c
     (closedBall_subset_chartRegion h c (mem_closedBall_iff_norm.mpr hx))
 
-/-- **(C1)** In a fitting ball the chart inverts the projection. -/
-theorem chartPoint_cellPoint (S : Lattice) (c : Phys) (ρ : ℝ) (h : ChartFits S ρ) (x : Phys)
-    (hx : ‖x - c‖ ≤ ρ) : chartPoint S c (cellPoint S x) = x :=
-  chartPoint_cellPoint_of_le_two_mul h (by linarith [norm_nonneg (x - c)])
+/-- In a fitting ball the chart inverts the projection. -/
+theorem chartPoint_reducePosition (S : Lattice) (c : Phys) (ρ : ℝ) (h : ChartFits S ρ) (x : Phys)
+    (hx : ‖x - c‖ ≤ ρ) : chartPoint S c (reducePosition S x) = x :=
+  chartPoint_reducePosition_of_le_two_mul h (by linarith [norm_nonneg (x - c)])
 
-/-- **(c)** The projected closed ball in chart terms: for a radius that fits, a torus point lies
-in `radialCoreBall S c R` exactly when its chart representative is within `R` of `c`. -/
+/-- The projected closed ball in chart terms: for a radius that fits, a torus point lies
+in `torusBall S c R` exactly when its chart representative is within `R` of `c`. -/
 theorem mem_radialCoreBall_iff_chartPoint {S : Lattice} {ρ R : ℝ} (h : ChartFits S ρ)
     (hR : R ≤ ρ) (c : Phys) (θ : Cell) :
-    θ ∈ radialCoreBall S c R ↔ ‖chartPoint S c θ - c‖ ≤ R := by
+    θ ∈ torusBall S c R ↔ ‖chartPoint S c θ - c‖ ≤ R := by
   constructor
   · rintro ⟨x, hx, rfl⟩
     have hx' : ‖x - c‖ ≤ R := mem_closedBall_iff_norm.mp hx
     have h1 : chartPoint S c (toCell (toCoord S x)) = x :=
-      chartPoint_cellPoint S c ρ h x (hx'.trans hR)
+      chartPoint_reducePosition S c ρ h x (hx'.trans hR)
     rw [h1]
     exact hx'
   · intro hθ
-    exact ⟨chartPoint S c θ, mem_closedBall_iff_norm.mpr hθ, cellPoint_chartPoint S c θ⟩
+    exact ⟨chartPoint S c θ, mem_closedBall_iff_norm.mpr hθ, reducePosition_chartPoint S c θ⟩
 
 /-! ## The induced torus map -/
 
@@ -297,10 +295,10 @@ theorem apply_mem_chartRegion_iff (S : Lattice) (c : Phys) (R : ℝ) (f : Phys �
       closedBall_subset_chartRegion h c (mem_closedBall_iff_norm.mpr (by linarith))
     exact ⟨fun _ => in1, fun _ => in2⟩
 
-/-- **(C4) Measure preservation on the torus.** A volume-preserving injective map of physical
+/-- **Measure preservation on the torus.** A volume-preserving injective map of physical
 space that is the identity outside a fitting ball induces a measure-preserving torus map. The
 proof composes the chart section, the restriction of `f` to the invariant chart region and the
-projection. No periodization is used. -/
+projection. -/
 theorem cellPush_measurePreserving (S : Lattice) (c : Phys) (R : ℝ) (f : Phys → Phys)
     (h : ChartFits S R) (hf : MeasurePreserving f volume volume) (hinj : Function.Injective f)
     (hid : ∀ x, R ≤ ‖x - c‖ → f x = x) :
@@ -316,57 +314,49 @@ theorem cellPush_measurePreserving (S : Lattice) (c : Phys) (R : ℝ) (f : Phys 
       ((volume : Measure Phys).restrict (hardyChartRegion S (centredChart S c))) := by
     have h1 := hf.restrict_preimage (measurableSet_chartRegion S c)
     rwa [hpre] at h1
-  have hproj : MeasurePreserving (cellPoint S)
+  have hproj : MeasurePreserving (reducePosition S)
       ((volume : Measure Phys).restrict (hardyChartRegion S (centredChart S c)))
       (cellMeasure S) := by
-    refine ⟨measurable_cellPoint S, ?_⟩
-    have hid' : cellPoint S ∘ chartPoint S c = id := funext (cellPoint_chartPoint S c)
-    rw [← hchart.map_eq, Measure.map_map (measurable_cellPoint S) hchart.measurable, hid',
+    refine ⟨measurable_reducePosition S, ?_⟩
+    have hid' : reducePosition S ∘ chartPoint S c = id := funext (reducePosition_chartPoint S c)
+    rw [← hchart.map_eq, Measure.map_map (measurable_reducePosition S) hchart.measurable, hid',
       Measure.map_id]
   exact hproj.comp (hres.comp hchart)
 
-/-- **(C5)** Composition: the torus maps induced by two such maps compose. With the group law
-of the flow this gives `cellPush (φ (t+s)) = cellPush (φ t) ∘ cellPush (φ s)` and the inverse
-`cellPush (φ (-t))`. -/
+/-- The torus map induced by a composition is the composition of the induced torus maps. -/
 theorem cellPush_comp (S : Lattice) (c : Phys) (R : ℝ) (f g : Phys → Phys) (h : ChartFits S R)
     (hinj : Function.Injective g) (hid : ∀ x, R ≤ ‖x - c‖ → g x = x) (θ : Cell) :
     cellPush S c f (cellPush S c g θ) = cellPush S c (fun x => f (g x)) θ := by
   have hmem : g (chartPoint S c θ) ∈ hardyChartRegion S (centredChart S c) :=
     (apply_mem_chartRegion_iff S c R g h hinj hid _).mpr (chartPoint_mem_chartRegion S c θ)
   simp only [cellPush]
-  rw [chartPoint_cellPoint_of_mem S c hmem]
+  rw [chartPoint_reducePosition_of_mem S c hmem]
 
-/-- **(C6) The flow instance.** For the flow of a `LocalFlow` whose support ball fits the chart,
-every time-`t` map induces a measure-preserving torus map, with inverse the time-`(-t)` map; it
-is the identity outside the projected support ball, and the induced maps obey the group law. -/
-theorem cellPush_flow (S : Lattice) (c : Phys) (R V K K₂ : ℝ) (v : Phys → Phys)
-    (φ : ℝ → Phys → Phys) (hL : LocalFlow c R V K K₂ v φ) (h : ChartFits S R) (t : ℝ) :
+/-- For the flow of a `LocalFlow` whose support ball fits the chart, every time-`t` map induces a
+measure-preserving torus map, with inverse the time-`(-t)` map. -/
+theorem cellPush_flow (S : Lattice) (c : Phys) (R K K₂ : ℝ) (v : Phys → Phys)
+    (φ : ℝ → Phys → Phys) (hL : LocalFlow c R K K₂ v φ) (h : ChartFits S R) (t : ℝ) :
     MeasurePreserving (cellPush S c (φ t)) (cellMeasure S) (cellMeasure S) ∧
-    (∀ θ, cellPush S c (φ (-t)) (cellPush S c (φ t) θ) = θ) ∧
-    (∀ θ, θ ∉ radialCoreBall S c R → cellPush S c (φ t) θ = θ) ∧
-    ∀ s θ, cellPush S c (φ (t + s)) θ = cellPush S c (φ t) (cellPush S c (φ s) θ) := by
+    ∀ θ, cellPush S c (φ (-t)) (cellPush S c (φ t) θ) = θ := by
   have hfix : ∀ (τ : ℝ) (x : Phys), R ≤ ‖x - c‖ → φ τ x = x := fun τ x hx =>
     hL.isFlow.apply_of_eq_zero hL.isField (hL.support x hx) τ
   have hinj : ∀ τ, Function.Injective (φ τ) := fun τ =>
     (hL.isFlow.bijective hL.isField τ).injective
-  refine ⟨?_, fun θ => ?_, fun θ hθ => ?_, fun s θ => ?_⟩
+  refine ⟨?_, fun θ => ?_⟩
   · exact cellPush_measurePreserving S c R (φ t) h
       (hL.isFlow.measurePreserving hL.isField hL.traceFree t) (hinj t) (hfix t)
   · rw [cellPush_comp S c R (φ (-t)) (φ t) h (hinj t) (hfix t) θ]
     simp only [cellPush, hL.isFlow.neg_apply hL.isField]
-    exact cellPoint_chartPoint S c θ
-  · exact cellPush_eq_self S c (fun x hx => hfix t x hx.le) hθ
-  · rw [cellPush_comp S c R (φ t) (φ s) h (hinj s) (hfix s) θ]
-    simp only [cellPush, hL.isFlow.add_apply hL.isField]
+    exact reducePosition_chartPoint S c θ
 
 /-- The configuration map induced by the time-`t` map of a fitting `LocalFlow` preserves the
 configuration measure. -/
-theorem configPush_flow_measurePreserving (S : Lattice) (c : Phys) (R V K K₂ : ℝ)
-    (v : Phys → Phys) (φ : ℝ → Phys → Phys) (hL : LocalFlow c R V K K₂ v φ)
+theorem configPush_flow_measurePreserving (S : Lattice) (c : Phys) (R K K₂ : ℝ)
+    (v : Phys → Phys) (φ : ℝ → Phys → Phys) (hL : LocalFlow c R K K₂ v φ)
     (h : ChartFits S R) (t : ℝ) :
     MeasurePreserving (configPush S c (φ t) (n := n)) (fermionConfigMeasure S n)
       (fermionConfigMeasure S n) :=
-  configPush_measurePreserving S c (φ t) (cellPush_flow S c R V K K₂ v φ hL h t).1
+  configPush_measurePreserving S c (φ t) (cellPush_flow S c R K K₂ v φ hL h t).1
 
 /-! ## Regularity of the induced map -/
 
@@ -400,8 +390,8 @@ private theorem chartPoint_toCell (S : Lattice) (c : Phys) (y : Fin 3 → ℝ) (
     chartPoint S c (toCell y) = fromCoord S fun d => y d + (m d : ℝ) := by
   have hmem : fromCoord S (fun d => y d + (m d : ℝ)) ∈ hardyChartRegion S (centredChart S c) :=
     (mem_region_iff S _ _).mpr (by rw [toCoord_fromCoord]; exact hm)
-  have h1 := chartPoint_cellPoint_of_mem S c hmem
-  rwa [cellPoint, toCoord_fromCoord, toCell_add_intCast] at h1
+  have h1 := chartPoint_reducePosition_of_mem S c hmem
+  rwa [reducePosition, toCoord_fromCoord, toCell_add_intCast] at h1
 
 private theorem contDiff_fromCoord_shift (S : Lattice) (m : Fin 3 → ℤ) :
     ContDiff ℝ 1 (fun y : Fin 3 → ℝ => fromCoord S fun d => y d + (m d : ℝ)) := by
@@ -431,7 +421,7 @@ private theorem displacement_chart_eq (S : Lattice) (c : Phys) (R : ℝ) (f : Ph
       by_contra hcon
       rw [not_le] at hcon
       have h1 := h (fromCoord S (fun d => y d + (k d : ℝ)) - c) hcon.le d
-      rw [toCoord_sub', toCoord_fromCoord, Pi.sub_apply] at h1
+      rw [toCoord_sub, toCoord_fromCoord, Pi.sub_apply] at h1
       linarith
     obtain ⟨d, hd⟩ := Function.ne_iff.mp hmm
     have h1 : (1 : ℝ) ≤ |(m d : ℝ) - (m' d : ℝ)| := by
@@ -450,39 +440,34 @@ private theorem displacement_chart_eq (S : Lattice) (c : Phys) (R : ℝ) (f : Ph
     have h7 := hm d
     rw [key m ⟨d, by linarith⟩, key m' ⟨d, by linarith⟩, sub_self, sub_self]
 
-/-- **(C7) The induced map is `C¹` on the torus.** The displacement `θ ↦ f(x_θ) - x_θ` read in
+/-- **The induced map is `C¹` on the torus.** The displacement `θ ↦ f(x_θ) - x_θ` read in
 reduced coordinates is `C¹` when `f` is `C¹` and the identity outside a ball strictly inside a
-fitting radius, and the induced map is the torus translation by it. -/
+fitting radius. -/
 theorem cellPush_contDiff (S : Lattice) (c : Phys) (R ρ : ℝ) (f : Phys → Phys)
     (h : ChartFits S ρ) (hR : R < ρ) (hf : ContDiff ℝ 1 f)
     (hid : ∀ x, R ≤ ‖x - c‖ → f x = x) :
     ContDiff ℝ 1 (fun y : Fin 3 → ℝ =>
-      f (chartPoint S c (toCell y)) - chartPoint S c (toCell y)) ∧
-    ∀ θ, cellPush S c f θ = θ + cellPoint S (f (chartPoint S c θ) - chartPoint S c θ) := by
+      f (chartPoint S c (toCell y)) - chartPoint S c (toCell y)) := by
   have hfit : ChartFits S R := chartFits_mono h hR.le
-  refine ⟨?_, fun θ => ?_⟩
-  · rw [contDiff_iff_contDiffAt]
-    intro y₀
-    obtain ⟨m, hm⟩ := exists_int_shift (centredChart S c) y₀
-    have hlin := contDiff_fromCoord_shift S m
-    have hloc : ContDiff ℝ 1 (fun y : Fin 3 → ℝ =>
-        f (fromCoord S fun d => y d + (m d : ℝ)) - fromCoord S fun d => y d + (m d : ℝ)) :=
-      (hf.comp hlin).sub hlin
-    refine hloc.contDiffAt.congr_of_eventuallyEq ?_
-    have hopen : IsOpen {y : Fin 3 → ℝ | ∀ d, |y d - y₀ d| < 1 / 4} := by
-      simp only [ofPred_forall]
-      exact isOpen_iInter_of_finite fun d =>
-        isOpen_lt (((continuous_apply d).sub continuous_const).abs) continuous_const
-    filter_upwards [hopen.mem_nhds (by simp)] with y hy
-    refine displacement_chart_eq S c R f hfit hid y m fun d => ?_
-    have h1 := hm d
-    have h2 := hy d
-    simp only [centredChart, mem_Ioc] at h1
-    rw [abs_lt] at h2 ⊢
-    constructor <;> linarith [h1.1, h1.2, h2.1, h2.2]
-  · have h1 := cellPoint_add S (chartPoint S c θ) (f (chartPoint S c θ) - chartPoint S c θ)
-    rw [add_sub_cancel, cellPoint_chartPoint] at h1
-    exact h1
+  rw [contDiff_iff_contDiffAt]
+  intro y₀
+  obtain ⟨m, hm⟩ := exists_int_shift (centredChart S c) y₀
+  have hlin := contDiff_fromCoord_shift S m
+  have hloc : ContDiff ℝ 1 (fun y : Fin 3 → ℝ =>
+      f (fromCoord S fun d => y d + (m d : ℝ)) - fromCoord S fun d => y d + (m d : ℝ)) :=
+    (hf.comp hlin).sub hlin
+  refine hloc.contDiffAt.congr_of_eventuallyEq ?_
+  have hopen : IsOpen {y : Fin 3 → ℝ | ∀ d, |y d - y₀ d| < 1 / 4} := by
+    simp only [ofPred_forall]
+    exact isOpen_iInter_of_finite fun d =>
+      isOpen_lt (((continuous_apply d).sub continuous_const).abs) continuous_const
+  filter_upwards [hopen.mem_nhds (by simp)] with y hy
+  refine displacement_chart_eq S c R f hfit hid y m fun d => ?_
+  have h1 := hm d
+  have h2 := hy d
+  simp only [centredChart, mem_Ioc] at h1
+  rw [abs_lt] at h2 ⊢
+  constructor <;> linarith [h1.1, h1.2, h2.1, h2.2]
 
 end Push
 

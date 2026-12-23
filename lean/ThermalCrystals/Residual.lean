@@ -1,23 +1,18 @@
-import ThermalCrystals.KatoLp
-import ThermalCrystals.R1
-import ThermalCrystals.Probes
+module
 
-/-!
-# Quotient-residual estimates: algebra and Lebesgue-space transfer
+public import ThermalCrystals.KatoLp
+public import ThermalCrystals.Defs
+public import ThermalCrystals.BasicFacts
 
-The weighted kinetic product estimate
-retains an `L^q` ground-orbital gradient; it assumes no uniform Lipschitz bound.
-The quotient PDE and its uniform classical regularity estimates are separate
-obligations and are not introduced as hypotheses proving the node here.
--/
+/-! # Division by a density with a positive lower bound -/
 
 open MeasureTheory Filter Topology
 open scoped ENNReal
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals
 
-/-- Division by a positive density floor preserves `Lᵖ`, with the explicit norm
-constant needed by the physical residual formula. -/
+/-- If `f` is in `Lᵖ` and `ρ ≥ m > 0`, then `f / ρ` is in `Lᵖ` with norm at most `1/m` times that
+of `f`. -/
 theorem memLp_div_pos_density {p : ℝ≥0∞} {f ρ : Cell → ℝ} {m : ℝ}
     (hm : 0 < m) (hρ : AEStronglyMeasurable ρ μcell)
     (hfloor : ∀ᵐ θ ∂μcell, m ≤ ρ θ) (hf : MemLp f p μcell) :

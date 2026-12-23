@@ -1,49 +1,18 @@
-import Common.Analysis.BoundedCompact
-import Common.Analysis.WeakGradConst
+module
 
-/-! # Shared analysis lemmas: HoffmannOstenhof.Analysis
+public import Common.Analysis.BoundedCompact
+public import Common.Analysis.WeakGradConst
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # A weighted Cauchy–Schwarz bound for gradients of integrals -/
 
 open MeasureTheory Filter Set Topology ContinuousLinearMap
 open scoped ENNReal InnerProductSpace ContDiff Convolution
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace CoulombSystems.HoffmannOstenhof
 
-open RealAnalysis.C2WeakGradient RealAnalysis.H1
-
-/-- Weak sequential compactness in a separable real Hilbert space, with the
-original closed-ball bound. This is used for the regularized gradients. -/
-theorem hilbert_weak_subseq
-    {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
-    [CompleteSpace E] [TopologicalSpace.SeparableSpace E]
-    {u : ℕ → E} {C : ℝ} (hC : ∀ n, ‖u n‖ ≤ C) :
-    ∃ (g : E) (φ : ℕ → ℕ), ‖g‖ ≤ C ∧ StrictMono φ ∧
-      ∀ h : E, Tendsto (fun n => ⟪u (φ n), h⟫_ℝ) atTop (𝓝 ⟪g, h⟫_ℝ) := by
-  let Λ : ℕ → WeakDual ℝ E := fun n =>
-    WeakDual.toStrongDual.symm (InnerProductSpace.toDual ℝ E (u n))
-  have hΛ : ∀ n, Λ n ∈ WeakDual.toStrongDual ⁻¹'
-      Metric.closedBall (0 : StrongDual ℝ E) C := by
-    intro n
-    change dist (InnerProductSpace.toDual ℝ E (u n)) 0 ≤ C
-    simpa only [dist_zero_right, (InnerProductSpace.toDual ℝ E).norm_map] using hC n
-  obtain ⟨L, hL, φ, hφ, hlim⟩ := WeakDual.isSeqCompact_closedBall ℝ E 0 C hΛ
-  let g : E := (InnerProductSpace.toDual ℝ E).symm (WeakDual.toStrongDual L)
-  have hg : ‖g‖ ≤ C := by
-    change ‖(InnerProductSpace.toDual ℝ E).symm (WeakDual.toStrongDual L)‖ ≤ C
-    rw [(InnerProductSpace.toDual ℝ E).symm.norm_map]
-    change dist (WeakDual.toStrongDual L) 0 ≤ C at hL
-    simpa only [dist_zero_right] using hL
-  refine ⟨g, φ, hg, hφ, ?_⟩
-  intro h
-  have ht := ((WeakDual.eval_continuous h).tendsto L).comp hlim
-  change Tendsto (fun n => (InnerProductSpace.toDual ℝ E (u (φ n))) h) atTop
-    (𝓝 ((WeakDual.toStrongDual L) h)) at ht
-  simpa only [InnerProductSpace.toDual_apply_apply, g,
-    InnerProductSpace.toDual_symm_apply] using ht
+open RealAnalysis.WeakGradient RealAnalysis.H1
 
 private theorem inner_toLp_eq_integral
     {α : Type*} [MeasurableSpace α] {μ : Measure α}
@@ -55,9 +24,8 @@ private theorem inner_toLp_eq_integral
   filter_upwards [hf.coeFn_toLp, hg.coeFn_toLp] with x hx hy
   rw [hx, hy]
 
-/-- Integrating the pointwise Fisher-information bound against a nonnegative
-weight preserves its quadratic form. This supplies Cauchy–Schwarz both for
-the marginal and for its normalized-kernel mollification. -/
+/-- If `‖g‖² ≤ 4 ρ J` pointwise, then the weighted integrals of `g`, `ρ` and `J` satisfy the same
+inequality, for every nonnegative weight `w`. -/
 theorem weighted_fisher_bound
     {α E : Type*} [MeasurableSpace α] {μ : Measure α}
     [NormedAddCommGroup E] [NormedSpace ℝ E]
@@ -109,57 +77,5 @@ theorem weighted_fisher_bound
   convert hs using 1
   rw [mul_pow, mul_pow, hna, hnb]
   ring
-
-/-- Weak lower semicontinuity for the square-root approximation argument:
-strong `L²` convergence of functions and a uniform gradient energy bound
-produce an `H¹` limit with the same bound. No convergence of gradients is
-assumed; their weakly convergent subsequence is constructed above. -/
-theorem h1_limit_of_gradient_bound
-    {f : ℕ → R3 → ℝ} {g : ℕ → R3 → R3} {u : R3 → ℝ} {C : ℝ}
-    (h : ∀ n, IsH1Gradient (f n) (g n)) (hu : MemLp u 2 vol3)
-    (hlim : Tendsto (fun n => (h n).1.toLp (f n)) atTop (𝓝 (hu.toLp u)))
-    (hC : 0 ≤ C) (hbound : ∀ n, (∫ x, ‖g n x‖ ^ 2) ≤ C) :
-    ∃ G : R3 → R3, IsH1Gradient u G ∧ (∫ x, ‖G x‖ ^ 2) ≤ C := by
-  have : Fact ((2 : ℝ≥0∞) ≠ ⊤) := ⟨by norm_num⟩
-  let V : ℕ → Lp R3 2 vol3 := fun n => (h n).2.1.toLp (g n)
-  have hV : ∀ n, ‖V n‖ ≤ Real.sqrt C := by
-    intro n
-    apply (Real.le_sqrt (norm_nonneg _) hC).mpr
-    exact (ProbeFree.integral_norm_sq_eq_norm_toLp (h n).2.1).symm.le.trans (hbound n)
-  obtain ⟨G, φ, hG, hφ, hw⟩ := hilbert_weak_subseq hV
-  have hweak : HasWeakGradient u (G : R3 → R3) := by
-    intro ζ hζ hcs v
-    let d : R3 → ℝ := fun x => fderiv ℝ ζ x v
-    have hd : MemLp d 2 vol3 :=
-      ((hζ.fderiv_right (m := ∞) (by simp)).clm_apply contDiff_const).continuous.memLp_of_hasCompactSupport
-        (hcs.fderiv_apply ℝ v)
-    let t : R3 → R3 := fun x => ζ x • v
-    have ht : MemLp t 2 vol3 :=
-      (hζ.continuous.smul continuous_const).memLp_of_hasCompactSupport
-        (hcs.comp_left (g := fun c : ℝ => c • v) (zero_smul ℝ v))
-    have hleft : Tendsto (fun n => ∫ x, f (φ n) x * d x) atTop
-        (𝓝 (∫ x, u x * d x)) := by
-      have hl := (hlim.comp hφ.tendsto_atTop).inner
-        (tendsto_const_nhds (x := hd.toLp d)) (𝕜 := ℝ)
-      simpa only [Function.comp_apply, inner_toLp_eq_integral,
-        RCLike.inner_apply, conj_trivial, mul_comm] using hl
-    have hright : Tendsto (fun n => ∫ x, ⟪g (φ n) x, v⟫_ℝ * ζ x) atTop
-        (𝓝 (∫ x, ⟪G x, v⟫_ℝ * ζ x)) := by
-      have hr := hw (ht.toLp t)
-      have hseq (n : ℕ) : ⟪V n, ht.toLp t⟫_ℝ = ∫ x, ⟪g n x, v⟫_ℝ * ζ x := by
-        rw [inner_toLp_eq_integral]
-        apply integral_congr_ae
-        exact Eventually.of_forall fun x => by simp only [t, real_inner_smul_right, mul_comm]
-      have hlast : ⟪G, ht.toLp t⟫_ℝ = ∫ x, ⟪G x, v⟫_ℝ * ζ x := by
-        rw [L2.inner_def]
-        apply integral_congr_ae
-        filter_upwards [ht.coeFn_toLp] with x hx
-        simp only [hx, t, real_inner_smul_right, mul_comm]
-      simpa only [hseq, hlast] using hr
-    apply tendsto_nhds_unique hleft
-    exact hright.neg.congr fun n => ((h (φ n)).2.2 ζ hζ hcs v).symm
-  refine ⟨G, ⟨hu, Lp.memLp G, hweak⟩, ?_⟩
-  rw [ProbeFree.integral_norm_sq_eq_norm_toLp (Lp.memLp G), Lp.toLp_coeFn]
-  exact ((sq_le_sq₀ (norm_nonneg _) (Real.sqrt_nonneg C)).mpr hG).trans_eq (Real.sq_sqrt hC)
 
 end CoulombSystems.HoffmannOstenhof

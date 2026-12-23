@@ -1,31 +1,34 @@
-import ThermalCrystals.Ground.ColumnRellich
-import ThermalCrystals.Ground.GaussianGreenGrad
+module
+
+public import ThermalCrystals.Ground.ColumnRellich
+public import ThermalCrystals.Ground.GaussianGreenGrad
+public import ThermalCrystals.EuclideanCalculus
 
 /-!
 # The Gaussian Rellich identity of the tagged column
 
-For the actual tagged column `F = GroundCell.column`, with
+For the column `F = GroundCell.column` of a ground state, with
 `n = ‖F‖²`, `T = ∑ₐ ‖∂ₐF‖²`, `S = Re⟪F, (K_spec + V_x - E₀) F⟫`, the Gaussian mass
 `M(r) = ∫ k_r(x) n(c + x) dx` and the frequency `N(r) = (r/2) ∂_r log(M(r)/r³)`,
 
   `∫ k_r(x) (T + 2S)(c + x) dx = M(r) N(r) / r²`.
 
-Proof: the periodic Rellich identity `Δn = 2T + 4S` (`GroundCell.rellich_isLaplacian`, from
-`column_graph`) is transferred to physical space by the Gaussian Green identity
+The periodic Rellich identity `Δn = 2T + 4S` (`GroundCell.rellich_isLaplacian`) is
+transferred to `ℝ³` by Green's identity with the Gaussian weight
 (`IsLaplacian.integral_gauss`), giving `2 ∫ k_r (T + 2S) = ∫ Δk_r n`; and
 `Δk_r = (1/r)(|x|²/r³) k_r - (3/r²) k_r` with `∫ (|x|²/r³) k_r n = M'(r)`
 (`hasDerivAt_gaussMass`), so `∫ Δk_r n = M'/r - 3M/r² = 2 M N / r²` (`frequency_eq`).
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Complex
 open scoped InnerProductSpace ComplexConjugate
 
 namespace ThermalCrystals.Ground
 
-/-- Integrability of a Gaussian-dominated continuous weight against the shifted periodic lift
-of an integrable cell function. -/
+/-- A continuous weight bounded by a Gaussian, times a translate of an integrable periodic function,
+is integrable. -/
 theorem integrable_gauss_mul_lift (L : Lattice) (c : Phys) {R B : ℝ} (hR : 0 < R) (hB : 0 ≤ B)
     {φ : Phys → ℝ} (hφ : Continuous φ) (hb : ∀ x, |φ x| ≤ B * gaussKernel R x) {h : Cell → ℝ}
     (hh : Integrable h μcell) :
@@ -43,7 +46,7 @@ namespace GroundCell
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-/-- The real Gaussian mass is the Gaussian integral of the lifted column density. -/
+/-- The Gaussian mass as an integral of the density over `ℝ³`. -/
 theorem gaussMass_toReal_eq_integral (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < r) :
     (E.gaussMass c r).toReal =
       ∫ x : Phys, gaussKernel r x * (Λ.supercell l hl).lift E.rellichDensity (c + x) := by
@@ -66,7 +69,7 @@ theorem gaussMass_toReal_eq_integral (E : GroundCell M l hl) (c : Phys) {r : ℝ
   rw [← hof', ENNReal.toReal_ofReal (integral_nonneg_of_ae hnn)]
 
 /-- **Gaussian Rellich identity**.
-For the actual tagged column of a ground cell, any physical centre `c` and radius `r > 0`,
+For the column of a ground state, every center `c` and every radius `r > 0`,
 `∫ k_r(x) (T + 2S)(c + x) dx = M(r) N(r) / r²`, where `T` is the tag kinetic density,
 `S` the stress density, `M` the Gaussian mass and `N` its frequency. -/
 theorem gauss_rellich (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < r) :
@@ -151,14 +154,11 @@ theorem integral_gaussLap_density (E : GroundCell M l hl) (c : Phys) {r : ℝ} (
     _ = _ := by
         rw [integral_sub (i1.const_mul _) (i2.const_mul _), integral_const_mul, integral_const_mul]
 
-/-- The unit coordinate vector `eₐ` of physical space. -/
-def physBasis (a : Fin 3) : Phys := EuclideanSpace.single a (1 : ℝ)
+theorem inner_physBasis (a : Fin 3) (x : Phys) : ⟪axisVec a, x⟫_ℝ = x a := by
+  simp [axisVec, EuclideanSpace.inner_single_left]
 
-theorem inner_physBasis (a : Fin 3) (x : Phys) : ⟪physBasis a, x⟫_ℝ = x a := by
-  simp [physBasis, EuclideanSpace.inner_single_left]
-
-theorem norm_physBasis (a : Fin 3) : ‖physBasis a‖ = 1 := by
-  simp [physBasis, EuclideanSpace.single, PiLp.norm_single]
+theorem norm_physBasis (a : Fin 3) : ‖axisVec a‖ = 1 := by
+  simp [axisVec, EuclideanSpace.single, PiLp.norm_single]
 
 /-- The Gaussian energy `E(r) = ∫ ‖∇ₓ (k_r^{1/2} F)(c + x)‖² dx`, with the
 gradient of the lifted column given by the lifted column gradient `columnGrad`:
@@ -181,7 +181,7 @@ private theorem norm_ofReal_smul_sub_sq {H : Type*} [NormedAddCommGroup H] [Inne
   ring
 
 /-- **Gaussian energy identity**.
-`E(r) = ∫ k_r T + (3/4 - N/2) M / r²` for the actual tagged column. -/
+`E(r) = ∫ k_r T + (3/4 - N/2) M / r²`. -/
 theorem gaussEnergy_eq (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < r) :
     E.gaussEnergy c r =
       (∫ x : Phys, gaussKernel r x * (Λ.supercell l hl).lift E.rellichKinetic (c + x)) +
@@ -210,17 +210,17 @@ theorem gaussEnergy_eq (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < r)
         (show r ∈ Set.Ioo (r / 2) (2 * r) from ⟨by linarith, by linarith⟩) x
       rwa [Real.norm_eq_abs] at this) hρ
   have iG (a : Fin 3) := integrable_gauss_mul_lift S c (show 0 < 4 * r by linarith)
-    (by positivity : 0 ≤ ‖physBasis a‖ * (1 + 8 * r ^ 2) / r ^ 2)
-    (φ := gaussGrad (physBasis a) r) (by unfold gaussGrad gaussKernel; fun_prop)
+    (by positivity : 0 ≤ ‖axisVec a‖ * (1 + 8 * r ^ 2) / r ^ 2)
+    (φ := gaussGrad (axisVec a) r) (by unfold gaussGrad gaussKernel; fun_prop)
     (fun x => by
-      have := norm_gaussGrad_le 0 (physBasis a) hr x
+      have := norm_gaussGrad_le 0 (axisVec a) hr x
       rwa [sub_zero, Complex.norm_real, Real.norm_eq_abs] at this)
     (E.integrable_rellichCurrent_μcell a)
   have iH (a : Fin 3) := integrable_gauss_mul_lift S c (show 0 < 4 * r by linarith)
-    (by positivity : 0 ≤ ‖physBasis a‖ ^ 2 * (1 / r ^ 4 + 1 / r ^ 2) * (1 + 8 * r ^ 2))
-    (φ := gaussHess (physBasis a) r) (by unfold gaussHess gaussKernel; fun_prop)
+    (by positivity : 0 ≤ ‖axisVec a‖ ^ 2 * (1 / r ^ 4 + 1 / r ^ 2) * (1 + 8 * r ^ 2))
+    (φ := gaussHess (axisVec a) r) (by unfold gaussHess gaussKernel; fun_prop)
     (fun x => by
-      have := norm_gaussHess_le 0 (physBasis a) hr x
+      have := norm_gaussHess_le 0 (axisVec a) hr x
       rwa [sub_zero, Complex.norm_real, Real.norm_eq_abs] at this) hρ
   -- the pointwise expansion of the energy density
   have hpt : ∀ x : Phys, (∑ a : Fin 3,
@@ -229,7 +229,7 @@ theorem gaussEnergy_eq (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < r)
           S.lift E.column (c + x)‖ ^ 2) =
       gaussKernel r x * S.lift E.rellichKinetic (c + x) +
         (1 / (4 * r)) * ((‖x‖ ^ 2 / r ^ 3) * gaussKernel r x * S.lift E.rellichDensity (c + x)) +
-        (1 / 2) * ∑ a : Fin 3, gaussGrad (physBasis a) r x * S.lift (E.rellichCurrent a) (c + x) := by
+        (1 / 2) * ∑ a : Fin 3, gaussGrad (axisVec a) r x * S.lift (E.rellichCurrent a) (c + x) := by
     intro x
     have hk := (gaussKernel_pos r x).le
     have hs : Real.sqrt (gaussKernel r x) ^ 2 = gaussKernel r x := Real.sq_sqrt hk
@@ -242,12 +242,11 @@ theorem gaussEnergy_eq (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < r)
     field_simp
     simp only [hs]
     ring
-  -- assemble
   have hcur (a : Fin 3) := integral_gaussGrad_lift S hρ (E.integrable_rellichCurrent_μcell a)
-    (physBasis a) (fun n => by
+    (axisVec a) (fun n => by
       rw [E.current_coeff a n, inner_physBasis]
       rfl) c hr
-  have hHsum : ∑ a : Fin 3, ∫ x : Phys, gaussHess (physBasis a) r x * S.lift E.rellichDensity (c + x) =
+  have hHsum : ∑ a : Fin 3, ∫ x : Phys, gaussHess (axisVec a) r x * S.lift E.rellichDensity (c + x) =
       ∫ x : Phys, gaussLap r x * S.lift E.rellichDensity (c + x) := by
     rw [← integral_finsetSum _ fun a _ => iH a]
     refine integral_congr_ae (ae_of_all _ fun x => ?_)
@@ -258,7 +257,7 @@ theorem gaussEnergy_eq (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < r)
       (1 / (4 * r)) * ((‖x‖ ^ 2 / r ^ 3) * gaussKernel r x * S.lift E.rellichDensity (c + x))) :=
     iT.add (i1.const_mul _)
   have i3 : Integrable (fun x : Phys => (1 / 2 : ℝ) * ∑ a : Fin 3,
-      gaussGrad (physBasis a) r x * S.lift (E.rellichCurrent a) (c + x)) :=
+      gaussGrad (axisVec a) r x * S.lift (E.rellichCurrent a) (c + x)) :=
     (integrable_finsetSum _ fun a _ => iG a).const_mul _
   rw [gaussEnergy, integral_congr_ae (ae_of_all _ hpt), integral_add i12 i3,
     integral_add iT (i1.const_mul _), integral_const_mul, integral_const_mul,

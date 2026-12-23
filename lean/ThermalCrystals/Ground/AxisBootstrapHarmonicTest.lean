@@ -1,9 +1,11 @@
-import ThermalCrystals.Ground.AxisBootstrapPolynomialTest
-import ThermalCrystals.Ground.AxialTrace
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapPolynomialTest
+public import ThermalCrystals.Ground.AxialTrace
 
 /-! # Harmonicity of every homogeneous coefficient tested in the joint physical chart -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff Asymptotics
 namespace ThermalCrystals.Ground.AxisBootstrap
@@ -34,11 +36,11 @@ private theorem coefficients_of_small_polynomial {E : Type*} [NormedAddCommGroup
   exact (lt_or_eq_of_le hk).elim (h0 k) (fun h => h ▸ cm)
 
 /-- A smooth compact test supported on the joint unit chart annihilates every
-homogeneous coefficient of the fixed physical weak expansion. -/
+homogeneous coefficient of the fixed weak expansion. -/
 theorem WeakPoissonOn.harmonic_coefficient_test {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {u f : Chart d → E} {L β : ℝ} {m : ℕ} (hL : 0<L) (hmβ : (m:ℝ)≤β)
     (hpde : WeakPoissonOn (ball 0 L) u f) (hf : IntegrableOn f (ball 0 L))
-    (hcont : ContinuousOn u (ball 0 L)) (hsource : VanishingBudget f β)
+    (hcont : ContinuousOn u (ball 0 L)) (hsource : VanishingSource f β)
     {P : FormalMultilinearSeries ℝ (Chart d) E}
     (expansion : (fun z => u z-polynomial P m z) =o[𝓝 0] fun z => radius z^β)
     {φ : Chart d → ℝ} (hφ : ContDiff ℝ ∞ φ) (hs : tsupport φ⊆closedBall 0 1) :

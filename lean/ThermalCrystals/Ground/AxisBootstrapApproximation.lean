@@ -1,13 +1,16 @@
-import ThermalCrystals.Ground.AxisBootstrapWeakPoisson
-import Mathlib.MeasureTheory.Measure.Haar.Unique
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapWeakPoisson
+public import Mathlib.MeasureTheory.Measure.Haar.Unique
 
 /-! # The normalized test recovers the continuous representative in the chart interior -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
 
+/-- The dilated kernel has unit integral. -/
 theorem scaledTest_integral {d : ℕ} {a : ℝ} (ha : 0<a) (w : Chart d) :
     (∫ z, scaledTest (kernel d) a w z) = 1 := by
   let : (volume : Measure (Chart d)).IsAddHaarMeasure := by rw [Measure.volume_eq_prod]; infer_instance
@@ -53,6 +56,7 @@ theorem average_error_bound {d : ℕ} {E : Type*} [NormedAddCommGroup E] [Normed
            simp [hn]
        _ = ε := by rw [integral_mul_const,hunit,one_mul]
 
+/-- The normalized averages converge to the value at each interior point of continuity. -/
 theorem average_tendsto {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     [CompleteSpace E] {Ω : Set (Chart d)} {u : Chart d → E} (hu : IntegrableOn u Ω)
     {w : Chart d} (hΩ : Ω ∈ 𝓝 w) (hcont : ContinuousAt u w) :

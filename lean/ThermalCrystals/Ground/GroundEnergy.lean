@@ -1,66 +1,57 @@
-import ThermalCrystals.Ground.GroundBathtub
-import ThermalCrystals.Ground.Occupation
-import ThermalCrystals.Uniqueness.GibbsL2Forms
-import ThermalCrystals.Uniqueness.KatoH1
+module
+
+public import ThermalCrystals.Ground.Occupation
+public import ThermalCrystals.Uniqueness.GibbsL2Forms
+public import ThermalCrystals.Uniqueness.KatoPolynomial
+public import ThermalCrystals.LatticeSums
+public import ThermalCrystals.Uniqueness.FourierApprox
+public import ThermalCrystals.Uniqueness.Fatou
+public import ThermalCrystals.FDSpectralTail
 
 /-!
-# Equal densities force the ground block structure
+# Kinetic and potential energy of a density matrix in one fibre
 
-Two zero-temperature
-occupations `G` of `v` and `W` of `w` at the same filling with the same density are
-compared fibre by fibre with `fibre_ground_gap`. The bound of the two excesses integrates
-to zero over the zone because the potential pairings are density pairings and both
-traces integrate to the filling. Hence both excesses vanish on almost every fibre, and
-the occupation of `v` has the filled/empty block structure of `w`.
-
-The only analytic input is a zone-uniform relative form bound for each potential,
-`ZoneFormBound`. It holds for `L²` potentials without any hypothesis and for Kato
-potentials from `Inputs.KatoFormBound`.
+If a potential is bounded in the sense of forms by the kinetic energy, uniformly in the fibre,
+then its integral against the density of a density matrix of finite kinetic energy converges
+absolutely. Every `L²` potential has such a bound. The kinetic and the potential energy are sums
+over the orbitals, and the integral over the Brillouin zone of the potential energies of the
+fibres is the potential energy of the density.
 -/
 
 open MeasureTheory Filter Set Topology
 open scoped ENNReal InnerProductSpace
 
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Ground
 
 open Uniqueness
 
-/-- Zone-uniform form bound with relative constant one. -/
+/-- The potential is bounded in the sense of forms by the kinetic energy plus a constant,
+uniformly in the fibre. -/
 def ZoneFormBound (L : Lattice) (u : Cell → ℝ) : Prop :=
   AEStronglyMeasurable u μcell ∧ ∃ C ≥ (0 : ℝ), ∀ κ ∈ BZ, ∀ f : Cell → ℂ, MemH1 f →
     Integrable (fun x => |u x| * ‖f x‖ ^ 2) μcell ∧
     (∫ x, |u x| * ‖f x‖ ^ 2 ∂μcell) ≤ (kinForm L κ f f).re + C * ∫ x, ‖f x‖ ^ 2 ∂μcell
 
+/-- An `L²` potential is bounded in the sense of forms, uniformly in the fibre. -/
 theorem zoneFormBound_of_memLp_two (L : Lattice) {u : Cell → ℝ} (hu : MemLp u 2 μcell) :
     ZoneFormBound L u := by
   obtain ⟨C, hC, h⟩ := l2_bloch_form_bound L hu one_pos
   exact ⟨hu.aestronglyMeasurable, C, hC, fun κ hκ f hf => by simpa using h κ hκ f hf⟩
 
-theorem zoneFormBound_of_kato (L : Lattice)
-    (hInput : ∀ U : Phys → ℝ, ThermalCrystals.Inputs.KatoFormBound 3 U) {u : Cell → ℝ}
-    (hu : ThermalCrystals.Kato L u) : ZoneFormBound L u := by
-  obtain ⟨D₀, hD₀⟩ := kinForm_self_le L
-  let D := |D₀| + 1
-  let c := kinCoercConst L
-  have hc : 0 < c := kinCoercConst_pos L
-  have hD : 0 < D := by positivity
-  obtain ⟨C, hC, hb⟩ := kato_h1_form_bound L hInput hu (c / D) (div_pos hc hD)
-  refine ⟨hu.1, 7 * c + C, by positivity, fun κ hκ f hf => ⟨(hb f hf).1, ?_⟩⟩
-  let H := ∑' n : Fin 3 → ℤ, (1 + ∑ i, ((n i : ℝ)) ^ 2) * ‖coeff f n‖ ^ 2
-  have hH : 0 ≤ H := tsum_nonneg (fun n => by positivity)
-  have h0 : (0 : Fin 3 → ℝ) ∈ BZ := by intro i _; norm_num
-  have hK : (kinForm L 0 f f).re ≤ D * H :=
-    (hD₀ 0 h0 f hf).trans (mul_le_mul_of_nonneg_right (by linarith [le_abs_self D₀]) hH)
-  have hfree := kinetic_h1_coercive L hκ hf
-  have hs : c / D * (kinForm L 0 f f).re ≤ c * H := by
-    calc c / D * (kinForm L 0 f f).re ≤ c / D * (D * H) :=
-          mul_le_mul_of_nonneg_left hK (div_pos hc hD).le
-      _ = c * H := by field_simp
-  have hM : 0 ≤ ∫ x, ‖f x‖ ^ 2 ∂μcell := integral_nonneg fun _ => sq_nonneg _
-  have := (hb f hf).2
-  change c * H ≤ _ at hfree
-  nlinarith
+/-- The potential `|w|` is form bounded with respect to the kinetic energy with a constant less than
+one, uniformly in the quasimomentum. -/
+def StrictZoneFormBound (L : Lattice) (w : Cell → ℝ) : Prop :=
+  ∃ a ∈ Ico (0 : ℝ) 1, ∃ C ≥ (0 : ℝ), ∀ κ ∈ BZ, ∀ f : Cell → ℂ, MemH1 f →
+    Integrable (fun x => |w x| * ‖f x‖ ^ 2) μcell ∧
+    (∫ x, |w x| * ‖f x‖ ^ 2 ∂μcell) ≤
+      a * (kinForm L κ f f).re + C * (∫ x, ‖f x‖^2 ∂μcell)
+
+/-- An `L²` potential is form bounded with a constant less than one. -/
+theorem strictZoneFormBound_of_memLp_two (L : Lattice) {u : Cell → ℝ} (hu : MemLp u 2 μcell) :
+    StrictZoneFormBound L u := by
+  obtain ⟨C, hC, h⟩ := l2_bloch_form_bound L hu one_half_pos
+  exact ⟨1 / 2, by constructor <;> norm_num, C, hC, h⟩
 
 namespace ZoneFormBound
 
@@ -85,10 +76,6 @@ theorem lower (hu : ZoneFormBound L u) : ∃ C : ℝ, ∀ κ ∈ BZ, ∀ f, Form
       nlinarith [mul_le_mul_of_nonneg_right (neg_abs_le (u x)) (sq_nonneg ‖f x‖)])
   linarith
 
-theorem abs (hu : ZoneFormBound L u) : ZoneFormBound L fun x => |u x| := by
-  obtain ⟨hm, C, hC, h⟩ := hu
-  exact ⟨hm.norm, C, hC, fun κ hκ f hf => by simpa only [abs_abs] using h κ hκ f hf⟩
-
 end ZoneFormBound
 
 end ThermalCrystals.Ground
@@ -97,26 +84,48 @@ namespace ThermalCrystals.DensityMatrix
 
 open Uniqueness
 
-theorem norm_sq_integral (γ : DensityMatrix) (i : ℕ) : (∫ x, ‖γ.φ i x‖ ^ 2 ∂μcell) = 1 := by
-  have h := inner2_self_re (γ.memL2 i)
-  rw [γ.orthonormal i i, if_pos rfl, Complex.one_re] at h
-  exact h.symm
+/-- The occupied orbitals of a state of finite kinetic energy lie in `H¹`. -/
+theorem memH1_of_finiteKinetic (γ : DensityMatrix) {L : Lattice} {κ : Fin 3 → ℝ} (hκ : κ ∈ BZ)
+    (hK : γ.FiniteKinetic L κ) {i : ℕ} (hi : γ.n i ≠ 0) : MemH1 (γ.φ i) := by
+  have hc := kinCoercConst_pos L
+  have hs : Summable fun m => L.kin κ m * ‖coeff (γ.φ i) m‖ ^ 2 := by
+    have h : (∑' m, ENNReal.ofReal (γ.n i * L.kin κ m * ‖coeff (γ.φ i) m‖ ^ 2)) ≠ ⊤ :=
+      ne_top_of_le_ne_top hK.ne (tsum_comp_le_tsum_of_injective
+        (Prod.mk_right_injective i) fun p : ℕ × (Fin 3 → ℤ) =>
+          ENNReal.ofReal (γ.n p.1 * L.kin κ p.2 * ‖coeff (γ.φ p.1) p.2‖ ^ 2))
+    refine ((ENNReal.summable_toReal h).mul_left (γ.n i)⁻¹).congr fun m => ?_
+    rw [ENNReal.toReal_ofReal (mul_nonneg (mul_nonneg (γ.occ_nonneg i) (kin_nonneg L κ m))
+      (sq_nonneg _))]
+    field_simp
+  refine ⟨γ.memL2 i, Summable.of_nonneg_of_le (fun m => by positivity) (fun m => ?_)
+    (((parseval (γ.memL2 i)).summable.mul_left 7).add (hs.mul_left (kinCoercConst L)⁻¹))⟩
+  have hl := kin_ge_of_mem_BZ L hκ m
+  have hw : 1 + ∑ a : Fin 3, (m a : ℝ) ^ 2 ≤ 7 + (kinCoercConst L)⁻¹ * L.kin κ m := by
+    apply (mul_le_mul_iff_right₀ hc).mp
+    field_simp
+    nlinarith
+  calc _ ≤ (7 + (kinCoercConst L)⁻¹ * L.kin κ m) * ‖coeff (γ.φ i) m‖ ^ 2 :=
+        mul_le_mul_of_nonneg_right hw (sq_nonneg _)
+    _ = _ := by ring
 
-/-- The fibre kinetic trace, orbital by orbital. -/
+/-- The kinetic energy in one fibre as a sum over the orbitals. -/
 theorem kineticENN_eq (γ : DensityMatrix) (L : Lattice) (κ : Fin 3 → ℝ)
-    (hφ : ∀ i, MemH1 (γ.φ i)) :
+    (hφ : ∀ i, γ.n i ≠ 0 → MemH1 (γ.φ i)) :
     γ.kineticENN L κ = ∑' i, ENNReal.ofReal (γ.n i * (kinForm L κ (γ.φ i) (γ.φ i)).re) := by
   unfold kineticENN
   rw [tsum_prod']
   refine tsum_congr fun i => ?_
-  have hk := hasSum_kinetic_norm_sq L κ (hφ i)
+  by_cases hi : γ.n i = 0
+  · simp [hi]
+  have hk := FDSpectralTail.kinetic_fourier_hasSum L κ (hφ i hi)
   rw [← hk.tsum_eq, ← tsum_mul_left, ENNReal.ofReal_tsum_of_nonneg]
   · exact tsum_congr fun n => by rw [mul_assoc]
   · exact fun n => mul_nonneg (γ.occ_nonneg i)
       (mul_nonneg (kin_nonneg L κ n) (sq_nonneg _))
   · exact hk.summable.mul_left _
 
-/-- Tonelli for a nonnegative weight against the fibre density. -/
+/-- The integral of a nonnegative weight against the density in one fibre as a sum over the
+orbitals. -/
 theorem lintegral_weight_density (γ : DensityMatrix) {u : Cell → ℝ}
     (hu : AEStronglyMeasurable u μcell) :
     (∫⁻ x, ENNReal.ofReal (|u x| * γ.density x) ∂μcell) =
@@ -132,22 +141,24 @@ theorem lintegral_weight_density (γ : DensityMatrix) {u : Cell → ℝ}
     exact (hu.norm.mul (((γ.memL2 i).aestronglyMeasurable.norm.pow 2).const_mul
       (γ.n i))).aemeasurable.ennreal_ofReal
 
-/-- The density pairing with a zone-form-bounded weight is bounded by kinetic energy and
+/-- The integral of the potential against the density is bounded by the kinetic energy and the
 trace. -/
 theorem lintegral_weight_density_le (γ : DensityMatrix) {L : Lattice} {u : Cell → ℝ}
     (hm : AEStronglyMeasurable u μcell) {C : ℝ} (hC : 0 ≤ C)
     (h : ∀ κ ∈ BZ, ∀ f : Cell → ℂ, MemH1 f →
       Integrable (fun x => |u x| * ‖f x‖ ^ 2) μcell ∧
       (∫ x, |u x| * ‖f x‖ ^ 2 ∂μcell) ≤ (kinForm L κ f f).re + C * ∫ x, ‖f x‖ ^ 2 ∂μcell)
-    {κ : Fin 3 → ℝ} (hκ : κ ∈ BZ) (hφ : ∀ i, MemH1 (γ.φ i)) :
+    {κ : Fin 3 → ℝ} (hκ : κ ∈ BZ) (hφ : ∀ i, γ.n i ≠ 0 → MemH1 (γ.φ i)) :
     (∫⁻ x, ENNReal.ofReal (|u x| * γ.density x) ∂μcell) ≤
       γ.kineticENN L κ + ENNReal.ofReal C * ENNReal.ofReal γ.trace := by
   rw [lintegral_weight_density γ hm, γ.kineticENN_eq L κ hφ, trace,
     ENNReal.ofReal_tsum_of_nonneg γ.occ_nonneg γ.trace_summable, ← ENNReal.tsum_mul_left,
     ← tsum_add]
   refine tsum_le_tsum fun i => ?_
-  obtain ⟨hi, hb⟩ := h κ hκ (γ.φ i) (hφ i)
-  rw [γ.norm_sq_integral i, mul_one] at hb
+  by_cases h0 : γ.n i = 0
+  · simp [h0]
+  obtain ⟨hi, hb⟩ := h κ hκ (γ.φ i) (hφ i h0)
+  rw [γ.orbital_integral_norm_sq i, mul_one] at hb
   have hint : Integrable (fun x => |u x| * (γ.n i * ‖γ.φ i x‖ ^ 2)) μcell := by
     convert hi.const_mul (γ.n i) using 1
     funext x; ring
@@ -164,8 +175,19 @@ theorem lintegral_weight_density_le (γ : DensityMatrix) {L : Lattice} {u : Cell
         nlinarith [γ.occ_nonneg i]
     _ ≤ _ := ENNReal.ofReal_add_le
 
-/-- Orbital expansion of a potential pairing with an absolutely integrable fibre
-density. -/
+theorem weight_density_integrable (γ : DensityMatrix) {L : Lattice} {u : Cell → ℝ}
+    (hu : Ground.ZoneFormBound L u) {κ : Fin 3 → ℝ} (hκ : κ ∈ BZ) (hK : γ.FiniteKinetic L κ) :
+    Integrable (fun x => |u x| * γ.density x) μcell := by
+  obtain ⟨hm, C, hC, h⟩ := hu
+  refine ⟨hm.norm.mul γ.density_integrable.aestronglyMeasurable, ?_⟩
+  calc (∫⁻ x, ‖|u x| * γ.density x‖ₑ ∂μcell)
+      = ∫⁻ x, ENNReal.ofReal (|u x| * γ.density x) ∂μcell := lintegral_congr fun x =>
+        Real.eNorm_of_nonneg (mul_nonneg (abs_nonneg _) ENNReal.toReal_nonneg)
+    _ ≤ _ := γ.lintegral_weight_density_le hm hC h hκ fun i => γ.memH1_of_finiteKinetic hκ hK
+    _ < ⊤ := ENNReal.add_lt_top.mpr
+        ⟨hK, ENNReal.mul_lt_top ENNReal.ofReal_lt_top ENNReal.ofReal_lt_top⟩
+
+/-- The potential energy in one fibre as a sum over the orbitals. -/
 theorem potential_hasSum (γ : DensityMatrix) {u : Cell → ℝ}
     (hu : AEStronglyMeasurable u μcell)
     (hi : Integrable (fun x => |u x| * γ.density x) μcell) :
@@ -202,8 +224,9 @@ namespace ThermalCrystals.Ground
 
 open Uniqueness
 
-/-! ## Integration over the zone -/
+/-! ## Integration over the Brillouin zone -/
 
+/-- Almost every point for the zone measure lies in the Brillouin zone. -/
 theorem zone_ae_mem_BZ : ∀ᵐ κ ∂zoneMeasure, κ ∈ BZ :=
   ae_restrict_mem (MeasurableSet.univ_pi fun _ => measurableSet_Ico)
 
@@ -211,13 +234,66 @@ namespace GroundOccupation
 
 variable {L : Lattice} {v : Cell → ℝ} {μ q : ℝ} (G : GroundOccupation L v μ q)
 
-theorem orbitals_memH1 : ∀ᵐ κ ∂zoneMeasure, ∀ i, MemH1 ((G.matrix κ).φ i) := by
-  filter_upwards [G.spectral] with κ ⟨E, hE, _⟩ i
-  rw [hE]
-  exact (E.eigen i).1.1
+/-- The kinetic energy of a fibre is at most a constant times its trace. An occupied orbital is an
+eigenfunction with an energy of at most `μ`, and the form bound turns this into a bound of its
+kinetic energy. -/
+theorem kineticENN_le (hm : AEStronglyMeasurable v μcell) (bound : StrictZoneFormBound L v) :
+    ∃ K : NNReal, ∀ᵐ κ ∂zoneMeasure,
+      (G.matrix κ).kineticENN L κ ≤ K * ENNReal.ofReal (G.matrix κ).trace := by
+  obtain ⟨a, ha, C, -, rel⟩ := bound
+  refine ⟨((μ + C) / (1 - a)).toNNReal, ?_⟩
+  filter_upwards [zone_ae_mem_BZ, G.spectral] with κ hκ ⟨E, hE, rule⟩
+  have hφ (i : ℕ) : MemH1 ((G.matrix κ).φ i) := by rw [hE]; exact (E.eigen i).1.1
+  rw [(G.matrix κ).kineticENN_eq L κ fun i _ => hφ i, DensityMatrix.trace,
+    ENNReal.ofReal_tsum_of_nonneg (G.matrix κ).occ_nonneg (G.matrix κ).trace_summable,
+    ← ENNReal.tsum_mul_left]
+  refine tsum_le_tsum fun i => ?_
+  by_cases h0 : (G.matrix κ).n i = 0
+  · simp [h0]
+  have level : E.ε i ≤ μ := le_of_not_gt fun h => h0 ((rule i).2 h)
+  obtain ⟨hi, energy⟩ := form_self_re L v κ hm (E.eigen i).1
+  rw [(E.eigen i).2 _ (E.eigen i).1, E.orthonormal i i, ite_eq_left rfl, mul_one,
+    Complex.ofReal_re] at energy
+  have pot := (rel κ hκ _ (hφ i)).2
+  rw [(G.matrix κ).orbital_integral_norm_sq i, mul_one, hE] at pot
+  have sign : -(∫ x, |v x| * ‖E.φ i x‖ ^ 2 ∂μcell) ≤ ∫ x, v x * ‖E.φ i x‖ ^ 2 ∂μcell := by
+    rw [← integral_neg]
+    exact integral_mono_ae (E.eigen i).1.2.neg hi (Eventually.of_forall fun x => by
+      change -(|v x| * ‖E.φ i x‖ ^ 2) ≤ v x * ‖E.φ i x‖ ^ 2
+      nlinarith [mul_le_mul_of_nonneg_right (neg_abs_le (v x)) (sq_nonneg ‖E.φ i x‖)])
+  have kin : (kinForm L κ (E.φ i) (E.φ i)).re ≤ (μ + C) / (1 - a) := by
+    rw [le_div_iff₀ (sub_pos.mpr ha.2)]
+    linarith
+  change _ ≤ ENNReal.ofReal ((μ + C) / (1 - a)) * _
+  rw [hE, mul_comm, ← ENNReal.ofReal_mul' ((G.matrix κ).occ_nonneg i)]
+  exact ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_right kin ((G.matrix κ).occ_nonneg i))
 
-/-- Product integrability of a zone-form-bounded potential against the fibre densities. -/
-theorem weight_integrable {u : Cell → ℝ} (hu : ZoneFormBound L u) :
+/-- The kinetic energy is finite in almost every fibre. -/
+theorem finite_kinetic (hm : AEStronglyMeasurable v μcell) (bound : StrictZoneFormBound L v) :
+    ∀ᵐ κ ∂zoneMeasure, (G.matrix κ).FiniteKinetic L κ := by
+  obtain ⟨K, h⟩ := G.kineticENN_le hm bound
+  exact h.mono fun κ hκ => hκ.trans_lt (ENNReal.mul_lt_top ENNReal.coe_lt_top ENNReal.ofReal_lt_top)
+
+/-- The kinetic energy is integrable over the Brillouin zone. -/
+theorem integrable_kinetic (hm : AEStronglyMeasurable v μcell) (bound : StrictZoneFormBound L v) :
+    Integrable (fun κ => ((G.matrix κ).kineticENN L κ).toReal) zoneMeasure := by
+  obtain ⟨K, h⟩ := G.kineticENN_le hm bound
+  have meas : AEMeasurable (fun κ => (G.matrix κ).kineticENN L κ) zoneMeasure := by
+    refine AEMeasurable.tsum fun p => (AEMeasurable.mul (AEMeasurable.mul
+      (G.measurable_occupation p.1).aemeasurable ?_) ?_).ennreal_ofReal
+    · exact (continuous_kin L p.2).aemeasurable
+    · simp only [DensityMatrix.coeff_eq_inner_vector]
+      exact ((aestronglyMeasurable_const.inner (G.measurable_vector p.1)).norm.pow 2).aemeasurable
+  refine (G.integrable_trace.const_mul (K : ℝ)).mono' meas.ennreal_toReal.aestronglyMeasurable
+    (h.mono fun κ hκ => ?_)
+  have trace : 0 ≤ (G.matrix κ).trace := tsum_nonneg (G.matrix κ).occ_nonneg
+  rw [Real.norm_of_nonneg ENNReal.toReal_nonneg]
+  simpa [ENNReal.toReal_mul, ENNReal.toReal_ofReal trace] using
+    ENNReal.toReal_mono (ENNReal.mul_ne_top ENNReal.coe_ne_top ENNReal.ofReal_ne_top) hκ
+
+/-- The potential `u` is integrable against the densities of the fibres. -/
+theorem weight_integrable (mv : AEStronglyMeasurable v μcell) (bv : StrictZoneFormBound L v)
+    {u : Cell → ℝ} (hu : ZoneFormBound L u) :
     Integrable (fun p : (Fin 3 → ℝ) × Cell => u p.2 * (G.matrix p.1).density p.2)
       (zoneMeasure.prod μcell) := by
   have hmeas : AEStronglyMeasurable
@@ -233,9 +309,9 @@ theorem weight_integrable {u : Cell → ℝ} (hu : ZoneFormBound L u) :
       abs_of_nonneg (show 0 ≤ (G.matrix κ).density x from ENNReal.toReal_nonneg)]
   simp only [hnorm]
   have hkin : (∫⁻ κ, (G.matrix κ).kineticENN L κ ∂zoneMeasure) < ⊤ := by
-    have hh := G.integrable_kinetic.hasFiniteIntegral
+    have hh := (G.integrable_kinetic mv bv).hasFiniteIntegral
     refine lt_of_eq_of_lt (lintegral_congr_ae ?_) hh
-    filter_upwards [G.finite_kinetic] with κ hκ
+    filter_upwards [G.finite_kinetic mv bv] with κ hκ
     rw [← ofReal_norm, Real.norm_eq_abs, abs_of_nonneg ENNReal.toReal_nonneg,
       ENNReal.ofReal_toReal hκ.ne]
   have htr : (∫⁻ κ, ENNReal.ofReal (G.matrix κ).trace ∂zoneMeasure) < ⊤ := by
@@ -249,8 +325,9 @@ theorem weight_integrable {u : Cell → ℝ} (hu : ZoneFormBound L u) :
       ≤ ∫⁻ κ, ((G.matrix κ).kineticENN L κ +
           ENNReal.ofReal C * ENNReal.ofReal (G.matrix κ).trace) ∂zoneMeasure := by
         apply lintegral_mono_ae
-        filter_upwards [G.orbitals_memH1, zone_ae_mem_BZ] with κ hφ hκ
-        exact (G.matrix κ).lintegral_weight_density_le hm hC h hκ hφ
+        filter_upwards [G.finite_kinetic mv bv, zone_ae_mem_BZ] with κ hK hκ
+        exact (G.matrix κ).lintegral_weight_density_le hm hC h hκ fun i =>
+          (G.matrix κ).memH1_of_finiteKinetic hκ hK
     _ < ⊤ := by
         have hmt : AEMeasurable (fun κ => ENNReal.ofReal (G.matrix κ).trace) zoneMeasure :=
           G.integrable_trace.aestronglyMeasurable.aemeasurable.ennreal_ofReal
@@ -258,104 +335,18 @@ theorem weight_integrable {u : Cell → ℝ} (hu : ZoneFormBound L u) :
           lintegral_const_mul' _ _ ENNReal.ofReal_ne_top]
         exact ENNReal.add_lt_top.mpr ⟨hkin, ENNReal.mul_lt_top ENNReal.ofReal_lt_top htr⟩
 
-/-- The zone integral of the fibre pairings is the physical density pairing. -/
-theorem weight_integral {u : Cell → ℝ} (hu : ZoneFormBound L u) :
+/-- The integral over the Brillouin zone of the potential energies of the fibres is the potential
+energy of the density. -/
+theorem weight_integral (mv : AEStronglyMeasurable v μcell) (bv : StrictZoneFormBound L v)
+    {u : Cell → ℝ} (hu : ZoneFormBound L u) :
     (∫ κ, (∫ x, u x * (G.matrix κ).density x ∂μcell) ∂zoneMeasure) =
       L.vol * ∫ x, u x * G.density x ∂μcell := by
   rw [integral_integral_swap (f := fun κ x => u x * (G.matrix κ).density x)
-    (G.weight_integrable hu), ← integral_const_mul]
+    (G.weight_integrable mv bv hu), ← integral_const_mul]
   refine integral_congr_ae (Eventually.of_forall fun x => ?_)
   have hV := vol_pos L
   simp only [integral_const_mul, GroundOccupation.density]
   field_simp
-
-/-- Equal densities force the ground block structure of `w` on the occupation of `v`
-in almost every fibre. -/
-theorem ground_block_forcing {w : Cell → ℝ} {μ' : ℝ} (W : GroundOccupation L w μ' q)
-    (hv : ZoneFormBound L v) (hw : ZoneFormBound L w)
-    (hdens : W.density =ᵐ[μcell] G.density) :
-    ∀ᵐ κ ∂zoneMeasure, ∃ E : Eigenbasis L v κ, (G.matrix κ).φ = E.φ ∧
-      GroundRule E.ε μ (G.matrix κ).n ∧ ∃ F : Eigenbasis L w κ, (W.matrix κ).φ = F.φ ∧
-      GroundRule F.ε μ' (W.matrix κ).n ∧
-      ∀ i j, overlap (hilbertBasis F) (hilbertBasis E) i j ≠ 0 →
-        (F.ε i < μ' → (G.matrix κ).n j = 2) ∧ (μ' < F.ε i → (G.matrix κ).n j = 0) := by
-  have Iv := G.weight_integrable hv
-  have Iw := G.weight_integrable hw
-  have Jv := W.weight_integrable hv
-  have Jw := W.weight_integrable hw
-  let D : (Fin 3 → ℝ) → ℝ := fun κ =>
-    ((∫ x, w x * (G.matrix κ).density x ∂μcell) - ∫ x, v x * (G.matrix κ).density x ∂μcell) -
-      ((∫ x, w x * (W.matrix κ).density x ∂μcell) -
-        ∫ x, v x * (W.matrix κ).density x ∂μcell) +
-      (μ' - μ) * ((W.matrix κ).trace - (G.matrix κ).trace)
-  have iGw : Integrable (fun κ => ∫ x, w x * (G.matrix κ).density x ∂μcell) zoneMeasure :=
-    Iw.integral_prod_left
-  have iGv : Integrable (fun κ => ∫ x, v x * (G.matrix κ).density x ∂μcell) zoneMeasure :=
-    Iv.integral_prod_left
-  have iWw : Integrable (fun κ => ∫ x, w x * (W.matrix κ).density x ∂μcell) zoneMeasure :=
-    Jw.integral_prod_left
-  have iWv : Integrable (fun κ => ∫ x, v x * (W.matrix κ).density x ∂μcell) zoneMeasure :=
-    Jv.integral_prod_left
-  have i1 : Integrable (fun κ => (∫ x, w x * (G.matrix κ).density x ∂μcell) -
-      ∫ x, v x * (G.matrix κ).density x ∂μcell) zoneMeasure := iGw.sub iGv
-  have i2 : Integrable (fun κ => (∫ x, w x * (W.matrix κ).density x ∂μcell) -
-      ∫ x, v x * (W.matrix κ).density x ∂μcell) zoneMeasure := iWw.sub iWv
-  have it : Integrable (fun κ => (W.matrix κ).trace - (G.matrix κ).trace) zoneMeasure :=
-    W.integrable_trace.sub G.integrable_trace
-  have i3 : Integrable (fun κ => (μ' - μ) * ((W.matrix κ).trace - (G.matrix κ).trace))
-      zoneMeasure := it.const_mul _
-  have i12 : Integrable (fun κ => ((∫ x, w x * (G.matrix κ).density x ∂μcell) -
-      ∫ x, v x * (G.matrix κ).density x ∂μcell) - ((∫ x, w x * (W.matrix κ).density x ∂μcell) -
-      ∫ x, v x * (W.matrix κ).density x ∂μcell)) zoneMeasure := i1.sub i2
-  have hDi : Integrable D zoneMeasure := i12.add i3
-  have hpair (u : Cell → ℝ) : (∫ x, u x * W.density x ∂μcell) = ∫ x, u x * G.density x ∂μcell :=
-    integral_congr_ae (hdens.mono fun x hx => by simp only [hx])
-  have hD0 : (∫ κ, D κ ∂zoneMeasure) = 0 := by
-    simp only [D]
-    rw [integral_add i12 i3, integral_sub i1 i2, integral_sub iGw iGv, integral_sub iWw iWv,
-      integral_const_mul, integral_sub W.integrable_trace G.integrable_trace,
-      G.weight_integral hw, G.weight_integral hv, W.weight_integral hw, W.weight_integral hv,
-      hpair, hpair, W.filling, G.filling]
-    ring
-  obtain ⟨Cv, hbv⟩ := hv.lower
-  obtain ⟨Cw, hbw⟩ := hw.lower
-  have hfib : ∀ᵐ κ ∂zoneMeasure, 0 ≤ D κ ∧ (D κ ≤ 0 → ∃ E : Eigenbasis L v κ,
-      (G.matrix κ).φ = E.φ ∧ GroundRule E.ε μ (G.matrix κ).n ∧
-      ∃ F : Eigenbasis L w κ, (W.matrix κ).φ = F.φ ∧ GroundRule F.ε μ' (W.matrix κ).n ∧
-      ∀ i j, overlap (hilbertBasis F) (hilbertBasis E) i j ≠ 0 →
-        (F.ε i < μ' → (G.matrix κ).n j = 2) ∧ (μ' < F.ε i → (G.matrix κ).n j = 0)) := by
-    filter_upwards [zone_ae_mem_BZ, G.spectral, W.spectral,
-      (G.weight_integrable hv.abs).prod_right_ae, (G.weight_integrable hw.abs).prod_right_ae,
-      (W.weight_integrable hv.abs).prod_right_ae, (W.weight_integrable hw.abs).prod_right_ae]
-      with κ hκ ⟨E, hE, hn⟩ ⟨F, hF, hn'⟩ iGv iGw iWv iWw
-    have sGv := (G.matrix κ).potential_hasSum hv.1 iGv
-    have sGw := (G.matrix κ).potential_hasSum hw.1 iGw
-    have sWv := (W.matrix κ).potential_hasSum hv.1 iWv
-    have sWw := (W.matrix κ).potential_hasSum hw.1 iWw
-    rw [hE] at sGv sGw
-    rw [hF] at sWv sWw
-    have hrule : GroundRule E.ε μ (G.matrix κ).n := hn
-    have hrule' : GroundRule F.ε μ' (W.matrix κ).n := hn'
-    obtain ⟨s1, n1, s2, n2, hgap⟩ := fibre_ground_gap E F (G.matrix κ).n (W.matrix κ).n
-      (fun j => ⟨(G.matrix κ).occ_nonneg j, (G.matrix κ).occ_le_two j⟩)
-      (G.matrix κ).trace_summable
-      (fun j => ⟨(W.matrix κ).occ_nonneg j, (W.matrix κ).occ_le_two j⟩)
-      (W.matrix κ).trace_summable hrule hrule' hv.1 hw.1 (hbv κ hκ) (hbw κ hκ)
-      (fun j => hw.formDom (E.eigen j).1.1) (fun i => hv.formDom (F.eigen i).1.1)
-      sGv.summable sGw.summable sWv.summable sWw.summable
-    rw [sGv.tsum_eq, sGw.tsum_eq, sWv.tsum_eq, sWw.tsum_eq] at hgap
-    have hD : _ + _ ≤ D κ := hgap
-    have t1 : 0 ≤ ∑' p : ℕ × ℕ, overlap (hilbertBasis F) (hilbertBasis E) p.1 p.2 *
-        ((F.ε p.1 - μ') * ((G.matrix κ).n p.2 - (W.matrix κ).n p.1)) := tsum_nonneg n1
-    have t2 : 0 ≤ ∑' p : ℕ × ℕ, overlap (hilbertBasis E) (hilbertBasis F) p.1 p.2 *
-        ((E.ε p.1 - μ) * ((W.matrix κ).n p.2 - (G.matrix κ).n p.1)) := tsum_nonneg n2
-    refine ⟨by linarith, fun hle => ⟨E, hE, hrule, F, hF, hrule', ?_⟩⟩
-    exact weighted_ground_forces _ F.ε μ' (W.matrix κ).n (G.matrix κ).n hrule' s1 n1
-      (by linarith)
-  have hnon : 0 ≤ᵐ[zoneMeasure] D := hfib.mono fun κ h => h.1
-  have hz := (integral_eq_zero_iff_of_nonneg_ae hnon hDi).mp hD0
-  filter_upwards [hfib, hz] with κ h hκ
-  exact h.2 (le_of_eq hκ)
 
 end GroundOccupation
 

@@ -1,18 +1,25 @@
-import ThermalCrystals.TrialOrbitalGrid
-import ThermalCrystals.LocalizedSlaterSector
-import ThermalCrystals.GibbsTrialCoulomb
+module
 
-/-! # Bounded H² trial determinants for the physical finite-volume canonical trace -/
-noncomputable section
+public import ThermalCrystals.TrialOrbitalGrid
+public import ThermalCrystals.LocalizedSlaterSector
+public import ThermalCrystals.GibbsTrialCoulomb
+
+/-! A trial determinant of localized orbitals for each supercell. It is bounded, normalized and in
+`H²`, and its kinetic energy is at most a constant times the number of cells. It gives a lower
+bound for the partition function. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Filter Topology
 open scoped ENNReal Laplacian ContDiff
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
+/-- The orbitals: the translates of the localized functions, one for each electron. -/
 def TrialBump.rows {Λ q l} (b : TrialBump Λ q) (hl : 1 ≤ l) :
     Fin (q*l^3) → C(Cell,ℝ) :=
   fun i => let a := (Fintype.equivFinOfCardEq (trialSites_card q l)).symm i
     ⟨b.orbital l hl a, continuous_of_isSmoothCell (b.orbital_smooth l hl a)⟩
 
+/-- The orbitals are orthonormal. -/
 theorem TrialBump.rows_orthonormal {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (hl : 1 ≤ l)
     (i j : Fin (q*l^3)) :
     (∫ θ, b.rows hl i θ*b.rows hl j θ ∂cellMeasure (Λ.supercell l hl)) = if i=j then 1 else 0 := by
@@ -20,12 +27,14 @@ theorem TrialBump.rows_orthonormal {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (h
     b.orbital_orthonormal hq hl ((Fintype.equivFinOfCardEq (trialSites_card q l)).symm i)
       ((Fintype.equivFinOfCardEq (trialSites_card q l)).symm j)
 
+/-- The sum of the squares of the orbitals is a periodic density of smeared charges. -/
 theorem TrialBump.rows_density {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (hl : 1 ≤ l) (θ : Cell) :
     (∑ i, (b.rows hl i θ)^2) =
       smearedCharge (Λ.supercell l hl) b.cloud (clampedCharges (occupiedMotif Λ q hq) l hl) θ := by
   rw [← b.density_eq_occupied hq hl]
   exact (Fintype.equivFinOfCardEq (trialSites_card q l)).symm.sum_comp (fun a => (b.orbital l hl a θ)^2)
 
+/-- Different orbitals have disjoint supports. -/
 theorem TrialBump.rows_disjoint {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (hl : 1 ≤ l)
     {i j : Fin (q*l^3)} (hij : i ≠ j) (θ : Cell) : b.rows hl i θ * b.rows hl j θ = 0 := by
   let E := (Fintype.equivFinOfCardEq (trialSites_card q l)).symm
@@ -34,6 +43,7 @@ theorem TrialBump.rows_disjoint {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (hl :
 private theorem rows_nonneg {Λ q l} (b : TrialBump Λ q) (hl : 1 ≤ l) (i : Fin (q*l^3)) (θ : Cell) :
     0 ≤ b.rows hl i θ := tsum_nonneg fun _ => b.nonneg _
 
+/-- The sum of all orbitals. -/
 private def totalWave {Λ q l} (b : TrialBump Λ q) (hl : 1 ≤ l) : C(Cell,ℂ) :=
   ∑ i, ⟨fun θ => (b.rows hl i θ : ℂ), Complex.continuous_ofReal.comp (b.rows hl i).continuous⟩
 
@@ -43,8 +53,7 @@ private theorem totalWave_smooth {Λ q l} (b : TrialBump Λ q) (hl : 1 ≤ l) :
   simp only [totalWave,ContinuousMap.sum_apply,ContinuousMap.coe_mk]
   exact ContDiff.sum (fun i _ => Complex.ofRealCLM.contDiff.comp (b.orbital_smooth l hl _))
 
-/-- The sum of the disjoint nonnegative waves, lifted in physical coordinates,
-is the same fixed primitive function for every supercell. -/
+/-- The sum of all orbitals, lifted to `ℝ³`, is the same function for every supercell. -/
 private theorem totalWave_lift {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (hl : 1 ≤ l) :
     (Λ.supercell l hl).lift (totalWave b hl) =
       Λ.lift (fun θ => ((Real.sqrt (smearedCharge Λ b.cloud (motifCharges (occupiedMotif Λ q hq)) θ)):ℂ)) := by
@@ -68,8 +77,8 @@ private theorem totalWave_lift {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (hl : 
   rw [← rt,sqn]
   exact congrArg Real.sqrt fold
 
-/-- For disjoint waves, a nonzero row agrees locally with their sum.
-This identifies its Laplacian inside the kinetic pairing without a boundary term. -/
+/-- For functions with disjoint supports, the sum of the products `fᵢ (-Δfᵢ)` is `F (-ΔF)` for
+their sum `F`. -/
 private theorem lapPair_lift {ι : Type*} [Fintype ι]
     (f g : ι → Phys → ℂ) (F G : Phys → ℂ)
     (hc : ∀ i, Continuous (f i)) (total : ∀ v, F v = ∑ i, f i v)
@@ -92,8 +101,7 @@ private theorem lapPair_lift {ι : Type*} [Fintype ι]
   · push Not at active
     simp only [total,active,zero_mul,Finset.sum_const_zero]
 
-/-- The kinetic form of the actual bounded spin determinant is uniformly
-extensive on every supercell. The constant uses only primitive one-body data. -/
+/-- The kinetic energy of the determinant is at most `K l³`, for every choice of spins. -/
 theorem TrialBump.kinetic_extensive {Λ q} (b : TrialBump Λ q) (hq : 0 < q) :
     ∃ K : ℝ, ∀ l (hl : 1 ≤ l) (s : SectorSpin (q*l^3)), let S := Λ.supercell l hl
       let u := continuousSectorLp S (localizedSlater (b.rows hl) s)
@@ -148,9 +156,9 @@ theorem TrialBump.kinetic_extensive {Λ q} (b : TrialBump Λ q) (hq : 0 < q) :
   norm_num at eqn
   linarith
 
-/-- One physical bump works across volumes. In each prescribed trace its
-explicit determinant is a bounded unit H² vector, with the partition lower
-bound evaluated on the same vector and the same scalar energy shift. -/
+/-- For every supercell and every spin sector there is a choice of spins for which the determinant
+is in the sector, normalized, bounded and in `H²`. The partition function is at least `exp(-β E)`,
+where `E` is its expected energy. -/
 theorem localized_gibbs_trial {Λ : Lattice} (M : NeutralMotif Λ) :
     ∃ b : TrialBump Λ M.q, ∀ l (hl : 1 ≤ l) β (B : GibbsCell M β l hl),
       ∃ s : SectorSpin (M.q*l^3),
@@ -158,8 +166,8 @@ theorem localized_gibbs_trial {Λ : Lattice} (M : NeutralMotif Λ) :
         let u := continuousSectorLp S (localizedSlater (b.rows hl) s)
         let μ := fermionConfigMeasure S (M.q*l^3)
         u ∈ B.trace.space S ∧ ‖u‖ = 1 ∧ sectorMemH2 S u ∧ MemLp (⇑u) ∞ μ ∧
-          ∀ c : ℝ, Real.exp (-β*(c + ((sectorKin S u u).re +
-            ∫ x, coulomb M l hl B.green x * ‖u x‖^2 ∂μ))) ≤ canonicalPartition (B.levels.shift c) := by
+          Real.exp (-β*((sectorKin S u u).re +
+            ∫ x, coulomb M l hl B.green x * ‖u x‖^2 ∂μ)) ≤ canonicalPartition B.levels := by
   obtain ⟨b⟩ := trialBump_exists Λ M.q_pos
   refine ⟨b, fun l hl β B => ?_⟩
   let S := Λ.supercell l hl
@@ -171,4 +179,4 @@ theorem localized_gibbs_trial {Λ : Lattice} (M : NeutralMotif Λ) :
   have bound := localizedSlater_bounded S f s
   exact ⟨s,hsec,unit,graph,bound,B.partition_lower_of_bounded_trial _ graph hsec unit bound⟩
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

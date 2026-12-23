@@ -1,22 +1,73 @@
-import ThermalCrystals.Ground.OneHoleJetLiftLocalTailOrder
-import ThermalCrystals.Ground.GenericAngularChartTest
-import ThermalCrystals.Ground.LiftSecondTagForm
-import ThermalCrystals.Ground.OneHoleJetLiftSecond
+module
 
-/-! # Project the localized equation on exactly the squared-gate tests
+public import ThermalCrystals.Ground.AngularChartTest
+public import ThermalCrystals.Ground.AngularDirichlet
+public import ThermalCrystals.Ground.LiftColumnCut
+public import ThermalCrystals.Ground.LiftSecondTagForm
+public import ThermalCrystals.Ground.OneHoleJetLiftIMS
+public import ThermalCrystals.Ground.OneHoleJetLiftProjectedRecovery
 
-Localize before projecting. This keeps the transverse range restriction on
-the original physical test. The localized forcing still includes the entire
-signed product and the cutoff commutator.
--/
+/-! # The angular tail in the kinetic pairings
 
-noncomputable section
+The projection on the angular degrees at least `k` is symmetric in `L²` and in the Dirichlet
+form, commutes with radial cutoffs, and acts on the energy graph. A column is determined by its
+pairings with the values of the free energy graph. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
-open scoped InnerProductSpace Topology
+open scoped InnerProductSpace Topology ContDiff
 namespace ThermalCrystals.Ground.LiftRegularity
-open ColumnEngine
-open private real_column tail_pair from ThermalCrystals.Ground.OneHoleJetLiftLocalTailOrder
-open private cut_zero from ThermalCrystals.Ground.OneHoleJetLiftSecond
+open ColumnRegularity
+
+section Pairing
+
+attribute [local instance] InnerProductSpace.complexToReal
+
+variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H]
+
+theorem id_compLpL {n : ℕ} (u : Column n H) :
+    (ContinuousLinearMap.id ℝ H).compLpL 2 volume u = u := by
+  apply Lp.ext
+  exact (ContinuousLinearMap.id ℝ H).coeFn_compLpL u
+
+private theorem real_column (u v : Column 3 H) :
+    inner ℝ u v = (inner ℂ u v).re := by
+  calc
+    inner ℝ u v = ∫ x : Euclid 3, inner ℝ (u x) (v x) := L2.inner_def (𝕜 := ℝ) u v
+    _ = ∫ x : Euclid 3, (inner ℂ (u x) (v x)).re :=
+      integral_congr_ae (.of_forall fun x => real_inner_eq_re_inner ℂ (u x) (v x))
+    _ = (inner ℂ u v).re := by
+      rw [L2.inner_def]
+      exact integral_re (L2.integrable_inner (𝕜 := ℂ) u v)
+
+variable [CompleteSpace H]
+
+/-- The projection to the angular degrees above `k` is symmetric for the real inner product. -/
+theorem inner_angularTail (k : ℕ) (u v : Column 3 H) :
+    inner ℝ (angularTail k u) v = inner ℝ u (angularTail k v) := by
+  rw [real_column,real_column,inner_angularTail_left]
+
+theorem angularTail_radial_cut (k : ℕ) (φ : Cutoff 3)
+    (rad : ∃ p : ℝ → ℝ, ∀ x, φ x = p ‖x‖) (u : Column 3 H) :
+    angularTail k (cutColumn φ u) = cutColumn φ (angularTail k u) := by
+  obtain ⟨p,hp⟩ := rad
+  let f := fun r => (p r : ℂ)
+  have eq (v : Column 3 H) :
+      ⇑(tagCutMap φ v) =ᵐ[volume] fun x => f ‖x‖ • v x := by
+    filter_upwards [cutColumn_ae φ v] with x hx
+    change cutColumn φ v x = _
+    simp only [hx,hp,f,Complex.coe_smul]
+  have mem (v : Column 3 H) : MemLp (fun x => f ‖x‖ • v x) 2 volume :=
+    (Lp.memLp (tagCutMap φ v)).ae_eq (eq v)
+  have rep (v : Column 3 H) : tagCutMap φ v = (mem v).toLp _ :=
+    Lp.ext ((eq v).trans (mem v).coeFn_toLp.symm)
+  have proj (d : ℕ) : angularProj d (tagCutMap φ u) = tagCutMap φ (angularProj d u) := by
+    rw [rep,rep]
+    exact angularProj_radial_smul d f u (mem u) (mem _)
+  change angularTail k (tagCutMap φ u) = tagCutMap φ (angularTail k u)
+  simp only [angularTail,sub_apply,one_apply_eq_self,sum_apply,map_sub,map_sum,proj]
+
+end Pairing
 
 section RealGraph
 variable {F H : Type*}
@@ -24,25 +75,11 @@ variable {F H : Type*}
     [NormedAddCommGroup H] [InnerProductSpace ℝ H] [CompleteSpace H]
 
 -- Fix the canonical graph pairing before restricting the two complex fibres.
-private abbrev tailLawGraphInner (n : ℕ) (I : F →L[ℝ] H) : Inner ℝ (energyGraph n I) :=
+/-- The real inner product of the conormal energy graph. -/
+abbrev tailLawGraphInner (n : ℕ) (I : F →L[ℝ] H) : Inner ℝ (energyGraph n I) :=
   inferInstance
 
-private theorem tail_cut_law (I : F →L[ℝ] H) (A : F →L[ℝ] F) (K : H →L[ℝ] H)
-    (compat : I.comp A = K.comp I) (D : F → Prop) (range : ∀ f, D (A (A f)))
-    (w : energyGraph 3 I) (G : Column 3 H) (U : Set Phys)
-    (base : ∀ θ : energyGraph 3 I, InteriorEnergyTest I U θ →
-      (∀ᵐ x ∂volume, D (energyTransverse I θ x)) → EnergyEquationAt I w θ G 0)
-    (φ : Cutoff 3) (inside : tsupport (⇑φ) ⊆ U) (t : energyGraph 3 I) :
-    let θ := transverseMask I A K compat (transverseMask I A K compat t)
-    inner ℝ (cutEnergy I φ w) θ =
-      inner ℝ (cutColumn φ G - chartError I φ w) (energyValue I θ) := by
-  intro θ
-  have test := squared_mask_equation_of_admissible I A K compat D range w G 0 U base
-    (cutEnergy I φ t) (cutEnergy_interior I U φ inside t)
-  have law := localized_energy_equation_at I (ContinuousLinearMap.id ℝ F) φ w G 0 θ (by
-    simpa only [θ,EnergyEquationAt,transverseMask_cutEnergy,inner_zero_left,add_zero] using test)
-  simpa only [cut_zero,inner_zero_left,add_zero] using law
-
+omit [CompleteSpace F] in
 private theorem tail_graph_pair_of_rows (I : F →L[ℝ] H) (a b c d : energyGraph 3 I)
     (tr : inner ℝ (energyTransverse I a) (energyTransverse I b) =
       inner ℝ (energyTransverse I c) (energyTransverse I d))
@@ -85,8 +122,8 @@ private theorem tail_graph_row (k : ℕ) (E : F →L[ℂ] H) :
     rw [eq]
     exact hasHilbertWeakGradientN_three_iff.mpr hg),rfl,eq⟩
 
--- The Dirichlet identity is about the four ambient columns. No
--- reductions of the mixed energy graph are needed in this proof.
+-- Apply the Dirichlet identity to the ambient columns.
+
 private theorem tail_column_kinetic (k : ℕ) (u v a b : Column 3 H)
     (g h ga gb : Fin 3 → Column 3 H)
     (wu : HasHilbertWeakGradientN u (fun i => g i))
@@ -109,14 +146,14 @@ private theorem tail_graph_pair (k : ℕ) (I : F →L[ℝ] H)
     (w v : energyGraph 3 I) : inner ℝ (T w) v = inner ℝ w (T v) := by
   refine tail_graph_pair_of_rows I (T w) v w (T v) ?_ ?_
   · rw [tr w,tr v]
-    exact tail_pair k (energyTransverse I w) (energyTransverse I v)
+    exact inner_angularTail k (energyTransverse I w) (energyTransverse I v)
   let g := fun u : energyGraph 3 I => fun i => energyGradient I i u
   exact tail_column_kinetic k (energyValue I w) (energyValue I v)
     (energyValue I (T w)) (energyValue I (T v)) (g w) (g v) (g (T w)) (g (T v))
     (energyValue_gradient I w) (energyValue_gradient I v)
     (energyValue_gradient I (T w)) (energyValue_gradient I (T v)) (val w) (val v)
 
-private theorem tail_graph (k : ℕ) (E : F →L[ℂ] H) :
+theorem exists_angularTail_graph (k : ℕ) (E : F →L[ℂ] H) :
     let I := E.restrictScalars ℝ
     ∃ T : energyGraph 3 I → energyGraph 3 I,
       (∀ w, energyValue I (T w) = angularTail k (energyValue I w)) ∧
@@ -125,36 +162,30 @@ private theorem tail_graph (k : ℕ) (E : F →L[ℂ] H) :
   choose T tr val using (fun w : energyGraph 3 I => tail_graph_row k E w)
   exact ⟨T,val,tail_graph_pair k I T tr val⟩
 
-/-- The real form multiplier A need not be complex linear. Moving the
-projection past its mask on the graph uses injectivity of E and the
-actual complex ambient gate. There is no operator bound on the increment. -/
-theorem oneHole_tail_squared_law (k : ℕ) (E : F →L[ℂ] H) (K₀ : H →L[ℂ] H) :
-    let I := E.restrictScalars ℝ
-    let K := K₀.restrictScalars ℝ
-    ∀ (inj : Function.Injective I) (A : F →L[ℝ] F) (compat : I.comp A = K.comp I)
-      (D : F → Prop), (∀ f, D (A (A f))) →
-    ∀ (w : energyGraph 3 I) (G : Column 3 H) (U : Set Phys),
-      (∀ θ : energyGraph 3 I, InteriorEnergyTest I U θ →
-        (∀ᵐ x ∂volume, D (energyTransverse I θ x)) → EnergyEquationAt I w θ G 0) →
-    ∀ φ : Cutoff 3, tsupport (⇑φ) ⊆ U →
-    ∃ v : energyGraph 3 I,
-      energyValue I v = angularTail k (cutColumn φ (energyValue I w)) ∧
-      ∀ t : energyGraph 3 I,
-        let θ := transverseMask I A K compat (transverseMask I A K compat t)
-        inner ℝ v θ = inner ℝ (angularTail k (cutColumn φ G - chartError I φ w))
-          (energyValue I θ) := by
-  intro I K inj A compat D range w G U base φ inside
-  obtain ⟨T,val,pair⟩ := tail_graph k E
-  have commute (t : energyGraph 3 I) :
-      T (transverseMask I A K compat t) = transverseMask I A K compat (T t) := by
-    apply energyValue_injective I inj
-    rw [val,transverseMask_value,transverseMask_value,val]
-    exact tail_over_map k K₀ _
-  refine ⟨T (cutEnergy I φ w),by rw [val,cutEnergy_value],?_⟩
-  intro t θ
-  rw [pair,tail_pair,← val θ]
-  unfold θ
-  rw [commute,commute]
-  exact tail_cut_law I A K compat D range w G U base φ inside (T t)
+omit [TopologicalSpace.SeparableSpace H] in
+theorem eq_of_inner_energyValue (u v : Column 3 H) :
+    let I := (ContinuousLinearMap.id ℂ H).restrictScalars ℝ
+    (∀ z : energyGraph 3 I, inner ℝ u (energyValue I z) = inner ℝ v (energyValue I z)) →
+      u = v := by
+  intro I pair
+  apply Lp.ext
+  apply ae_eq_of_integral_contDiff_smul_eq ((Lp.memLp _).locallyIntegrable (by norm_num))
+    ((Lp.memLp _).locallyIntegrable (by norm_num))
+  intro ψ s c
+  apply ext_inner_right ℝ
+  intro b
+  let t := jetColumn (fun x => ψ x • b)
+  let d := fun i : Fin 3 => jetColumn (fun x => fderiv ℝ ψ x (EuclideanSpace.single i (1:ℝ)) • b)
+  have idt : I.compLpL 2 volume t = t := id_compLpL t
+  let z := energyOf I t d (by rw [idt]; exact testPairing_tensor ψ s c b)
+  have read : energyValue I z = t := idt
+  have test := pair z
+  rw [read] at test
+  rw [← testPairing_pair ψ s.continuous c b u,← testPairing_pair ψ s.continuous c b v]
+  -- The column inner product is the L2 one on the real structure of `H`.
+  have comm (w : Column 3 H) : inner ℝ t w = inner ℝ w t :=
+    @real_inner_comm _ _ MeasureTheory.L2.innerProductSpace w t
+  rw [comm u,comm v]
+  exact test
 
 end ThermalCrystals.Ground.LiftRegularity

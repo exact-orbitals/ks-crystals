@@ -1,22 +1,21 @@
-import ThermalCrystals.Ground.OneHoleJetRowJets
-import ThermalCrystals.Ground.OneHoleJetIncrementSplitRep
-import ThermalCrystals.Ground.OneHoleJetIncrementSplitAngular
+module
+
+public import ThermalCrystals.Ground.OneHoleJetRowJets
+public import ThermalCrystals.Ground.OneHoleJetIncrementSplitRep
+public import ThermalCrystals.Ground.OneHoleJetIncrementSplitAngular
 
 /-! # The regular part of the one-hole lifted forcing
 
 The shift is the shift of the exterior realization plus the nuclear
-constant at the receiver. The difference of regular forms contains both
+constant at the centre. The difference of regular forms contains both
 the spectator increment and the negative nuclear increment.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter
 open scoped InnerProductSpace ComplexConjugate
 namespace ThermalCrystals.Ground
-open PhysicalBoundary Transport GateKinetic SpectatorSymbol
-open private greenProjection_add greenProjection_zero from ThermalCrystals.GreenLocalRepresentative
-open private GroundCell.measurable_regularPotential from ThermalCrystals.Ground.OneHoleJetRowJets
-open private integrable_oneHole_potential_pair from ThermalCrystals.Ground.OneHoleExteriorForm
+open Interacting Transport SmoothMultiplier SpectatorSymbol
 
 section Cell
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl)
@@ -25,26 +24,26 @@ local notation "n" => spectators M l
 
 private theorem oneHole_lift_potential_sub (g : GreenLocalRepresentative S E.cell.green)
     (c x : Phys) (q : SectorConfig n) :
-    let z := cellPoint S c
+    let z := reducePosition S c
     let Z := twoHoleSiteCharge M l hl z
     E.oneHoleRegularPotential g z Z x q - E.oneHoleRegularPotential g z Z 0 q =
       oneHoleResidualIncrement E g c x q := by
   intro z Z
-  have hx : cellPoint S (c + x) = cellPoint S c + greenProjection S x := cellPoint_add S c x
+  have hx : reducePosition S (c + x) = reducePosition S c + greenProjection S x := reducePosition_add S c x
   rw [E.oneHoleRegularPotential_eq_nuclearPart, E.oneHoleRegularPotential_eq_nuclearPart]
   simp only [oneHoleResidualIncrement, holeCoulomb, hx, greenProjection_zero, add_zero, z]
   ring
 
-/-- Evaluate the frozen form against an exterior test. Only the test needs
-the target support. The cut column may use the wider padded chart. -/
+/-- The held form against an exterior test. Only
+the test has to be supported in the smaller chart. -/
 theorem oneHole_lift_form_pair (g : GreenLocalRepresentative S E.cell.green)
     (c x : Phys) (width shift : ℝ)
-    (Q : E.OneHoleShiftedExteriorForm g (cellPoint S c) width shift)
+    (Q : E.OneHoleShiftedExteriorForm g (reducePosition S c) width shift)
     (a f : Q.Carrier) (rep : Rep n)
-    (target : ℝ) (support : OneHoleFormDomain (cellPoint S c) target (Q.evaluation a))
-    (clear : ∀ p : ColumnIndex n, p ∈ oneHoleSupport (cellPoint S c) target n →
+    (target : ℝ) (support : OneHoleFormDomain (reducePosition S c) target (Q.evaluation a))
+    (clear : ∀ p : ColumnIndex n, p ∈ oneHoleSupport (reducePosition S c) target n →
       oneHoleResidualIncrement E g c x p.2.2 = rep p.2.2) :
-    let z := cellPoint S c
+    let z := reducePosition S c
     let Z := twoHoleSiteCharge M l hl z
     let κ := shift + oneHoleNuclearPart M l hl g z 0
     E.oneHoleRegularFormPair g z Z x (Q.evaluation a) (Q.evaluation f) =
@@ -56,7 +55,7 @@ theorem oneHole_lift_form_pair (g : GreenLocalRepresentative S E.cell.green)
   let V := fun (y : Phys) (p : ColumnIndex n) => E.oneHoleRegularPotential g z Z y p.2.2
   let pair := fun (y : Phys) (p : ColumnIndex n) => (V y p : ℂ) * (conj (w p) * v p)
   have hi (y : Phys) : Integrable (pair y) (columnMeasure S n) :=
-    integrable_oneHole_potential_pair (V y) (GroundCell.measurable_regularPotential E g z Z y) w v
+    integrable_oneHole_potential_pair (V y) (GroundCell.measurable_oneHoleRegularPotential E g z Z y) w v
       (E.integrable_oneHoleRegularPotential g z width Z y (Q.evaluation_mem a))
       (E.integrable_oneHoleRegularPotential g z width Z y (Q.evaluation_mem f))
   have inc : (∫ p, pair x p ∂columnMeasure S n) - (∫ p, pair 0 p ∂columnMeasure S n) =
@@ -91,7 +90,7 @@ theorem oneHole_lift_clear_increment_of_fit {Λ : Lattice} (M : NeutralMotif Λ)
     ∃ L₀ : ℕ, ∀ (l : ℕ) (hl : 1 ≤ l), L₀ ≤ l → ∀ (E : GroundCell M l hl)
       (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green) (x : Phys),
       ‖x‖ < r_obs + ρ → ∀ p : ColumnIndex (spectators M l),
-      p ∈ oneHoleSupport (cellPoint (Λ.supercell l hl) c) (δ / (l : ℝ)) (spectators M l) →
+      p ∈ oneHoleSupport (reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ)) (spectators M l) →
       oneHoleResidualIncrement E g c x p.2.2 = E.oneHoleIncrementRep η hη c x p.2.2 := by
   have hρ := hη.radius_pos
   obtain ⟨L, inj⟩ := exists_supercell_injectivity_gt Λ (r_obs + ρ)
@@ -106,7 +105,7 @@ theorem oneHole_lift_clear_increment_of_fit {Λ : Lattice} (M : NeutralMotif Λ)
     have fit : ‖toCoordCLM Λ‖ * ((r_obs + ρ) + ρ) < 2 * δ := by
       rw [show (r_obs + ρ) + ρ = r_obs + 2 * ρ by ring]
       exact hfit
-    have h := oneHoleSupport_excludes_packet hl ex fit hp i
+    have h := oneHoleSupport_excludes_orbital hl ex fit hp i
     rwa [greenProjection_add] at h
   · intro y hy j t hne
     have h := twoHole_nuclear_clearance M l hl (c := c) (x := y) (r := ρ) hc.separated

@@ -1,11 +1,12 @@
-import ThermalCrystals.MotifNuclearPole
+module
 
-/-! # Sharp per-cell cubic endpoints of the actual primitive nuclear potential -/
-noncomputable section
+public import ThermalCrystals.MotifNuclearPole
+
+/-! # The nuclear potential is in weak `L³` and not in `L³` -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Filter Metric
-namespace ThermalCrystals.PhysicalBoundary
-
-private instance : μcell.IsAddHaarMeasure := by unfold μcell; infer_instance
+namespace ThermalCrystals.Interacting
 
 private theorem weak_add {Λ : Lattice} {f g : Cell → ℝ} (hf : WeakCellL3 Λ f)
     (hg : WeakCellL3 Λ g) : WeakCellL3 Λ (fun θ => f θ + g θ) := by
@@ -35,11 +36,10 @@ private theorem weak_translated_charge {Λ : Lattice} {f : Cell → ℝ} (hf : W
     t^3 * dx.real T = Z^3*((t/Z)^3*dx.real T) := by field_simp
     _ ≤ _ := h
 
-/-- The physical cell volume of the chart Coulomb tail is bounded by the
-Euclidean ball tail. The a.e. representative differs by a bounded term. -/
+/-- The periodic Green function is in weak `L³` of the cell. -/
 theorem primitive_green_weak_cubic {Λ : Lattice} {G : Cell → ℝ}
-    (hG : IsPeriodicGreen Λ G) (reg : GreenEuclideanRegularity) : WeakCellL3 Λ G := by
-  obtain ⟨g⟩ := green_local_regular reg hG
+    (hG : IsPeriodicGreen Λ G) : WeakCellL3 Λ G := by
+  obtain ⟨g⟩ := green_local_regular hG
   obtain ⟨p,hm,hpush,C,hC⟩ := g.coulomb_chart
   let P (θ : Cell) := ‖p θ‖⁻¹
   have hmP : Measurable P := hm.norm.inv
@@ -71,21 +71,21 @@ theorem primitive_green_weak_cubic {Λ : Lattice} {G : Cell → ℝ}
     exact hC θ
   simpa only [sub_add_cancel] using weak_add (weakCellL3_of_memLp Λ rem) weak
 
-/-- Every positive finite motif has both the weak cubic tail and the
-strong cubic obstruction for its full primitive conducting-Ewald potential. -/
-theorem primitive_motif_nuclear_bounds {Λ : Lattice} (M : NeutralMotif Λ)
-    (reg : GreenEuclideanRegularity) : PrimitiveNuclearBounds Λ M := by
+/-- The potential of the nuclei of every neutral motif is in weak `L³` and not in `L³` of the
+cell. -/
+theorem nuclear_weak_not_strong_cubic {Λ : Lattice} (M : NeutralMotif Λ) {G : Cell → ℝ}
+    (hG : IsPeriodicGreen Λ G) :
+    WeakCellL3 Λ (nuclear Λ M G) ∧ ¬ MemLp (nuclear Λ M G) 3 μcell := by
   classical
-  letI := M.fintypeSite
-  intro G hG _
-  refine ⟨?_,motif_nuclear_not_cubic M hG reg⟩
+  let := M.fintypeSite
+  refine ⟨?_,motif_nuclear_not_cubic M hG⟩
   let f (i : M.Site) (x : Cell) := M.charge i * G (x-toCell (toCoord Λ (M.site i)))
   have term (i : M.Site) : WeakCellL3 Λ (f i) :=
-    weak_translated_charge (primitive_green_weak_cubic hG reg) _ (M.charge_pos i)
+    weak_translated_charge (primitive_green_weak_cubic hG) _ (M.charge_pos i)
   have finite (s : Finset M.Site) : WeakCellL3 Λ (fun x => ∑ i ∈ s, f i x) := by
     induction s using Finset.induction_on with
     | empty => simpa using weakCellL3_of_memLp Λ (memLp_const (p:=3) (μ:=μcell) (0:ℝ))
     | insert i s hi ih => simpa [Finset.sum_insert hi] using weak_add (term i) ih
   exact finite Finset.univ
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

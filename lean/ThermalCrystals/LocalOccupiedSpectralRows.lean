@@ -1,14 +1,17 @@
-import ThermalCrystals.LocalMeasurableSpectralRows
-import ThermalCrystals.LocalMeasurableOccupations
+module
 
-/-! # Normalization only on occupied physical Gram columns -/
-noncomputable section
+public import ThermalCrystals.LocalMeasurableSpectralRows
+public import ThermalCrystals.LocalMeasurableOccupations
+
+/-! Normalization of the rotated functions with positive occupation. These are the only orbitals
+that occur in the trial state. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Finset Matrix
 namespace ThermalCrystals.CanonicalOccupations
 variable {ι : Type} [Fintype ι] [DecidableEq ι]
 
-/-- Every occupied index of a positive-probability mask has positive
-occupation. No completion of a zero-eigenspace by extra orbitals is needed. -/
+/-- An orbital in a set of positive probability has positive mean occupation. -/
 theorem PauliLaw.pos_of_mem {X : ι → ℝ} {q : ℕ} (P : PauliLaw X q)
     {I : Finset ι} (hI : 0 < P.prob I) {i : ι} (hi : i ∈ I) : 0 < X i := by
   have h := single_le_sum (f:=fun J => P.prob J * occupied J i)
@@ -17,9 +20,11 @@ theorem PauliLaw.pos_of_mem {X : ι → ℝ} {q : ℕ} (P : PauliLaw X q)
   simpa [occupied,hi] using (lt_of_lt_of_le (by simpa [occupied,hi] using hI : 0<P.prob I*occupied I i) h)
 
 end ThermalCrystals.CanonicalOccupations
-namespace ThermalCrystals.BlobBudget
+namespace ThermalCrystals.Crowding
 variable {X : Type*} [MeasurableSpace X] {n : ℕ}
 
+/-- The rotated function divided by the square root of its occupation, which is its squared norm.
+-/
 def normalizedWindowRow (w : Fin n → X → Cell → ℝ) (Q : X → Matrix (Fin n) (Fin n) ℝ)
     (occ : X → Fin n → ℝ) (j : Fin n) (t : X) (θ : Cell) : ℝ :=
   (Real.sqrt (occ t j))⁻¹ * ∑ i, Q t i j * w i t θ
@@ -31,8 +36,8 @@ theorem normalizedWindowRow_measurable (w : Fin n → X → Cell → ℝ)
     (j : Fin n) : Measurable (Function.uncurry (normalizedWindowRow w Q occ j)) :=
   ((Real.continuous_sqrt.measurable.comp ((hocc j).comp measurable_fst)).inv).mul (mq j)
 
-/-- On each mask with positive canonical probability, the selected
-physical rows are orthonormal, including in the presence of zero Gram modes. -/
+omit [MeasurableSpace X] in
+/-- The orbitals in a set of positive probability are orthonormal. -/
 theorem normalizedWindowRow_occupied_inner (S : Lattice) (w : Fin n → X → Cell → ℝ)
     (t : X) (hw : ∀ i, MemLp (w i t) 2 (cellMeasure S)) (Q : X → Matrix (Fin n) (Fin n) ℝ)
     (occ : X → Fin n → ℝ) (diag : (Q t)ᵀ * windowGram S w t * Q t = diagonal (occ t))
@@ -49,9 +54,9 @@ theorem normalizedWindowRow_occupied_inner (S : Lattice) (w : Fin n → X → Ce
   by_cases eq : j=k
   · subst k
     have pos := P.pos_of_mem hI j.property
-    rw [if_pos rfl,diagonal_apply_eq]
+    rw [ite_eq_left rfl,diagonal_apply_eq]
     change (Real.sqrt (occ t j))⁻¹ * (Real.sqrt (occ t j))⁻¹ * occ t j = 1
     rw [← sq,inv_pow,Real.sq_sqrt pos.le,inv_mul_cancel₀ pos.ne']
-  · rw [if_neg eq,diagonal_apply_ne _ (fun h => eq (Subtype.ext h)),mul_zero]
+  · rw [ite_eq_right eq,diagonal_apply_ne _ (fun h => eq (Subtype.ext h)),mul_zero]
 
-end ThermalCrystals.BlobBudget
+end ThermalCrystals.Crowding

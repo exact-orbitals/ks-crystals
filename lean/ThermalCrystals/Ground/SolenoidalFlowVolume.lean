@@ -1,11 +1,12 @@
-import ThermalCrystals.Ground.SolenoidalFlowDeriv
+module
+
+public import ThermalCrystals.Ground.SolenoidalFlowDeriv
 
 /-!
 # Liouville's theorem for the flow of a divergence-free field
 
-Third part of the general ODE layer, on a finite-dimensional real normed space
-`E`. If the field `v` in the class `FlowField v K K₂` has trace-free derivative, then its flow
-`φ` satisfies
+Let `v` be a field in the class `FlowField v K K₂` on a finite-dimensional real normed space `E`.
+If its derivative is trace-free, then its flow `φ` satisfies
 
 * `IsFlowOf.det_fderiv`: `det D(φ t)(x) = 1`;
 * `IsFlowOf.measurePreserving_addHaar`: every `φ t` preserves every additive Haar measure;
@@ -23,7 +24,7 @@ inverse map `φ (-t)`.
 open Set Filter Topology MeasureTheory
 open scoped NNReal
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.Ground
 

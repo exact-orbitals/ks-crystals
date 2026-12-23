@@ -1,15 +1,17 @@
-import ThermalCrystals.Ground.TwoHoleAmplitudeEwald
+module
 
-/-! # Bounded fields of the removed smears on a fixed physical two-tag chart -/
+public import ThermalCrystals.Ground.TwoHoleAmplitudeEwald
+public import ThermalCrystals.EuclideanCalculus
 
-noncomputable section
+/-! # Bounded fields of the removed smears on a fixed two-tag chart -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric Filter
 open scoped Topology ContDiff Convolution
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private singleton_smearPotential from ThermalCrystals.Ground.TwoHoleAmplitudeEwald
+open Interacting
 
-/-- The actual electron field, including its sign, is the gradient of the positive smeared
+/-- The electron field, including its sign, is the gradient of the positive smeared
 Green potential. -/
 theorem twoHoleElectronKernel_eq_gradient (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) :
@@ -69,7 +71,7 @@ theorem twoHole_restored_field_on_ball (Λ : Lattice) (η : NeutralSmear) {r : �
   have hδ : 0 < δ := half_pos (greenInjectivityRadius_spec Λ).1
   have hs : δ < greenInjectivityRadius Λ := half_lt_self (greenInjectivityRadius_spec Λ).1
   obtain ⟨G,hG,_,_⟩ := periodicGreen_exists Λ
-  obtain ⟨g⟩ := green_local_regular green_euclidean_regularity hG
+  obtain ⟨g⟩ := green_local_regular hG
   let R := twoHoleOwnRegular g
   let F := greenBareCoulomb ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] η.profile
   have hR : ContinuousOn (fun z : Phys => ‖fderiv ℝ R z‖) (closedBall 0 δ) :=
@@ -90,7 +92,7 @@ theorem twoHole_restored_field_on_ball (Λ : Lattice) (η : NeutralSmear) {r : �
   have ha₁ : a ≤ 1 := inv_le_one_of_one_le₀ hl1
   have ht : max r B < (l:ℝ)*δ := (div_lt_iff₀ hδ).mp (hL.trans_le (Nat.cast_le.mpr hLl))
   have ht' : max r B < greenInjectivityRadius S := by
-    rw [BlobBudget.window_supercell_injectivity]
+    rw [Crowding.window_supercell_injectivity]
     exact ht.trans (mul_lt_mul_of_pos_left hs hlp)
   have hz' : z ∈ ball (0:Phys) (greenInjectivityRadius S) :=
     mem_ball_zero_iff.mpr ((hz.trans (le_max_right r B)).trans_lt ht')

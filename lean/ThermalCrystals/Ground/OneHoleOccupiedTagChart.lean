@@ -1,24 +1,26 @@
-import ThermalCrystals.Ground.OneHoleOccupiedTagFubini
+module
 
-/-! # The physical tag-ball readout of the occupied section -/
+public import ThermalCrystals.Ground.OneHoleOccupiedTagFubini
 
-noncomputable section
+/-! A localized occupied tag section has its integral on the tag ball, including kinetic and
+nuclear-pole terms. -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Set Filter Metric
 open scoped ENNReal InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary GateKinetic Transport
+open Interacting SmoothMultiplier Transport
 
-open private ae_spaceSpin from ThermalCrystals.Ground.SpectatorFormSlice
 
-/-- The tag chart preserves physical measure on a ball that fits in a
+/-- The tag chart preserves measure on a ball that fits in a
 supercell chart. -/
 theorem occupiedTagBall_preserving {S : Lattice} {t : ℝ} (ht : 0 ≤ t)
     (hfit : ChartFits S t) (z : Phys) :
     MeasurePreserving (greenProjection S) ((volume : Measure Phys).restrict (closedBall z t))
-      ((cellMeasure S).restrict (radialCoreBall S z t)) := by
+      ((cellMeasure S).restrict (torusBall S z t)) := by
   have h := measurePreserving_displacement_window ht hfit z
   have hshift := (measurePreserving_add_right (volume : Measure Phys) (-z)).restrict_preimage
     (measurableSet_closedBall (x := (0 : Phys)) (ε := t))
@@ -31,17 +33,15 @@ theorem occupiedTagBall_preserving {S : Lattice} {t : ℝ} (ht : 0 ≤ t)
   change greenProjection S x = greenProjection S (x + -z + z)
   rw [add_assoc, neg_add_cancel, add_zero]
 
-/-- A tag-supported ket yields a column that vanishes almost everywhere
-off that tag set. The support fact is read from the joint configuration
-measure, not assumed for individual representatives of the slices. -/
+/-- A tag-supported occupied vector gives a column vanishing almost everywhere off the tag set. -/
 theorem occupiedTagColumn_support_ae {S : Lattice} {N n : ℕ} (hN : N = n + 1)
     (w : SpaceSpinL2 S N) (U : Set Cell)
-    (hw : ∀ᵐ q ∂fermionConfigMeasure S N, (q (tagSlot hN)).1 ∉ U → w q = 0) :
+    (hw : ∀ᵐ q ∂fermionConfigMeasure S N, (q (tagIndex hN)).1 ∉ U → w q = 0) :
     ∀ᵐ x ∂cellMeasure S, x ∉ U → occupiedTagColumn hN w x = 0 := by
   have ha : ∀ᵐ p ∂(spaceSpinMeasure S).prod (fermionConfigMeasure S n),
       p.1.1 ∉ U → w (tagJoin hN p) = 0 := by
     filter_upwards [(measurePreserving_tagJoin S hN).quasiMeasurePreserving.ae hw] with p hp
-    simpa only [tagJoin_tagSlot] using hp
+    simpa only [tagJoin_tagIndex] using hp
   have hb := ae_spaceSpin S (Measure.ae_ae_of_ae_prod ha)
   filter_upwards [hb, occupiedTagColumn_slice_ae hN w, ae_tagSlice_coeFn S hN w] with x hx hcol hslice hxU
   have hz (σ : Fin 2) : tagSlice S hN w (x, σ) = 0 := by
@@ -56,16 +56,15 @@ theorem occupiedTagColumn_support_ae {S : Lattice} {N n : ℕ} (hN : N = n + 1)
   have heq := H.unique hzero
   exact norm_eq_zero.mp (sq_eq_zero_iff.mp heq)
 
-/-- Transfer the full-cell integral of a tag-supported readout to the
-original physical ball. -/
+/-- The full-cell integral of a tag-supported observable equals the physical ball integral. -/
 theorem occupiedTagBall_integral {S : Lattice} {t : ℝ} (ht : 0 ≤ t) (hfit : ChartFits S t)
     (z : Phys) {F : Cell → ℝ} (hF : Integrable F (cellMeasure S))
-    (hzero : ∀ᵐ θ ∂cellMeasure S, θ ∉ radialCoreBall S z t → F θ = 0) :
+    (hzero : ∀ᵐ θ ∂cellMeasure S, θ ∉ torusBall S z t → F θ = 0) :
     Integrable (fun y => F (greenProjection S y)) ((volume : Measure Phys).restrict (closedBall z t)) ∧
       (∫ y in closedBall z t, F (greenProjection S y)) = ∫ θ, F θ ∂cellMeasure S := by
   have mp := occupiedTagBall_preserving ht hfit z
   let μ := (volume : Measure Phys).restrict (closedBall z t)
-  let U := radialCoreBall S z t
+  let U := torusBall S z t
   have hFr : Integrable F ((cellMeasure S).restrict U) := hF.restrict
   have hA : AEStronglyMeasurable F (Measure.map (greenProjection S) μ) := by
     rw [mp.map_eq]
@@ -75,18 +74,16 @@ theorem occupiedTagBall_integral {S : Lattice} {t : ℝ} (ht : 0 ≤ t) (hfit : 
   rw [← integral_indicator (measurableSet_radialCoreBall S z t)]
   apply integral_congr_ae
   filter_upwards [hzero] with θ hθ
-  by_cases h : θ ∈ radialCoreBall S z t
+  by_cases h : θ ∈ torusBall S z t
   · rw [indicator_of_mem h]
   · rw [indicator_of_notMem h, hθ h]
 
-
-/-- Read a weighted configuration density on the original physical tag
-ball, provided the ket vanishes outside its projection. This applies to
-the nuclear pole as well as to bounded readouts. -/
+/-- The integral of a weighted configuration density supported on the projected tag ball equals its
+physical ball integral, including for the nuclear pole. -/
 theorem occupiedTagBall_weighted {S : Lattice} {N n : ℕ} (hN : N = n+1) (w : SpaceSpinL2 S N)
     {t : ℝ} (ht : 0 ≤ t) (hfit : ChartFits S t) (z : Phys)
     (hw : ∀ᵐ q ∂fermionConfigMeasure S N,
-      (q (tagSlot hN)).1 ∉ radialCoreBall S z t → w q = 0)
+      (q (tagIndex hN)).1 ∉ torusBall S z t → w q = 0)
     (F : SectorConfig N → ℝ)
     (hF : Integrable (fun q => F q * ‖w q‖ ^ 2) (fermionConfigMeasure S N)) :
     let v := occupiedTagColumn hN w;
@@ -96,8 +93,8 @@ theorem occupiedTagBall_weighted {S : Lattice} {N n : ℕ} (hN : N = n+1) (w : S
       ∫ q, F q * ‖w q‖ ^ 2 ∂fermionConfigMeasure S N := by
   intro v H
   obtain ⟨_, hi, he⟩ := occupiedTagColumn_integral_weighted hN w F hF
-  have hz : ∀ᵐ x ∂cellMeasure S, x ∉ radialCoreBall S z t → H x = 0 := by
-    filter_upwards [occupiedTagColumn_support_ae hN w (radialCoreBall S z t) hw] with x hx hxU
+  have hz : ∀ᵐ x ∂cellMeasure S, x ∉ torusBall S z t → H x = 0 := by
+    filter_upwards [occupiedTagColumn_support_ae hN w (torusBall S z t) hw] with x hx hxU
     change (∫ p, F (tagJoin hN ((x,p.2.1),p.2.2)) *
       ‖occupiedTagColumn hN w x p‖ ^ 2 ∂columnMeasure S n) = 0
     rw [hx hxU, ← integral_zero (μ := columnMeasure S n) (G := ℝ)]
@@ -130,10 +127,8 @@ private theorem occupiedTagColumn_zeroForm {Λ : Lattice} {M : NeutralMotif Λ}
     simp
   simp [GroundCell.spectatorForm, hkin, hC]
 
-/-- The two Fubini identities for the canonical occupied ket on its
-physical tag ball. The selected kinetic energy is removed once from the
-full form and the original nuclear pole is a bounded-form density on the
-same section. -/
+/-- The selected kinetic term and nuclear pole in a localized occupied vector have their integral
+identities on the tag ball. -/
 theorem occupiedTagBall_spectatorForm_and_pole {Λ : Lattice} {M : NeutralMotif Λ}
     {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl) (w : SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3))
     (hw : sectorMemH1 (Λ.supercell l hl) w) (R t : ℝ) (ht : 0 ≤ t) (z : Phys)
@@ -148,27 +143,27 @@ theorem occupiedTagBall_spectatorForm_and_pole {Λ : Lattice} {M : NeutralMotif 
     let μ := fermionConfigMeasure S (M.q*l^3);
     let ν := (volume : Measure Phys).restrict (closedBall z t);
     let v := fun y => occupiedTagColumn hN w (greenProjection S y);
-    (∀ᵐ q ∂μ, (q (tagSlot hN)).1 ∉ radialCoreBall S z t → w q = 0) →
-    Integrable (fun q => nuclearTruncField M l hl R (q (tagSlot hN)).1 * ‖w q‖ ^ 2) μ →
+    (∀ᵐ q ∂μ, (q (tagIndex hN)).1 ∉ torusBall S z t → w q = 0) →
+    Integrable (fun q => nuclearTruncField M l hl R (q (tagIndex hN)).1 * ‖w q‖ ^ 2) μ →
     (∀ᵐ y ∂ν, SpectatorFormDomain E (greenProjection S y) (v y)) ∧
     Integrable (fun y => E.spectatorForm (greenProjection S y) (v y)) ν ∧
     Integrable (fun y => nuclearTruncField M l hl R (greenProjection S y) * ‖v y‖ ^ 2) ν ∧
     (∫ y, E.spectatorForm (greenProjection S y) (v y) ∂ν) =
       (formPair S (coulomb M l hl E.cell.green) w w).re - E.groundEnergy * ‖w‖ ^ 2 -
-        (1/2 : ℝ) * ∑ j, ‖hardySectorGradient S w (tagSlot hN) j‖ ^ 2 ∧
+        (1/2 : ℝ) * ∑ j, ‖hardySectorGradient S w (tagIndex hN) j‖ ^ 2 ∧
     (∫ y, nuclearTruncField M l hl R (greenProjection S y) * ‖v y‖ ^ 2 ∂ν) =
-      ∫ q, nuclearTruncField M l hl R (q (tagSlot hN)).1 * ‖w q‖ ^ 2 ∂μ := by
+      ∫ q, nuclearTruncField M l hl R (q (tagIndex hN)).1 * ‖w q‖ ^ 2 ∂μ := by
   intro S hN μ ν v hs hp
   obtain ⟨hd, hi, he⟩ := occupiedTagColumn_spectatorForm E w hw hferm hC
-  have hz : ∀ᵐ x ∂cellMeasure S, x ∉ radialCoreBall S z t →
+  have hz : ∀ᵐ x ∂cellMeasure S, x ∉ torusBall S z t →
       E.spectatorForm x (occupiedTagColumn hN w x) = 0 := by
-    filter_upwards [occupiedTagColumn_support_ae hN w (radialCoreBall S z t) hs] with x hx h
+    filter_upwards [occupiedTagColumn_support_ae hN w (torusBall S z t) hs] with x hx h
     rw [hx h, occupiedTagColumn_zeroForm]
   obtain ⟨hphys, hephys⟩ := occupiedTagBall_integral ht hfit z hi hz
   have hdom := (occupiedTagBall_preserving ht hfit z).quasiMeasurePreserving.ae (ae_restrict_of_ae hd)
-  let F (q : SectorConfig (M.q*l^3)) := nuclearTruncField M l hl R (q (tagSlot hN)).1
+  let F (q : SectorConfig (M.q*l^3)) := nuclearTruncField M l hl R (q (tagIndex hN)).1
   obtain ⟨hpI, hpE⟩ := occupiedTagBall_weighted hN w ht hfit z hs F hp
-  simp only [F, tagJoin_tagSlot, integral_const_mul] at hpI hpE
+  simp only [F, tagJoin_tagIndex, integral_const_mul] at hpI hpE
   have hnorm (y : Phys) : (∫ p, ‖v y p‖ ^ 2 ∂columnMeasure S (spectators M l)) = ‖v y‖ ^ 2 := by
     have h := norm_sq_toLp (Lp.memLp (v y))
     rw [Lp.toLp_coeFn] at h

@@ -1,24 +1,22 @@
-import ThermalCrystals.GridH1Translation
+module
 
-/-!
-# Elementary Fourier Sobolev composition estimates
+public import ThermalCrystals.GridH1Translation
 
-The estimates follow from the proved translation criterion. In particular the
-positive square-root operation is proved here, rather than made a feasibility input.
--/
+/-! Composition in `H¹`: a function whose differences are dominated by those of an `H¹` function
+is in `H¹`, and so is the square root of a function with a positive lower bound. -/
 
 open MeasureTheory Filter Topology Complex
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.GridMinimizer
 
 theorem real_cast_sub_norm_sq (x y : ℝ) : ‖(x : ℂ) - (y : ℂ)‖ ^ 2 = (x - y) ^ 2 := by
   rw [← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs, sq_abs]
 
-/-- Pointwise domination of squared differences transfers H¹, with the corresponding
-quantitative bound on every reduced Fourier derivative. -/
+/-- If `|g(x) - g(y)|² ≤ A |f(x) - f(y)|²` and `f ∈ H¹`, then `g ∈ H¹`, and each squared
+derivative norm of `g` is at most `A` times that of `f`. -/
 theorem memH1_of_dominated_differences {f g : Cell → ℂ} (hf : MemH1 f)
     (hg : MemLp g 2 μcell) {A : ℝ} (hA : 0 ≤ A)
     (hdom : ∀ x y, ‖g x - g y‖ ^ 2 ≤ A * ‖f x - f y‖ ^ 2) :
@@ -26,7 +24,6 @@ theorem memH1_of_dominated_differences {f g : Cell → ℂ} (hf : MemH1 f)
       A * (∑' n : Fin 3 → ℤ, (n a : ℝ) ^ 2 * ‖coeff f n‖ ^ 2) := by
   apply memH1_of_axis_bounds hg
     (fun a => A * ∑' n : Fin 3 → ℤ, (n a : ℝ) ^ 2 * ‖coeff f n‖ ^ 2)
-    (fun a => mul_nonneg hA (tsum_nonneg fun n => by positivity))
   intro a t _
   have hfi := ((cellTranslate_memLp hf.1 (axisShift a t)).sub hf.1).norm.integrable_sq
   have hgi := ((cellTranslate_memLp hg (axisShift a t)).sub hg).norm.integrable_sq
@@ -71,8 +68,8 @@ theorem sqrt_profile_memLp {σ : Cell → ℝ} (hσm : AEStronglyMeasurable σ �
   simpa only [mul_one] using root_mul_memLp hσm hM
     (show MemLp (fun _ : Cell => (1 : ℂ)) 2 μcell from memLp_const 1)
 
-/-- A bounded real H¹ profile with a positive floor has an H¹ square root, with an
-explicit derivative bound depending only on that floor. -/
+/-- If `m ≤ σ ≤ M` with `m > 0` and `σ ∈ H¹`, then `√σ ∈ H¹`, and each squared derivative norm of
+`√σ` is at most `1/(4m)` times that of `σ`. -/
 theorem sqrt_memH1 {σ : Cell → ℝ} (hσ : MemH1 (fun θ => (σ θ : ℂ)))
     (hσm : AEStronglyMeasurable σ μcell) {m M : ℝ} (hm : 0 < m)
     (hlo : ∀ θ, m ≤ σ θ) (hM : ∀ θ, σ θ ≤ M) :
@@ -85,6 +82,5 @@ theorem sqrt_memH1 {σ : Cell → ℝ} (hσ : MemH1 (fun θ => (σ θ : ℂ)))
     (f := fun θ => (σ θ : ℂ)) (g := fun θ => (Real.sqrt (σ θ) : ℂ))
     hσ (sqrt_profile_memLp hσm hM) (A := (4 * m)⁻¹) (by positivity)
     (fun x y => sqrt_difference_norm_sq_le hm (hlo x) (hlo y))
-
 
 end ThermalCrystals.GridMinimizer

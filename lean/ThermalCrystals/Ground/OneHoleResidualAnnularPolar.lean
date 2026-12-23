@@ -1,30 +1,29 @@
-import ThermalCrystals.Ground.OneHoleResidualAnnularAdjoint
-import ThermalCrystals.Ground.LiftPhysicalModeTests
-import ThermalCrystals.Ground.SlotPairingBound
+module
 
-/-! # Polar readout of a compactly tested physical column
+public import ThermalCrystals.Ground.OneHoleResidualAnnularAdjoint
+public import ThermalCrystals.Ground.LiftModeTests
+public import ThermalCrystals.Ground.ColumnBallPairing
 
-Only the tested physical integrand needs to be integrable. In particular,
-the two residual sources need no global chart extensions.
--/
+/-! Polar integration identifies the annular average of an integrable tested column with its gauged
+angular coefficient. -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Metric Set
 open scoped ContDiff InnerProductSpace
 
 namespace ThermalCrystals.Ground.AnnularResidual
 
-open CuspRadialTests LiftRegularity PhysicalBoundary
-open private radial_integral from ThermalCrystals.Ground.LiftPhysicalModeTests
+open CuspRadialTests LiftRegularity Interacting
 
+/-- The scalar annular test formed from a solid harmonic and the gauged radial factor. -/
 def test (k : ℕ) (a : Fin (2*k+1)) (Z : ℝ) (f : ℝ → ℝ) : Phys → ℝ :=
-  radTest (gauge (oneHoleCuspRate Z k) f) (sphHarmPoly k a)
+  radTest (gauge (twoHoleKappa Z k) f) (sphHarmPoly k a)
 
-theorem test_good (k : ℕ) (a : Fin (2*k+1)) (Z : ℝ) {R : ℝ} {f : ℝ → ℝ} (hf : Good R f) :
+theorem annularTest_isRadialTest (k : ℕ) (a : Fin (2*k+1)) (Z : ℝ) {R : ℝ} {f : ℝ → ℝ} (hf : IsRadialTest R f) :
     ContDiff ℝ ∞ (test k a Z f) ∧ HasCompactSupport (test k a Z f) ∧
       tsupport (test k a Z f) ⊆ ball 0 R ∧ (0 : Phys) ∉ tsupport (test k a Z f) := by
-  have h := good_gauge (oneHoleCuspRate Z k) hf
+  have h := isRadialTest_gauge (twoHoleKappa Z k) hf
   have pos := h.2.2.trans Ioo_subset_Ioi_self
   have scope (x : Phys) (hx : x ∈ tsupport (test k a Z f)) : ‖x‖ ∈ Ioo 0 R :=
     h.2.2 (tsupport_radTest_subset (sphHarmPoly k a) hx)
@@ -33,17 +32,17 @@ theorem test_good (k : ℕ) (a : Fin (2*k+1)) (Z : ℝ) {R : ℝ} {f : ℝ → �
   intro h₀
   exact (lt_irrefl (0 : ℝ)) (by simpa only [norm_zero] using (scope 0 h₀).1)
 
--- Expand the gauged coefficient here because L and n need not arise
--- from a supercell. At a cell this is the defining source integral.
+-- Expand the gauged angular coefficient in polar coordinates.
+
 theorem polar {L : Lattice} {n : ℕ} (k : ℕ) (a : Fin (2*k+1)) (Z : ℝ)
     (f : ℝ → ℝ) (u : Phys → ColumnSpace L n)
     (hi : Integrable (fun x => test k a Z f x • u x) volume) :
-    (∫ X : PartialWaveSpace k, f ‖X‖ • ((Real.exp (oneHoleCuspRate Z k * ‖X‖) * (‖X‖ ^ k)⁻¹) • angCoeff ⟨k, a⟩ u ‖X‖)) =
+    (∫ X : MixedSobolev.PartialWaveSpace k, f ‖X‖ • ((Real.exp (twoHoleKappa Z k * ‖X‖) * (‖X‖ ^ k)⁻¹) • angCoeff ⟨k, a⟩ u ‖X‖)) =
       (partialWaveArea k).toReal • ∫ x, test k a Z f x • u x := by
-  let g := gauge (oneHoleCuspRate Z k) f
-  let A := fun r : ℝ => f r • ((Real.exp (oneHoleCuspRate Z k * r) * (r ^ k)⁻¹) •
+  let g := gauge (twoHoleKappa Z k) f
+  let A := fun r : ℝ => f r • ((Real.exp (twoHoleKappa Z k * r) * (r ^ k)⁻¹) •
     angCoeff ⟨k, a⟩ u r)
-  change (∫ X : PartialWaveSpace k, A ‖X‖) = _
+  change (∫ X : MixedSobolev.PartialWaveSpace k, A ‖X‖) = _
   rw [radial_integral k A, integral_polar hi]
   apply congrArg ((partialWaveArea k).toReal • ·)
   apply setIntegral_congr_fun measurableSet_Ioi
@@ -61,7 +60,7 @@ theorem polar {L : Lattice} {n : ℕ} (k : ℕ) (a : Fin (2*k+1)) (Z : ℝ)
     Yk ⟨k,a⟩ θ • u (r • (θ : Phys)) ∂sphMeasure))
   rw [show r^(2*k+2) = r^(k+2) * r^k by rw [← pow_add]; congr 1; omega]
   dsimp only [g, gauge]
-  field_simp <;> ring
+  field_simp; ring
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl)
@@ -107,22 +106,22 @@ private theorem polar_map_coeff {H : Type*} [NormedAddCommGroup H]
   filter_upwards with v
   rw [ContinuousLinearMap.map_smul_of_tower]
 
-/-- Move the original mask through the actual angular coefficient on the tested radii. -/
+/-- A fixed spectator mask commutes with the angular coefficient at the tested radii. -/
 theorem polar_chart (c : Phys) (Z δ : ℝ) (k : ℕ) (a : Fin (2*k+1))
-    {R : ℝ} (hR : 0 < R) {f : ℝ → ℝ} (hf : Good R f) :
-    let B := oneHoleSmoothMask S n (Transport.cellPoint S c) (δ / (l : ℝ))
+    {R : ℝ} (hR : 0 < R) {f : ℝ → ℝ} (hf : IsRadialTest R f) :
+    let B := oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ))
     Integrable (fun x => test k a Z f x • B (E.chartColumn c x)) volume ∧
-    (∫ X : PartialWaveSpace k, f ‖X‖ • oneHoleMaskedLiftedProfile E c Z δ k a X) =
+    (∫ X : MixedSobolev.PartialWaveSpace k, f ‖X‖ • oneHoleMaskedLiftedProfile E c Z δ k a X) =
       (partialWaveArea k).toReal • ∫ x, test k a Z f x • B (E.chartColumn c x) := by
   intro B
   let u := fun x => B (E.chartColumn c x)
-  have h := test_good k a Z hf
+  have h := annularTest_isRadialTest k a Z hf
   have hi : Integrable (fun x => test k a Z f x • u x) volume := by
     have ih := chart_integrable E c h.1.continuous h.2.1
     exact (B.integrable_comp ih).congr (ae_of_all _ fun x => B.map_smul_of_tower _ _)
   refine ⟨hi, Eq.trans ?_ (polar k a Z f u hi)⟩
   apply integral_congr_ae
-  filter_upwards [ae_lifted_radius k (chart_spheres E c hR)] with X hx
+  filter_upwards [ae_norm_of_ae_radius k (chart_spheres E c hR)] with X hx
   by_cases small : ‖X‖ < R
   · have eq : angCoeff ⟨k,a⟩ u ‖X‖ = B (oneHoleRadialMoment E c k a ‖X‖) := by
       exact polar_map_coeff B ⟨k,a⟩ (E.chartColumn c) ‖X‖ (hx small)

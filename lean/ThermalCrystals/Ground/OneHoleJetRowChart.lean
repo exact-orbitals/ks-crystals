@@ -1,24 +1,16 @@
-import ThermalCrystals.Ground.OneHoleJetRowIMS
-import ThermalCrystals.Ground.OneHoleJetRowMask
+module
 
-/-! # The one-hole chart form of the one-tag chart (row step R4)
+public import ThermalCrystals.Ground.OneHoleJetRowIMS
+public import ThermalCrystals.Ground.OneHoleJetRowMask
 
-On a realization of the shifted exterior form, the shifted one-hole pair at each small
-displacement is a bounded sesquilinear form of the realization carrier. The frozen form
-of the chart is twice the carrier inner product and the spectator increment is twice the
-displacement increment of the shifted pair. The chart form then equals twice the regular
-pair plus the realization shift.
+/-! The shifted exterior form defines a coercive one-tag chart form on a small ball with uniform
+displacement derivatives and a localization identity. -/
 
-The increments commute with a spectator gate, the gate localizes the form with the gate's
-spectator gradients as IMS derivatives, and on a small ball the chart form is coercive with
-unit coefficient. All jet constants of the increment are uniform.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ContDiff Topology ComplexConjugate InnerProductSpace
 namespace ThermalCrystals.Ground
-open ColumnEngine GateKinetic PhysicalBoundary Transport
+open ColumnRegularity SmoothMultiplier Interacting Transport
 
 private theorem apply_add_null {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℂ V]
     (G z : V →L⋆[ℂ] V →L[ℂ] ℂ) (hz : ∀ p q, z p q = 0) (p q : V) : (G + z) p q = G p q := by
@@ -34,13 +26,9 @@ section OneTagChart
 variable {V H : Type*} [NormedAddCommGroup V] [InnerProductSpace ℂ V]
   [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
 
-/-- **A one-tag chart form from scalar data.** Let a mask of a one-tag chart act through an
-operator `T` of an ambient space under an evaluation `ev`. Suppose the carrier inner product
-is the pairing `R 0` plus `N` times the ambient inner product, the increment `spec` is twice
-the displacement increment of `R`, and the increment commutes with `T`. Suppose also that
-`R` is localized by `T` with gradient energy a quarter of the squared derivatives, and is
-coercive at twice its value. Then the frozen form `2⟪·,·⟫` with this increment is a chart
-form with no selected pair and no coercivity shift, and its full form is `2 (R + N⟪·,·⟫)`. -/
+/-- The held form of a one-tag chart is twice the inner product and spectator increment twice the
+displacement increment of the shifted pair. Under the localization and coercivity identities its
+full form is twice the shifted pair. -/
 theorem exists_oneTag_chart_form {emb : V →L[ℂ] H} {inj : Function.Injective emb}
     (J : (AngularChartDomain.oneTag emb inj).Mask) (ev : V →L[ℂ] H) (T : H →L[ℂ] H)
     (hform : ∀ f, ev (J.form f) = T (ev f)) (hT : T.adjoint = T)
@@ -90,7 +78,7 @@ theorem exists_oneTag_chart_form {emb : V →L[ℂ] H} {inj : Function.Injective
     rw [hs]
     exact hcoer x hx f
   let A : J.ChartForm U k m 0 C₁ 0 :=
-    { frozen := (2:ℂ) • innerSL ℂ (E := V)
+    { held := (2:ℂ) • innerSL ℂ (E := V)
       spec := spec
       pair := fun _ => z
       spec_smooth := fun f h => (smooth f h).of_le (by simp)
@@ -211,12 +199,9 @@ theorem oneHoleShiftedFormPair_sub (g : GreenLocalRepresentative S E.cell.green)
   ring
 
 set_option maxHeartbeats 400000 in
-/-- **The one-hole chart form (R4).** On a realization of the shifted exterior form, a
-spectator gate and a ball of radius `r` on which the first jet constant is at most `1/(2r)`,
-the frozen form `2⟪·,·⟫` with spectator increment twice the displacement increment of the
-shifted pair is a chart form of order `k` with no selected pair and no coercivity shift. Its
-IMS derivatives are `√2` times the gate's spectator gradients. Its full form is twice the
-regular pair plus the realization shift. -/
+/-- A realization of the shifted exterior form and a spectator multiplier give a one-tag chart form
+with localization derivatives √2 times the spectator gradients and unit coercivity on the stated
+ball. -/
 theorem exists_oneHole_chart_form (g : GreenLocalRepresentative S E.cell.green) {X : Cell}
     {δ' shift : ℝ} (Q : E.OneHoleShiftedExteriorForm g X δ' shift)
     (inj : Function.Injective ((Real.sqrt 2 : ℂ) • Q.evaluation))
@@ -232,7 +217,7 @@ theorem exists_oneHole_chart_form (g : GreenLocalRepresentative S E.cell.green) 
         K j * (Real.sqrt (E.oneHoleRegularForm g X (twoHoleSiteCharge M l hl X) 0 u + C*‖u‖^2) *
           Real.sqrt (E.oneHoleRegularForm g X (twoHoleSiteCharge M l hl X) 0 v + C*‖v‖^2)))
     (k : ℕ) :
-    ∃ (A : (gateMask Q inj d sym).ChartForm (ball (0:Phys) r) k (n_spec * 3) 0
+    ∃ (A : (multMask Q inj d sym).ChartForm (ball (0:Phys) r) k (n_spec * 3) 0
         (2*(∑ j ∈ Finset.range (k+1), K j) + 2*K 0) 0)
       (F₀ : ConormalChartForm Q.Carrier (ball (0:Phys) r)),
       (∀ x ∈ ball (0:Phys) r, F₀.val x = A.full x) ∧
@@ -311,15 +296,15 @@ theorem exists_oneHole_chart_form (g : GreenLocalRepresentative S E.cell.green) 
       calc 2 * ‖iteratedFDeriv ℝ (j+1) (pf f h) x‖ ≤ 2 * (K (j+1)*‖f‖*‖h‖) :=
             mul_le_mul_of_nonneg_left b (by norm_num)
         _ ≤ _ := by nlinarith
-  -- the gate and its IMS derivatives
-  let T := gateCLM S n_spec gate
-  have hTv (v : ColumnSpace S n_spec) : T v = columnMult S gate v := gateCLM_apply gate v
+  -- The multiplier and its localization derivatives.
+  let T := columnMultCLM S n_spec gate
+  have hTv (v : ColumnSpace S n_spec) : T v = columnMult S gate v := columnMultCLM_apply gate v
   let e : Fin n_spec × Fin 3 ≃ Fin (n_spec * 3) := finProdFinEquiv
   let der (i : Fin (n_spec*3)) : Q.Carrier →L[ℂ] ColumnSpace S n_spec :=
-    (Real.sqrt 2 : ℂ) • (gateCLM S n_spec (d.d (e.symm i).1 (e.symm i).2)).comp Q.evaluation
+    (Real.sqrt 2 : ℂ) • (columnMultCLM S n_spec (d.d (e.symm i).1 (e.symm i).2)).comp Q.evaluation
   have der_apply (i : Fin (n_spec*3)) (f : Q.Carrier) :
       der i f = (Real.sqrt 2 : ℂ) • columnMult S (d.d (e.symm i).1 (e.symm i).2) (ev f) := by
-    simp only [der, smul_apply, ContinuousLinearMap.comp_apply, gateCLM_apply]
+    simp only [der, smul_apply, ContinuousLinearMap.comp_apply, columnMultCLM_apply]
     rfl
   have sq2 : ‖(Real.sqrt 2 : ℂ)‖ = Real.sqrt 2 := by
     rw [Complex.norm_real, Real.norm_of_nonneg (Real.sqrt_nonneg _)]
@@ -333,8 +318,8 @@ theorem exists_oneHole_chart_form (g : GreenLocalRepresentative S E.cell.green) 
   let R (x : Phys) (u w : ColumnSpace S n_spec) := E.oneHoleRegularFormPair g X Z x u w
   have hKx (x : Phys) (hx : x ∈ ball (0:Phys) r) : K 1 * ‖x‖ ≤ 1/2 :=
     (mul_le_mul_of_nonneg_left (mem_ball_zero_iff.mp hx).le (hK 1)).trans hrK
-  have hgen := exists_oneTag_chart_form (gateMask Q inj d sym) ev T
-    (fun f => (gateMask_form Q inj d sym f).trans (hTv _).symm) (gateCLM_adjoint gate)
+  have hgen := exists_oneTag_chart_form (multMask Q inj d sym) ev T
+    (fun f => (multMask_form Q inj d sym f).trans (hTv _).symm) (columnMultCLM_adjoint gate)
     (U := ball (0:Phys) r) (k := k) (C₁ := 2*(∑ j ∈ Finset.range (k+1), K j) + 2*K 0)
     isOpen_ball (fun j => 2*K j + 2*K 0) (fun j => by have := hK j; have := hK 0; positivity)
     (fun j hj => by
@@ -347,10 +332,10 @@ theorem exists_oneHole_chart_form (g : GreenLocalRepresentative S E.cell.green) 
       exact congrArg (2 * ·) (E.oneHoleShiftedFormPair_sub g X C x 0 (ev p) (ev q)))
     (fun x _ u w => by
       simp only [R, hTv]
-      exact E.oneHoleRegularFormPair_sub_gate' g X Z x 0 gate u w)
+      exact E.oneHoleRegularFormPair_increment_mul g X Z x 0 gate u w)
     der
     (fun x _ f => by
-      have ims := E.oneHoleRegularFormPair_gate_ims g X δ' Z x d sym (dom f)
+      have ims := E.oneHoleRegularFormPair_cutoff_ims g X δ' Z x d sym (dom f)
       simp only [R, hTv]
       rw [dersum]
       linarith)

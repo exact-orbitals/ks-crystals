@@ -1,14 +1,14 @@
-import ThermalCrystals.Defs
+module
 
-/-!
-# Canonical spectral Jensen and the thermal mode remainder
+public import ThermalCrystals.Defs
 
-The transition index is `(j, i)`: the first index is the destination and the
-second is the source. The discrete matrix model uses the canonical Gibbs weight
-on the source index for the energy pairing.
--/
+/-! # Detailed balance and Jensen's inequality for transitions
 
-noncomputable section
+A transition `(j, i)` goes from the energy level `i` to the level `j`. With the Gibbs weight at
+the source `i`, Jensen's inequality over the transitions bounds the mode `λ` of an operator by the
+remainder `[H, A] + λA` and a term that is exponentially small in `βλ`. -/
+
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
@@ -93,10 +93,9 @@ private theorem entries_zero_of_sourceMass_eq_zero (h : D.sourceMass = 0) (k : �
   · exact ((gibbsWeight_pos D.partition_summable k.2).ne' hz).elim
   · exact norm_eq_zero.mp (sq_eq_zero_iff.mp hz)
 
-/-- In the zero-mass case, both masses and the energy pairing vanish. -/
-theorem zero_source (h : D.sourceMass = 0) : D.targetMass = 0 ∧ D.energyPairing = 0 := by
-  have hA := D.entries_zero_of_sourceMass_eq_zero h
-  simp [targetMass, energyPairing, canonicalTransitionWeight, hA]
+/-- If the source mass is zero, then so is the target mass. -/
+theorem targetMass_eq_zero (h : D.sourceMass = 0) : D.targetMass = 0 := by
+  simp [targetMass, D.entries_zero_of_sourceMass_eq_zero h]
 
 theorem targetMass_pos (hp : 0 < D.sourceMass) : 0 < D.targetMass := by
   by_contra! hq
@@ -247,7 +246,8 @@ private theorem mode_cross_le (D : CanonicalSpectralData β E A) (lam : ℝ)
     rfl] at hle
   exact hle
 
-/-- The first estimate in (S), with `r = √(ω(R*R))` and the matrix formula for `R`. -/
+/-- `λ p ≤ √p r + β⁻¹ p log (q / p)`, where `p` and `q` are the source and target masses and `r²` is
+the mass of the remainder. -/
 theorem thermal_mode_log_bound (D : CanonicalSpectralData β E A) (lam : ℝ)
     (hR : Summable fun k : ι × ι =>
       canonicalTransitionWeight β E D.partition_summable (canonicalModeRemainder E A lam) k) :
@@ -287,7 +287,7 @@ private theorem entropy_remainder_le {p q : ℝ} (hp : 0 < p) (hq : 0 < q) (hβ 
   rw [mul_sub, ht_div, ht_exp, mul_one] at h
   linarith
 
-/-- The squared thermal mode estimate in (S). -/
+/-- `λ² p ≤ 2 r² + (2 q / (e β)) λ exp (-β λ / 4)`. -/
 theorem thermal_mode_bound (D : CanonicalSpectralData β E A) {lam : ℝ} (hlam : 0 < lam)
     (hR : Summable fun k : ι × ι =>
       canonicalTransitionWeight β E D.partition_summable (canonicalModeRemainder E A lam) k) :
@@ -296,7 +296,7 @@ theorem thermal_mode_bound (D : CanonicalSpectralData β E A) {lam : ℝ} (hlam 
   have hr : 0 ≤ D.remainderMass lam hR := tsum_nonneg fun k =>
     mul_nonneg (CanonicalSpectralData.gibbsWeight_pos D.partition_summable k.2).le (sq_nonneg _)
   rcases D.sourceMass_nonneg.eq_or_lt with hz | hp
-  · simp only [← hz, (D.zero_source hz.symm).1, mul_zero, zero_mul, zero_div, add_zero]
+  · simp only [← hz, D.targetMass_eq_zero hz.symm, mul_zero, zero_mul, zero_div, add_zero]
     positivity
   have hYoung : Real.sqrt D.sourceMass * Real.sqrt (D.remainderMass lam hR) ≤
       lam * D.sourceMass / 4 + D.remainderMass lam hR / lam := by

@@ -1,30 +1,29 @@
-import ThermalCrystals.Ground.SobolevTraceBase
+module
+
+public import ThermalCrystals.Ground.SobolevJetRepresentative
 
 /-!
 # The Fourier side of Hilbert-valued Sobolev jets
 
 For a complex Hilbert space `H` whose real structure is the restriction of the complex one
-(`[InnerProductSpace ℂ H] [InnerProductSpace ℝ H] [IsScalarTower ℝ ℂ H]`), this file connects the
-weak-derivative jets of `IsHilbertSobolevJet` with Mathlib's tempered distributions, the unitary
+(`[InnerProductSpace ℂ H] [InnerProductSpace ℝ H] [IsScalarTower ℝ ℂ H]`), the
+weak-derivative jets of `IsHilbertSobolevJet` are expressed by tempered distributions, the unitary
 `L²` Fourier transform and the Bessel potential spaces.
 
 * `l2Class f` is the `L²` class of `f` (zero when `f` is not square integrable),
   `l2Distribution f` its tempered distribution and `l2Fourier f` its `L²` Fourier transform.
 * `normedSpace_eq_complexToReal`: under the scalar tower the real normed structure is
-  `NormedSpace.complexToReal`, so the Bochner integrals of the jet predicate are Mathlib's.
-* F1 `weakGradient_lineDerivOp`: a weak gradient of square integrable functions, tested against
+  `NormedSpace.complexToReal`, so the Bochner integrals for the two structures agree.
+* `weakGradient_lineDerivOp`: a weak gradient of square integrable functions, tested against
   real smooth compactly supported functions, is the distributional gradient (by density of
   compactly supported Schwartz functions).
-* F2 `jet_fourier_word`: `l2Fourier (J w) = (∏ᵢ 2πi ξ_{wᵢ}) • l2Fourier (J [])` almost everywhere.
-* F3 `jet_fourier_energy`: `(2π)^{2k} ∫ ‖ξ‖^{2k} ‖l2Fourier (J []) ξ‖² = hardyJetIntegral J k []`.
-* F4 `jet_memSobolev`: the Bessel potential of order `p` of `l2Distribution (J [])` is an `L²`
+* `jet_fourier_word`: `l2Fourier (J w) = (∏ᵢ 2πi ξ_{wᵢ}) • l2Fourier (J [])` almost everywhere.
+* `jet_fourier_energy`: `(2π)^{2k} ∫ ‖ξ‖^{2k} ‖l2Fourier (J []) ξ‖² = hardyJetIntegral J k []`.
+* `jet_memSobolev`: the Bessel potential of order `p` of `l2Distribution (J [])` is an `L²`
   class `b` with `‖b‖² = ∑_{k ≤ p} (p choose k) hardyJetIntegral J k [] / (2π)^{2k}`.
-
-The Mathlib modules `Mathlib.Analysis.Distribution.Sobolev` and `Mathlib.Analysis.Fourier.LpSpace`
-reach this file through `SobolevTraceBase` (the project's `Defs` imports all of Mathlib).
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Filter Topology FourierTransform TemperedDistribution
 open scoped ContDiff FourierTransform SchwartzMap LineDeriv ENNReal
 
@@ -60,7 +59,7 @@ end Distribution
 section Fourier
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
 
-/-- The `L²` Fourier transform (Mathlib's unitary `Lp` transform) of the `L²` class. -/
+/-- The unitary `L²` Fourier transform of the `L²` class. -/
 def l2Fourier (f : Euc n → H) : Lp H 2 (volume : Measure (Euc n)) :=
   𝓕 (l2Class f)
 
@@ -71,7 +70,7 @@ end Defs
 /-! ## The real structure of a complex Hilbert space -/
 
 /-- The real structure of a compatible pair is the restriction of the complex one, so the
-Bochner integrals of the jet predicate and of Mathlib's Fourier analysis agree. -/
+Bochner integrals for the two structures agree. -/
 theorem normedSpace_eq_complexToReal {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H]
     [InnerProductSpace ℝ H] [IsScalarTower ℝ ℂ H] :
     (InnerProductSpace.toNormedSpace : NormedSpace ℝ H) = NormedSpace.complexToReal := by
@@ -187,7 +186,7 @@ private theorem weak_complex_schwartz_test {f : Euc n → H} {g : Fin n → Euc 
   rw [integral_neg, integral_add (iA φ₁ h₁ c₁) iA', integral_add (iB φ₁ h₁ c₁) iB', integral_smul,
     integral_smul, w₁, w₂, smul_neg, neg_add, neg_neg, neg_neg]
 
-/-- F1, complex form: a weak gradient of square integrable functions, tested against real smooth
+/-- Complex form: a weak gradient of square integrable functions, tested against real smooth
 compactly supported functions, is the distributional gradient. -/
 theorem sobolevTrace_lineDerivOp_of_weak {f : Euc n → H} {g : Fin n → Euc n → H}
     (hf : MemLp f 2 (volume : Measure (Euc n))) (hg : ∀ j, MemLp (g j) 2 (volume : Measure (Euc n)))
@@ -290,15 +289,14 @@ theorem besselPotential_l2Distribution (f : Euc n → H) (s : ℝ)
 
 end Complex
 
-/-! ## F1–F5 for compatible real and complex structures -/
+/-! ## Compatible real and complex structures -/
 
 section Jet
 
 variable {n p : ℕ} {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H]
   [InnerProductSpace ℝ H] [IsScalarTower ℝ ℂ H] [CompleteSpace H]
 
-/-- F1. The bridge from real test functions to Schwartz tests: a weak gradient of square
-integrable functions is the distributional gradient. -/
+/-- A weak gradient of square integrable functions is the distributional gradient. -/
 theorem weakGradient_lineDerivOp (f : Euc n → H) (g : Fin n → Euc n → H)
     (hf : MemLp f 2 (volume : Measure (Euc n))) (hg : ∀ j, MemLp (g j) 2 (volume : Measure (Euc n)))
     (hw : HasHilbertWeakGradientN f g) :
@@ -314,7 +312,7 @@ theorem jet_fourier_cons {J : List (Fin n) → Euc n → H} (hJ : IsHilbertSobol
   l2Fourier_ae_eq_of_lineDerivOp j (weakGradient_lineDerivOp (J w) (fun i => J (i :: w))
     (hJ.memLp w hw.le) (fun i => hJ.memLp (i :: w) (by simpa using hw)) (hJ.weak w hw) j)
 
-/-- F2. Every level of a jet has the Fourier transform of the base multiplied by the word
+/-- Every level of a jet has the Fourier transform of the base multiplied by the word
 symbol `∏ 2πi ξ_{wᵢ}`. -/
 theorem jet_fourier_word (J : List (Fin n) → Euc n → H) (hJ : IsHilbertSobolevJet p J) :
     ∀ w : List (Fin n), w.length ≤ p →
@@ -386,7 +384,7 @@ theorem jet_fourier_integrable (J : List (Fin n) → Euc n → H) (hJ : IsHilber
     Integrable (fun ξ => ‖ξ‖ ^ (2 * k) * ‖l2Fourier (J []) ξ‖ ^ 2) (volume : Measure (Euc n)) :=
   (jet_fourier_energy_level hJ k [] (by simpa using hk)).1
 
-/-- F3. Plancherel on each order: the weighted Fourier integral is the ordered seminorm. -/
+/-- Plancherel on each order: the weighted Fourier integral is the ordered seminorm. -/
 theorem jet_fourier_energy (J : List (Fin n) → Euc n → H) (hJ : IsHilbertSobolevJet p J) :
     ∀ k ≤ p,
       (2 * Real.pi) ^ (2 * k) *
@@ -395,8 +393,8 @@ theorem jet_fourier_energy (J : List (Fin n) → Euc n → H) (hJ : IsHilbertSob
         hardyJetIntegral J k [] :=
   fun k hk => (jet_fourier_energy_level hJ k [] (by simpa using hk)).2
 
-/-- F4. A jet of order `p` is a native Sobolev distribution of order `p`, with the exact Bessel
-norm. In particular `MemSobolev (p : ℝ) 2 (l2Distribution (J []))`. -/
+/-- The base of a jet of order `p` is in the Bessel potential space of order `p`, with an explicit
+formula for the norm. In particular `MemSobolev (p : ℝ) 2 (l2Distribution (J []))`. -/
 theorem jet_memSobolev (J : List (Fin n) → Euc n → H) (hJ : IsHilbertSobolevJet p J) :
     ∃ b : Lp H 2 (volume : Measure (Euc n)),
       besselPotential (Euc n) H (p : ℝ) (l2Distribution (J [])) = b ∧

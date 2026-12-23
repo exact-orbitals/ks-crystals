@@ -1,17 +1,20 @@
-import ThermalCrystals.OperatorLayerDensity
-import ThermalCrystals.H1Basics
-import ThermalCrystals.OperatorLayerSorting
+module
 
-/-! Uniform energy-cutoff tails on the given weak eigenbasis. The lower quadratic-form
-comparison is required of the actual potential and quasi-momentum. -/
+public import ThermalCrystals.DensityMatrixDensity
+public import ThermalCrystals.H1Basics
+public import ThermalCrystals.DensityMatrixSorting
+
+/-! Heat traces, uniform for all Bloch fibres whose form bounds a fixed fraction of the kinetic
+energy from above. -/
+
 open MeasureTheory Filter Set Topology Complex InnerProductSpace
 open scoped ENNReal InnerProductSpace
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.FDSpectralTail
 
 variable {L : Lattice} {v : Cell → ℝ} {κ : Fin 3 → ℝ}
 
-/-- Attach summable occupations to the same representatives in the weak eigenbasis. -/
+/-- The density matrix with orbitals `E.φ` and occupations `n`. -/
 private def matrix (E : Eigenbasis L v κ) (n : ℕ → ℝ) (h0 : ∀ i, 0 ≤ n i)
     (h2 : ∀ i, n i ≤ 2) (hs : Summable n) : DensityMatrix where
   φ := E.φ
@@ -52,8 +55,8 @@ theorem kinetic_fourier_hasSum (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → 
     rw [Complex.conj_mul', ← Complex.ofReal_pow, ← Complex.ofReal_mul, Complex.ofReal_re]
   · rfl
 
-/-- A lower form comparison gives a heat trace bound uniform over all the indicated
-weak eigenbases, potentials, and quasi-momenta. No ordering of eigenvectors is needed. -/
+/-- If `a` times the kinetic energy of each orbital is at most `εᵢ + b`, then `Σᵢ e^(-tεᵢ)` is
+bounded, uniformly in the potential and the quasimomentum. -/
 theorem heat_trace_uniform (L : Lattice) {t a : ℝ} (ht : 0 < t) (ha : 0 < a) (b : ℝ) :
     ∃ C : ℝ, ∀ {v : Cell → ℝ} {κ : Fin 3 → ℝ}, κ ∈ BZ → ∀ E : Eigenbasis L v κ,
       (∀ i, a * (kinForm L κ (E.φ i) (E.φ i)).re ≤ E.ε i + b) →
@@ -113,54 +116,5 @@ theorem heat_trace_uniform (L : Lattice) {t a : ℝ} (ht : 0 < t) (ha : 0 < a) (
       _ ≤ _ := mul_le_mul_of_nonneg_left (hM κ hκ).2 (Real.exp_nonneg _)
   exact ⟨summable_of_sum_le (fun i => Real.exp_nonneg _) hfin,
     Real.tsum_le_of_sum_le (fun i => Real.exp_nonneg _) hfin⟩
-
-/-- Uniform exponentially small mass above an energy cutoff for every mesh, potential
-and eigenbasis with the common form constants. Here the spin degeneracy is two. -/
-theorem fd_tail_uniform (L : Lattice) {β a : ℝ} (hβ : 0 < β) (ha : 0 < a) (b μ : ℝ) :
-    ∃ C : ℝ, ∀ {v : Cell → ℝ} {κ : Fin 3 → ℝ}, κ ∈ BZ → ∀ E : Eigenbasis L v κ,
-      (∀ i, a * (kinForm L κ (E.φ i) (E.φ i)).re ≤ E.ε i + b) →
-      Summable (fun i => fd β μ (E.ε i)) ∧ ∀ R : ℝ,
-        (∑' i, if R ≤ E.ε i then fd β μ (E.ε i) else 0) ≤
-          C * Real.exp (-(β / 2 * R)) := by
-  obtain ⟨M, hM⟩ := heat_trace_uniform L (half_pos hβ) ha b
-  refine ⟨(2 * Real.exp (β*μ)) * M, ?_⟩
-  intro v κ hκ E hbound
-  have ht := hM hκ E hbound
-  let A := 2 * Real.exp (β*μ)
-  have hA : 0 ≤ A := by dsimp [A]; positivity
-  have hsplit (x : ℝ) : fd β μ x ≤ A * Real.exp (-(β/2*x)) * Real.exp (-(β/2*x)) := by
-    apply (fd_le_two_exp _ _ _).trans_eq
-    have he : Real.exp (-(β*x)) = Real.exp (-(β/2*x)) * Real.exp (-(β/2*x)) := by
-      rw [← Real.exp_add]; congr 1; ring
-    change A * Real.exp (-(β*x)) = _
-    rw [he, mul_assoc A]
-  have hpoint (R : ℝ) (i) (hi : R ≤ E.ε i) : fd β μ (E.ε i) ≤
-      (A * Real.exp (-(β/2*R))) * Real.exp (-(β/2)*E.ε i) := by
-    calc
-      _ ≤ _ := hsplit _
-      _ ≤ _ := by
-        rw [neg_mul]
-        apply mul_le_mul_of_nonneg_right _ (Real.exp_nonneg _)
-        apply mul_le_mul_of_nonneg_left _ hA
-        exact Real.exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_left hi (half_pos hβ).le))
-  have hlow (i) : -b ≤ E.ε i := by
-    have hk := (kinForm_self_nonneg L κ (E.eigen i).1.1).2
-    linarith [mul_nonneg ha.le hk, hbound i]
-  refine ⟨Summable.of_nonneg_of_le (fun i => (fd_pos β μ _).le)
-    (fun i => hpoint (-b) i (hlow i)) (ht.1.mul_left _), ?_⟩
-  intro R
-  let n (i : ℕ) := if R ≤ E.ε i then fd β μ (E.ε i) else 0
-  have hn0 (i) : 0 ≤ n i := by dsimp [n]; split <;> simp [le_of_lt (fd_pos β μ _)]
-  have hn (i) : n i ≤ A * Real.exp (-(β/2*R)) * Real.exp (-(β/2)*E.ε i) := by
-    dsimp [n]
-    split
-    next hi => exact hpoint R i hi
-    next => positivity
-  have hs := Summable.of_nonneg_of_le hn0 hn (ht.1.mul_left _)
-  calc
-    ∑' i, n i ≤ _ := hs.tsum_le_tsum hn (ht.1.mul_left _)
-    _ = (A * Real.exp (-(β/2*R))) * ∑' i, Real.exp (-(β/2)*E.ε i) := tsum_mul_left
-    _ ≤ _ := mul_le_mul_of_nonneg_left ht.2 (mul_nonneg hA (Real.exp_nonneg _))
-    _ = _ := by dsimp [A]; ring
 
 end ThermalCrystals.FDSpectralTail

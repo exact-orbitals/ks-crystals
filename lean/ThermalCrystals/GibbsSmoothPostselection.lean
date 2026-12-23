@@ -1,21 +1,24 @@
-import ThermalCrystals.GibbsSmoothGateComparison
+module
 
-/-! # Canonical postselection with the full shifted energy and the gate cost -/
-noncomputable section
+public import ThermalCrystals.GibbsSmoothCutoffComparison
+
+/-! The free-energy inequality for the Gibbs state localized by a smooth symmetric function `g`.
+-/
+
+@[expose] public noncomputable section
 open MeasureTheory Set InnerProductSpace
 open scoped ENNReal InnerProductSpace
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-/-- Exact cost of a successful spatial selection in the canonical free-energy
-comparison. The output occupations and Hamiltonian are tested on the same
-operator. The nonnegative form avoids an indeterminate subtraction of traces. -/
+/-- For the localized state `T`, `β` times its expected energy above the free energy is at most
+its entropy plus `-log p` plus `β` times the localization error `E|∇g|² / (2p)`. -/
 theorem GibbsCell.smooth_postselection {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ} {l : ℕ} {hl : 1 ≤ l}
-    (B : GibbsCell M β l hl) (g : GateKinetic.Rep (M.q*l^3))
-    (G : GateKinetic.Derivatives (Λ.supercell l hl) g) (hg : ∀ x, |g x| ≤ 1)
+    (B : GibbsCell M β l hl) (g : SmoothMultiplier.Rep (M.q*l^3))
+    (G : SmoothMultiplier.Derivatives (Λ.supercell l hl) g) (hg : ∀ x, |g x| ≤ 1)
     (symm : ∀ x (σ : Equiv.Perm (Fin (M.q*l^3))), g (x ∘ σ) = g x)
-    (hp : (B.radialGateLaw g) univ ≠ 0) :
+    (hp : (B.truncatedLaw g) univ ≠ 0) :
     let T := B.radialSelectedOperator g g.continuous.measurable hg
-    let p := ((B.radialGateLaw g) univ).toReal
+    let p := ((B.truncatedLaw g) univ).toReal
     let H := SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3)
     let F := canonicalFreeEnergy B.levels
     ∃ (ι : Type) (u : HilbertBasis ι ℂ H) (q : ι → ℝ),
@@ -25,7 +28,7 @@ theorem GibbsCell.smooth_postselection {Λ : Lattice} {M : NeutralMotif Λ} {β 
         (∑' j, ENNReal.ofReal (Real.negMulLog (q j))) + ENNReal.ofReal (-Real.log p) +
         ENNReal.ofReal (β * ((∑ i, ∑ a, ∫ x, (G.d i a x)^2 ∂B.configurationLaw) / (2*p))) := by
   intro T p H F
-  let v := B.radialGatedKet g g.continuous.measurable hg
+  let v := B.radialTruncatedEigenfunction g g.continuous.measurable hg
   let w := fun n => canonicalGibbs B.levels n / p
   let E := fun n => B.levels.energy n - F
   let C := (∑ i, ∑ a, ∫ x, (G.d i a x)^2 ∂B.configurationLaw) / (2*p)
@@ -46,5 +49,5 @@ theorem GibbsCell.smooth_postselection {Λ : Lattice} {M : NeutralMotif Λ} {β 
   dsimp only [w,E,F,v,p]
   ring
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting
 

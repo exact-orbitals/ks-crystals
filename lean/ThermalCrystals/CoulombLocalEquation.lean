@@ -1,27 +1,21 @@
-import ThermalCrystals.CutoffEstimates
-import ThermalCrystals.LocalSobolevOperations
-import ThermalCrystals.CutoffGeometry
+module
 
-/-! # Automatic integrability for the local finite-Coulomb equation
+public import ThermalCrystals.CutoffEstimates
+public import ThermalCrystals.LocalSobolevOperations
+public import ThermalCrystals.CutoffGeometry
+public import ThermalCrystals.EuclideanCalculus
 
-For local L² data the weak Hamiltonian equation requires no additional
-integrability hypothesis: Hardy makes v times every compact smooth test L².
--/
+/-! The weak equation `(-Δ/2 + v) f = G` on an open set, for a finite sum `v` of Coulomb
+potentials and `f` in local `L²`. By Hardy's inequality `v φ` is in `L²` for every test function
+`φ`, so every integral in the equation converges. -/
+
 open MeasureTheory Set Filter Topology InnerProductSpace
 open scoped ContDiff ENNReal Laplacian
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.AdjointCoulomb
-open RealAnalysis.C2WeakGradient
+open RealAnalysis.WeakGradient
 
-/-- The support of a smooth Laplacian lies inside that of the original test. -/
-theorem tsupport_laplacian_subset {φ : Phys → ℝ} (hφ : ContDiff ℝ ∞ φ) :
-    tsupport (Δ φ) ⊆ tsupport φ := by
-  apply closure_minimal _ (isClosed_tsupport φ)
-  intro x hx
-  by_contra hn
-  exact hx (laplacian_eq_zero_off_support hφ hn)
-
-/-- The Coulomb potential times a compact smooth test belongs to L². -/
+/-- The Coulomb potential times a test function is in `L²`. -/
 theorem finiteCoulomb_test_memLp {m : ℕ} (a : Fin m → ℝ) (R : Fin m → Phys)
     {φ : Phys → ℝ} (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) :
     MemLp (fun x => finiteCoulomb a R x * φ x) 2 volume := by
@@ -30,7 +24,8 @@ theorem finiteCoulomb_test_memLp {m : ℕ} (a : Fin m → ℝ) (R : Fin m → Ph
   exact (finiteCoulomb_h1_multiplier a R
     ⟨hφm, hφg, classical_hasWeakGradient hφ⟩).choose
 
-/-- Local complex L² data have finite Coulomb test pairings automatically. -/
+/-- The integral of `v φ F` converges for a test function `φ` supported in `U` and `F` in `L²(U)`.
+-/
 theorem integrable_coulomb_local_test {𝕜 : Type*} [RCLike 𝕜]
     {m : ℕ} (a : Fin m → ℝ) (R : Fin m → Phys)
     {U : Set Phys} (hU : IsOpen U) {F : Phys → 𝕜}
@@ -57,8 +52,8 @@ theorem integrable_coulomb_local_test {𝕜 : Type*} [RCLike 𝕜]
       image_eq_zero_of_notMem_tsupport (f := φ) (fun ht => hx (hs ht))]
     simp
 
-/-- Local L² and the test-operator identity alone imply the honest integrated
-Hamiltonian equation. All three integrability fields are discharged here. -/
+/-- For `F` and `G` in `L²(U)`, the weak equation follows from the identity `∫ (-Δφ/2 + vφ) F = ∫
+φ G` for all test functions supported in `U`. -/
 theorem HasHamiltonianOn.of_test_operator {𝕜 : Type*} [RCLike 𝕜]
     {m : ℕ} (a : Fin m → ℝ) (R : Fin m → Phys)
     {U : Set Phys} (hU : IsOpen U) {F G : Phys → 𝕜}
@@ -68,7 +63,7 @@ theorem HasHamiltonianOn.of_test_operator {𝕜 : Type*} [RCLike 𝕜]
     HasHamiltonianOn (finiteCoulomb a R) F G U := by
   intro φ hφ hc hs
   have iD := integrable_local_test hU hF (laplacian_test hφ hc).1.continuous
-    (laplacian_test hφ hc).2 ((tsupport_laplacian_subset hφ).trans hs)
+    (laplacian_test hφ hc).2 (tsupport_laplacian_subset.trans hs)
   have iV := integrable_coulomb_local_test a R hU hF hφ hc hs
   have iG := integrable_local_test hU hG hφ.continuous hc hs
   refine ⟨iD, iV, iG, ?_⟩
@@ -82,8 +77,7 @@ theorem HasHamiltonianOn.of_test_operator {𝕜 : Type*} [RCLike 𝕜]
   rw [hpt, hs0, integral_smul] at he
   exact he
 
-/-- A finite Coulomb sum is locally square integrable on every bounded ball,
-including balls containing one or more poles. -/
+/-- A finite sum of Coulomb potentials is square integrable on every ball. -/
 theorem finiteCoulomb_memLp_ball {m : ℕ} (a : Fin m → ℝ) (R : Fin m → Phys)
     (c : Phys) {r : ℝ} (hr : 0 < r) :
     MemLp (finiteCoulomb a R) 2 (volume.restrict (Metric.ball c r)) := by

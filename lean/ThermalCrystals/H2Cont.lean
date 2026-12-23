@@ -1,17 +1,14 @@
-import ThermalCrystals.Rellich
+module
 
-/-!
-# `H²` Fourier coefficients and continuous representatives on the cell
+public import ThermalCrystals.Rellich
 
-An inverse-quartic lattice sum and Cauchy–Schwarz turn the Fourier `H²` condition into
-absolute summability of the coefficients.  The resulting Fourier series converges uniformly,
-and the Fourier Laplacian supplies the `H²` bound for an `L²` function with `L²` Laplacian.
--/
+/-! In three dimensions the Fourier coefficients of an `H²` function are absolutely summable, so
+such a function has a continuous representative. -/
 
 open MeasureTheory Filter Topology Real Complex
 open scoped ENNReal ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
@@ -39,7 +36,7 @@ lemma summable_int_weight_neg_two_thirds :
         ring
 
 set_option maxHeartbeats 400000 in
-private lemma summable_prod_int_weight_neg_two_thirds :
+lemma summable_prod_int_weight_neg_two_thirds :
     Summable fun n : Fin 3 → ℤ =>
       ∏ i : Fin 3, (1 + (n i : ℝ) ^ 2) ^ (-(2 / 3) : ℝ) := by
   let f : ℤ → ℝ := fun k => (1 + (k : ℝ) ^ 2) ^ (-(2 / 3) : ℝ)
@@ -56,7 +53,7 @@ private lemma summable_prod_int_weight_neg_two_thirds :
   dsimp only [f]
   rw [Fin.prod_univ_three, mul_assoc]
 
-private lemma summable_weight_inv_sq :
+lemma summable_weight_inv_sq :
     Summable fun n : Fin 3 → ℤ => ((1 + ∑ i, ((n i : ℝ)) ^ 2) ^ 2)⁻¹ := by
   let S : (Fin 3 → ℤ) → ℝ := fun n => ∑ i, ((n i : ℝ)) ^ 2
   have hprod : ∀ n : Fin 3 → ℤ,

@@ -1,22 +1,25 @@
-import ThermalCrystals.FlowSmooth
+module
 
-/-! Fourier cutoff and classical gradient estimates for the sector flow. -/
+public import ThermalCrystals.FlowSmooth
+
+/-! Fourier truncations of an `N`-electron amplitude are smooth, and a uniform bound on their
+kinetic energies puts the amplitude in `H¹`. -/
 
 open MeasureTheory Set Function Filter Topology Complex
 open scoped ContDiff ENNReal InnerProductSpace BigOperators ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.Flow
 
 variable {N : ℕ}
 
 private theorem fourier_reduced_smooth (n : Fin 3 → ℤ) :
-    ContDiff ℝ ∞ (fun x : Reduced => UnitAddTorus.mFourier n (toCell x)) := by
+    ContDiff ℝ ∞ (fun x : CoordVector => UnitAddTorus.mFourier n (toCell x)) := by
   have hf (j : Fin 3) : ContDiff ℝ ∞
-      (fun x : Reduced => Complex.exp (2 * Real.pi * Complex.I * (n j : ℂ) * (x j : ℂ))) :=
+      (fun x : CoordVector => Complex.exp (2 * Real.pi * Complex.I * (n j : ℂ) * (x j : ℂ))) :=
     (contDiff_const.mul (Complex.ofRealCLM.contDiff.comp (contDiff_apply ℝ _ j))).cexp
-  change ContDiff ℝ ∞ (fun x : Reduced => ∏ j, fourier (n j) (x j : UnitAddCircle))
+  change ContDiff ℝ ∞ (fun x : CoordVector => ∏ j, fourier (n j) (x j : UnitAddCircle))
   simp only [fourier_coe_apply, Complex.ofReal_one, div_one]
   fun_prop
 
@@ -28,24 +31,17 @@ private theorem modeRepresentative_smooth (S : Lattice) (s : SectorSpin N) (n : 
       (if r i = s i then (1 : ℂ) else 0))
   have h (i : Fin N) : ContDiff ℝ ∞ (fun x : ReducedConfig N =>
       UnitAddTorus.mFourier (n i) (toCell (x i))) :=
-    (fourier_reduced_smooth (n i)).comp (contDiff_apply ℝ (fun _ => Reduced) i)
+    (fourier_reduced_smooth (n i)).comp (contDiff_apply ℝ (fun _ => CoordVector) i)
   fun_prop
 
-/-- A continuous representative of a symmetric Fourier truncation. -/
+/-- The truncation of `u` to the frequencies in the cube of size `M`, as a continuous function. -/
 def truncateRepresentative (S : Lattice) (M : ℕ) (u : SpaceSpinL2 S N) : C(SectorConfig N, ℂ) :=
   ∑ s : SectorSpin N, ∑ n ∈ sectorCutoff N M,
     sectorCoeff S u s n • sectorModeContinuous S s n
 
-private theorem continuousSectorLp_mode (S : Lattice) (s : SectorSpin N) (n : SectorFreq N) :
-    continuousSectorLp S (sectorModeContinuous S s n) = sectorMode S s n := by
-  apply Lp.ext
-  filter_upwards [ContinuousMap.coeFn_toLp (p := 2) (𝕜 := ℂ) (fermionConfigMeasure S N)
-    (sectorModeContinuous S s n), sectorMode_apply_ae S s n] with q hl hr
-  exact hl.trans hr.symm
-
 theorem truncateRepresentative_toLp (S : Lattice) (M : ℕ) (u : SpaceSpinL2 S N) :
     continuousSectorLp S (truncateRepresentative S M u) = sectorTruncate S M u := by
-  simp only [truncateRepresentative, sectorTruncate, map_sum, map_smul, continuousSectorLp_mode]
+  simp only [truncateRepresentative, sectorTruncate, map_sum, map_smul, continuousSectorLp_sectorMode]
 
 theorem truncateRepresentative_smooth (S : Lattice) (M : ℕ) (u : SpaceSpinL2 S N) :
     FlowSmoothRepresentative (truncateRepresentative S M u) := by
@@ -57,7 +53,7 @@ theorem truncateRepresentative_smooth (S : Lattice) (M : ℕ) (u : SpaceSpinL2 S
   intro n _
   exact (modeRepresentative_smooth S s n r).const_smul (sectorCoeff S u s n)
 
-/-- Real form of the diagonal Fourier kinetic series. -/
+/-- The kinetic energy of `u` is `Σₛ Σₙ |kₙ|²/2 |û(s, n)|²`, written with the kinetic symbol. -/
 theorem realSectorKin (S : Lattice) (u : SpaceSpinL2 S N) :
     (sectorKin S u u).re = ∑ s : SectorSpin N, ∑' n : SectorFreq N,
       sectorSymbol S n * ‖sectorCoeff S u s n‖ ^ 2 := by
@@ -108,6 +104,7 @@ theorem cutoff_contains (A : Finset (SectorFreq N)) :
   simpa only [Int.natCast_natAbs] using Int.ofNat_le.mpr (h₁.trans (h₂.trans h₃))
 
 set_option maxHeartbeats 1000000 in
+/-- If the kinetic energies of all truncations of `u` are bounded, then `u` is in `H¹`. -/
 theorem sectorMemH1_of_truncation_bound (S : Lattice) (u : SpaceSpinL2 S N) {B : ℝ}
     (hB : ∀ M, (sectorKin S (sectorTruncate S M u) (sectorTruncate S M u)).re ≤ B) :
     sectorMemH1 S u := by
@@ -120,8 +117,10 @@ theorem sectorMemH1_of_truncation_bound (S : Lattice) (u : SpaceSpinL2 S N) {B :
       _ ≤ ∑ n ∈ sectorCutoff N M, sectorSymbol S n * ‖sectorCoeff S u s n‖ ^ 2 :=
         Finset.sum_le_sum_of_subset_of_nonneg hM fun n _ _ => mul_nonneg (sectorSymbol_nonneg S n) (sq_nonneg _)
       _ ≤ ∑ r : SectorSpin N, ∑ n ∈ sectorCutoff N M, sectorSymbol S n * ‖sectorCoeff S u r n‖ ^ 2 :=
-        Finset.single_le_sum (fun _ _ => Finset.sum_nonneg fun n _ =>
-          mul_nonneg (sectorSymbol_nonneg S n) (sq_nonneg _)) (Finset.mem_univ s)
+        Finset.single_le_sum
+          (f := fun r => ∑ n ∈ sectorCutoff N M, sectorSymbol S n * ‖sectorCoeff S u r n‖ ^ 2)
+          (fun r _ => Finset.sum_nonneg fun n _ => mul_nonneg (sectorSymbol_nonneg S n) (sq_nonneg _))
+          (Finset.mem_univ s)
       _ ≤ B := (realSectorKin_truncate S M u).symm.le.trans (hB M)
   simpa only [add_mul, one_mul, mul_assoc] using
     (summable_sectorCoeff_sq S u s).add (hE.mul_left 2)

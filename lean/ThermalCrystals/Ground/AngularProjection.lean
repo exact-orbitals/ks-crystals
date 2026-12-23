@@ -1,6 +1,10 @@
-import ThermalCrystals.Ground.SphericalHarmonicComplete
-import Common.Analysis.TwoCentreRays
-import ThermalCrystals.Ground.ColumnHardy
+module
+
+public import ThermalCrystals.Ground.SphericalHarmonicComplete
+public import Common.Analysis.PolarCoordinates
+public import ThermalCrystals.Ground.ColumnHardy
+public import ThermalCrystals.EuclideanCalculus
+public import ThermalCrystals.HilbertBasisSums
 
 /-!
 # Degree projections on `L²(ℝ³; H)`
@@ -14,12 +18,11 @@ For a complex Hilbert space `H`:
 * `angularTail k = 1 - ∑_{d<k} angularProj d` (E_k).
 
 Polar toolkit: `lintegral_polar_radial` (Tonelli in `r` then `ω`), `ae_sphere_of_ae` (null sets on
-`ℝ³` are null on almost every sphere), `ae_of_ae_radius` (a property of `|x|` holding for almost every
-radius holds almost everywhere). Sphere tools: `bessel_sphere` (Bessel's inequality for
-`H`-valued functions on `S²` against the spherical harmonics).
--/
+`ℝ³` are null on almost every sphere), `ae_of_ae_radius` (a property of `|x|` holding for almost
+every radius holds almost everywhere). Sphere tools: `bessel_sphere` (Bessel's inequality for
+`H`-valued functions on `S²` against the spherical harmonics). -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Metric Set Filter Module Topology
 open scoped ENNReal InnerProductSpace
@@ -33,8 +36,8 @@ namespace ThermalCrystals.Ground
 theorem lintegral_polar_radial {G : Phys → ℝ≥0∞} (hG : Measurable G) :
     ∫⁻ x, G x = ∫⁻ r in Ioi (0 : ℝ),
       ENNReal.ofReal (r ^ 2) * ∫⁻ ω, G (r • (ω : Phys)) ∂sphMeasure := by
-  have h := TwoCentre.Rays.lintegral_polar 0 hG
-  simp only [TwoCentre.Rays.ray, zero_add] at h
+  have h := RealAnalysis.PolarCoordinates.lintegral_polar 0 hG
+  simp only [RealAnalysis.PolarCoordinates.ray, zero_add] at h
   rw [h, lintegral_lintegral_swap]
   · refine lintegral_congr fun r => ?_
     rw [← lintegral_const_mul' _ _ ENNReal.ofReal_ne_top]
@@ -113,6 +116,10 @@ theorem integral_Yk_mul (k l : SphIdx) :
 
 theorem continuous_Yk (k : SphIdx) : Continuous (Yk k) := continuous_sphHarm _ _
 
+theorem continuous_Yk_sphere (k : SphIdx) :
+    Continuous fun u : sphere (0 : Phys) 1 => Yk k u :=
+  (continuous_Yk k).comp continuous_subtype_val
+
 /-- A spherical harmonic is bounded on the unit sphere. -/
 theorem exists_bound_Yk (k : SphIdx) : ∃ C, ∀ ω : sphere (0 : Phys) 1, |Yk k ω| ≤ C := by
   obtain ⟨C, hC⟩ := (isCompact_sphere (0 : Phys) 1).exists_bound_of_continuousOn
@@ -151,7 +158,7 @@ theorem integrable_of_memLp_sphere {f : sphere (0 : Phys) 1 → H} (hf : MemLp f
 def sphTensor (k : SphIdx) (a : H) : Lp H 2 sphMeasure := (memLp_Yk_smul k a).toLp _
 
 omit [CompleteSpace H] in
-theorem inner_real_smul_left' (r : ℝ) (a b : H) : ⟪r • a, b⟫_ℂ = ⟪a, r • b⟫_ℂ := by
+theorem inner_ofReal_smul_left (r : ℝ) (a b : H) : ⟪r • a, b⟫_ℂ = ⟪a, r • b⟫_ℂ := by
   rw [← Complex.coe_smul, ← Complex.coe_smul, inner_smul_left, inner_smul_right, Complex.conj_ofReal]
 
 theorem inner_sphTensor_toLp (k : SphIdx) (a : H) {f : sphere (0 : Phys) 1 → H}
@@ -161,7 +168,7 @@ theorem inner_sphTensor_toLp (k : SphIdx) (a : H) {f : sphere (0 : Phys) 1 → H
   refine integral_congr_ae ?_
   filter_upwards [(memLp_Yk_smul k a).coeFn_toLp, hf.coeFn_toLp] with ω h1 h2
   simp only [sphTensor, h1, h2]
-  exact inner_real_smul_left' _ _ _
+  exact inner_ofReal_smul_left _ _ _
 
 omit [CompleteSpace H] in
 theorem inner_sphTensor (k l : SphIdx) (a b : H) :
@@ -531,10 +538,6 @@ theorem norm_angularProj_le (d : ℕ) (u : Lp H 2 (volume : Measure Phys)) :
   rw [one_mul] at h
   exact h
 
-theorem ae_ne_zero : ∀ᵐ x ∂(volume : Measure Phys), x ≠ 0 := by
-  rw [ae_iff]
-  simp
-
 /-- **`P_e P_d = δ_{ed} P_d`**: the `P_d` are idempotent and mutually annihilating. -/
 theorem angularProj_angularProj (d e : ℕ) (u : Lp H 2 (volume : Measure Phys)) :
     angularProj e (angularProj d u) = if e = d then angularProj d u else 0 := by
@@ -545,12 +548,12 @@ theorem angularProj_angularProj (d e : ℕ) (u : Lp H 2 (volume : Measure Phys))
   · subst hed
     simp only [↓reduceIte]
     refine Lp.ext (h1.trans ?_)
-    filter_upwards [ae_ne_zero, coeFn_angularProj e u] with x hx hx'
+    filter_upwards [ae_phys_ne_zero, coeFn_angularProj e u] with x hx hx'
     rw [partialWave_partialWave _ _ _ hx, hx']
     simp only [↓reduceIte]
   · simp only [hed, ↓reduceIte]
     refine Lp.ext (h1.trans ?_)
-    filter_upwards [ae_ne_zero, Lp.coeFn_zero H 2 (volume : Measure Phys)] with x hx hx'
+    filter_upwards [ae_phys_ne_zero, Lp.coeFn_zero H 2 (volume : Measure Phys)] with x hx hx'
     rw [partialWave_partialWave _ _ _ hx, hx']
     simp only [hed, ↓reduceIte]
     rfl
@@ -619,7 +622,7 @@ theorem angularProj_radial_smul (d : ℕ) (φ : ℝ → ℂ) (u : Lp H 2 (volume
     angularProj d (hm.toLp _) = hm'.toLp _ := by
   refine Lp.ext ?_
   have h1 := (coeFn_angularProj d (hm.toLp _)).trans (partialWave_congr_ae d hm.coeFn_toLp)
-  filter_upwards [h1, hm'.coeFn_toLp, coeFn_angularProj d u, ae_ne_zero] with x hx hy hz hw
+  filter_upwards [h1, hm'.coeFn_toLp, coeFn_angularProj d u, ae_phys_ne_zero] with x hx hy hz hw
   rw [hx, hy, hz, partialWave_radial_smul d φ _ hw]
 
 /-! ## Self-adjointness -/
@@ -710,7 +713,7 @@ omit [CompleteSpace H] in
 private theorem enorm_sq_eq_tsum {w : Type*} (b : HilbertBasis w ℂ H) (y : H) :
     ‖y‖ₑ ^ 2 = ∑' j, (ENNReal.ofReal ((Complex.reCLM.comp ((innerSL ℂ (b j)).restrictScalars ℝ)) y
       ^ 2) + ENNReal.ofReal ((Complex.imCLM.comp ((innerSL ℂ (b j)).restrictScalars ℝ)) y ^ 2)) := by
-  have hs := hilbertBasis_hasSum_norm_inner_sq b y
+  have hs := hasSum_norm_inner_sq b y
   rw [← ofReal_norm, ← ENNReal.ofReal_pow (norm_nonneg _), ← hs.tsum_eq,
     ENNReal.ofReal_tsum_of_nonneg (fun _ => sq_nonneg _) hs.summable]
   refine tsum_congr fun j => ?_

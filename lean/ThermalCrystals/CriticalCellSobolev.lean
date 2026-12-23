@@ -1,20 +1,24 @@
-import ThermalCrystals.Uniqueness.KatoPolynomial
-import ThermalCrystals.Uniqueness.KatoH1
-import Mathlib.Analysis.FunctionalSpaces.SobolevInequality
+module
 
-/-! Critical Fourier H¹ → L⁶ on the Haar probability cell. The Euclidean
-Sobolev theorem is applied only to smooth compactly supported cutoff
-polynomials; the general H¹ result follows from Fatou's lemma. -/
+public import ThermalCrystals.Uniqueness.KatoPolynomial
+public import ThermalCrystals.LatticeSums
+public import ThermalCrystals.Uniqueness.FourierApprox
+public import ThermalCrystals.Uniqueness.Fatou
+public import ThermalCrystals.FDSpectralTail
+public import Mathlib.Analysis.FunctionalSpaces.SobolevInequality
+public import ThermalCrystals.FourierCoefficients
 
-noncomputable section
+/-! The Sobolev embedding of `H¹` into `L⁶` on the cell. The Euclidean inequality is applied to a
+trigonometric polynomial times a cutoff function, and the general case follows from Fatou's lemma.
+-/
+
+@[expose] public noncomputable section
 open MeasureTheory Filter Set Topology
 open scoped ENNReal NNReal ContDiff
 namespace ThermalCrystals
 open Uniqueness
 
 local notation "Modes" => Fin 3 → ℤ
-private def weight (n : Modes) : ℝ := 1+∑ j, (n j : ℝ)^2
-
 private theorem derivative_sq_bound (T : Phys →L[ℝ] ℂ) :
     ‖T‖^2 ≤ 3 * ∑ j : Fin 3, ‖T (EuclideanSpace.single j 1)‖^2 := by
   let e (j : Fin 3) : Phys := EuclideanSpace.single j 1
@@ -75,10 +79,10 @@ private theorem euclidean_sixth_moment :
 private theorem polynomial_sixth_moment :
     ∃ D ≥ (0 : ℝ), ∀ (s : Finset Modes) (a : Modes → ℂ),
       (∫ θ, ‖∑ n ∈ s, a n * UnitAddTorus.mFourier n θ‖^6 ∂μcell) ≤
-        D * (∑ n ∈ s, weight n * ‖a n‖^2)^3 := by
+        D * (∑ n ∈ s, modeWeight n * ‖a n‖^2)^3 := by
   let L : Lattice := ⟨1, by simp⟩
   have hvol : L.vol = 1 := by simp [L,Lattice.vol]
-  obtain ⟨χ,B,hχ,hc,hB,hχb,hχone⟩ := exists_physical_cell_cutoff L
+  obtain ⟨χ,B,hχ,hc,hB,hχb,hχone⟩ := exists_cell_cutoff L
   obtain ⟨t,ht⟩ := compact_subset_cells L hc
   obtain ⟨K,hK,hSob⟩ := euclidean_sixth_moment
   let N : ℝ := t.card
@@ -89,7 +93,7 @@ private theorem polynomial_sixth_moment :
   refine ⟨K*Q^3,by dsimp [Q]; positivity,fun s a => ?_⟩
   let f (θ : Cell) := ∑ n ∈ s, a n * UnitAddTorus.mFourier n θ
   let g (j : Fin 3) (θ : Cell) := ∑ n ∈ s, (a n * (Complex.I * (L.momentum 0 n j : ℂ))) * UnitAddTorus.mFourier n θ
-  let E := ∑ n ∈ s, weight n * ‖a n‖^2
+  let E := ∑ n ∈ s, modeWeight n * ‖a n‖^2
   have hfm : Measurable f := Finset.measurable_sum s fun n _ =>
     measurable_const.mul (UnitAddTorus.mFourier n).continuous.measurable
   have hgm (j : Fin 3) : Measurable (g j) := Finset.measurable_sum s fun n _ =>
@@ -110,7 +114,7 @@ private theorem polynomial_sixth_moment :
       change ‖L.lift f x‖^6 = ‖χ x • L.lift f x‖^6
       rw [hχone x hx,one_smul])
   have hgrad := (cutoff_half_gradient_le L hχ hc (fun x => ⟨(hχb x).1,(hχb x).2.1⟩)
-    hB (fun x => (hχb x).2.2) t ht hfm (memH1_fourier_sum s a).1 hgm
+    (fun x => (hχb x).2.2) t ht hfm (memH1_fourier_sum s a).1 hgm
     (fun j => (memH1_fourier_sum s (fun n => a n * (Complex.I * (L.momentum 0 n j : ℂ)))).1)
     (contDiff_lift_fourier_sum L s a) hd).2
   dsimp only [g,f] at hgrad
@@ -119,10 +123,10 @@ private theorem polynomial_sixth_moment :
   have hkin : (∑ n ∈ s, L.kin 0 n * ‖a n‖^2) ≤ A*E := by
     dsimp only [E]; rw [Finset.mul_sum]
     exact Finset.sum_le_sum fun n _ => (mul_le_mul_of_nonneg_right
-      (kin_le_weight_of_mem_BZ L hz n) (sq_nonneg _)).trans_eq (by dsimp only [A,weight]; ring)
+      (kin_le_weight_of_mem_BZ L hz n) (sq_nonneg _)).trans_eq (by dsimp only [A,modeWeight]; ring)
   have hmass : (∑ n ∈ s, ‖a n‖^2) ≤ E := by
     refine Finset.sum_le_sum fun n _ => ?_
-    have hh : 1 ≤ weight n := le_add_of_nonneg_right (Finset.sum_nonneg fun _ _ => sq_nonneg _)
+    have hh : 1 ≤ modeWeight n := le_add_of_nonneg_right (Finset.sum_nonneg fun _ _ => sq_nonneg _)
     simpa only [one_mul] using mul_le_mul_of_nonneg_right hh (sq_nonneg ‖a n‖)
   have hG : (∑ j : Fin 3, (∫ x, ‖fderiv ℝ u x (EuclideanSpace.single j 1)‖^2)) ≤ Q*E := by
     change 1/2 * _ ≤ 2*N*_+3*B^2*N*_ at hgrad
@@ -135,8 +139,7 @@ private theorem polynomial_sixth_moment :
   rw [hvol,one_mul] at hcell'
   exact hcell'.trans (hp.trans_eq (by ring))
 
-/-- The critical Sobolev embedding on the reduced three-dimensional Haar cell.
-The inhomogeneous Fourier energy and its constant are independent of the lattice. -/
+/-- The Sobolev inequality in `L⁶` on the cell, with a constant independent of the lattice. -/
 theorem fourier_h1_lpNorm_six :
     ∃ C > (0 : ℝ), ∀ (f : Cell → ℂ), MemH1 f →
       MemLp f 6 μcell ∧ lpNorm f 6 μcell ≤ C*Real.sqrt
@@ -148,8 +151,8 @@ theorem fourier_h1_lpNorm_six :
     have h1 : 1 ≤ C := by dsimp [C]; linarith
     exact (by dsimp [C]; linarith : D ≤ C).trans (by simpa using pow_le_pow_right₀ h1 (show 1 ≤ 6 by decide))
   refine ⟨C,hC,fun f hf => ?_⟩
-  let E := ∑' n : Modes, weight n * ‖coeff f n‖^2
-  have hE : 0 ≤ E := tsum_nonneg fun n => mul_nonneg (by dsimp [weight]; positivity) (sq_nonneg _)
+  let E := ∑' n : Modes, modeWeight n * ‖coeff f n‖^2
+  have hE : 0 ≤ E := tsum_nonneg fun n => mul_nonneg (by dsimp [modeWeight]; positivity) (sq_nonneg _)
   obtain ⟨s,hae⟩ := exists_fourier_polynomials_ae hf.1
   let P (j : ℕ) (x : Cell) := ∑ n ∈ s j, coeff f n * UnitAddTorus.mFourier n x
   have hcont (j : ℕ) : Continuous (P j) := continuous_finsetSum _ fun n _ => continuous_const.mul (UnitAddTorus.mFourier n).continuous
@@ -158,7 +161,7 @@ theorem fourier_h1_lpNorm_six :
     (fun j => ((hcont j).norm.pow 6).integrable_of_hasCompactSupport (HasCompactSupport.of_compactSpace _))
     (fun _ _ => by positivity) (hae.mono fun x hx => hx.norm.pow 6) (B := D*E^3)
     (fun j => (hpoly _ _).trans (mul_le_mul_of_nonneg_left (pow_le_pow_left₀
-      (Finset.sum_nonneg fun n (_ : n ∈ s j) => mul_nonneg (show 0 ≤ weight n by unfold weight; positivity) (sq_nonneg ‖coeff f n‖))
+      (Finset.sum_nonneg fun n (_ : n ∈ s j) => mul_nonneg (show 0 ≤ modeWeight n by unfold modeWeight; positivity) (sq_nonneg ‖coeff f n‖))
       (hf.2.sum_le_tsum _ fun n _ => mul_nonneg (show 0 ≤ 1 + ∑ i, (n i : ℝ)^2 by positivity) (sq_nonneg _)) 3) hD))
   have hmem : MemLp f 6 μcell := by
     rw [← integrable_norm_rpow_iff hf.1.aestronglyMeasurable (by norm_num) (by simp)]

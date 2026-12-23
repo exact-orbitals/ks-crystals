@@ -1,15 +1,23 @@
-import ThermalCrystals.Ground.ShellExcision
+module
 
-/-! # Placement of disjoint annuli and their local count budget -/
+public import ThermalCrystals.Ground.ShellExcision
 
-noncomputable section
+/-! # Disjoint annuli about a point
+
+The ball of radius `b` contains `J` disjoint annuli of half-width `b / (16 J)`. A particle lies in
+at most one of them, so the sum over the annuli of the losses `1 - H²` is at most the local count.
+-/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ContDiff
 namespace ThermalCrystals.Ground.ShellExcision
-open PhysicalBoundary RadialCountGate
+open Interacting RadialCountCutoff
 
+/-- The half-width of the `J` annuli in the ball of radius `b`. -/
 def width (b : ℝ) (J : ℕ) : ℝ := b / (16 * J)
 
+/-- The radius of annulus `i`. -/
 def radius (b : ℝ) {J : ℕ} (i : Fin J) : ℝ :=
   b / 2 + (4 * (i.val : ℝ) + 2) * width b J
 
@@ -44,16 +52,18 @@ theorem disjoint_intervals {b : ℝ} {J : ℕ} (hb : 0 < b) {i k : Fin J} {t : �
   · have h' : (k.val : ℝ)+1 ≤ i.val := by exact_mod_cast h
     nlinarith only [mul_le_mul_of_nonneg_right h' hw.le, hk₂, hi₁, hw]
 
+/-- The periodized bump on annulus `i` about `y`. -/
 def shellBump (S : Lattice) (y : Phys) {b : ℝ} (hb : 0 < b) {J : ℕ} (i : Fin J) :
-    WardPilot.Profile S :=
+    WeightedDerivatives.Profile S :=
   bumpProfile S y (width_pos hb (Nat.zero_lt_of_lt i.isLt))
     (by have := (radius_bounds hb i).1; have := width_pos hb (Nat.zero_lt_of_lt i.isLt); linarith :
       width b J < radius b i)
 
+/-- The cutoff that vanishes on the inner part of annulus `i` about `y`. -/
 def hole (S : Lattice) (y : Phys) {b : ℝ} (hb : 0 < b) {J : ℕ} (i : Fin J) :
-    WardPilot.Profile S := excise (shellBump S y hb i)
+    WeightedDerivatives.Profile S := excise (shellBump S y hb i)
 
-/-- A radial core given in the receiver-minus-particle convention for the physical packet. -/
+/-- The cutoff vanishes at `θ` when the difference `y - θ` lies in the inner part of the annulus. -/
 theorem hole_zero_on_core (S : Lattice) (y : Phys) {b : ℝ} (hb : 0 < b)
     (L : Cell → Phys) (left : ∀ x ∈ closedBall y (2*b), L (greenProjection S x) = x)
     {J : ℕ} (i : Fin J) {θ : Cell} (core : greenProjection S y - θ ∈
@@ -67,7 +77,7 @@ theorem hole_zero_on_core (S : Lattice) (y : Phys) {b : ℝ} (hb : 0 < b)
     rw [mem_closedBall, dist_eq_norm, sub_sub_cancel_left, norm_neg]
     linarith [(abs_le.mp hv).2]
   have proj : greenProjection S (y-v) = θ := by
-    rw [PhysicalBoundary.greenProjection_sub, he]
+    rw [greenProjection_sub, he]
     abel
   have ch := (bumpProfile_chart S y hw (by linarith : width b J < radius b i)
     (by linarith : radius b i + width b J ≤ 2*b) L left θ 0).1
@@ -79,12 +89,12 @@ theorem hole_zero_on_core (S : Lattice) (y : Phys) {b : ℝ} (hb : 0 < b)
   change 1 - (shellBump S y hb i).val θ * (shellBump S y hb i).val θ = 0
   rw [ec]; norm_num
 
-/-- At a single particle at most one shell at a fixed level can lose amplitude.
-The smooth ball count dominates that loss, including across a cell seam. -/
+/-- A particle lies in at most one of the `J` annuli, so the sum over the annuli of the losses
+`1 - H²` is at most the smooth indicator of the ball. -/
 theorem hole_deficit (S : Lattice) (y : Phys) {b : ℝ} (hb : 0 < b)
     (L : Cell → Phys) (left : ∀ x ∈ closedBall y (2*b), L (greenProjection S x) = x)
     (J : ℕ) (θ : Cell) :
-    (∑ i : Fin J, (1 - ((hole S y hb i).val θ)^2)) ≤ (physicalCountProfile S y hb).val θ := by
+    (∑ i : Fin J, (1 - ((hole S y hb i).val θ)^2)) ≤ (countProfile_cartesian S y hb).val θ := by
   classical
   let D := closedBall y (2*b)
   let V := greenProjection S '' D
@@ -131,19 +141,19 @@ theorem hole_deficit (S : Lattice) (y : Phys) {b : ℝ} (hb : 0 < b)
     have e (i : Fin J) : (P i).val θ = 0 := by rw [localize, indicator_of_notMem inside]
     simp only [fun i => zero i (e i), Finset.sum_const_zero, le_refl]
 
-/-- The count cutoff costs one power of the local count and two inverse powers
-of its radius. All estimates use the same embedded physical ball. -/
+/-- The smooth count is at most the count in the ball of radius `2 * b`, and its squared gradient is
+at most a constant times that count, divided by `b ^ 2`. -/
 theorem count_bounds : ∃ C ≥ (0 : ℝ), ∀ (S : Lattice) (y : Phys) {b : ℝ} (hb : 0 < b),
     2*b < greenInjectivityRadius S → ∀ {n : ℕ} (q : SectorConfig n),
-    let P := physicalCountProfile S y hb
+    let P := countProfile_cartesian S y hb
     let k := profileCount P.val q
-    0 ≤ k ∧ k ≤ n ∧ k ≤ taggedCount (radialCoreBall S y (2*b)) q ∧
+    0 ≤ k ∧ k ≤ n ∧ k ≤ electronCount (torusBall S y (2*b)) q ∧
     (∑ i, ∑ j, (P.d j (q i).1)^2) ≤ C/b^2*k := by
-  obtain ⟨C,hC,cost⟩ := ballCount_budget
+  obtain ⟨C,hC,cost⟩ := ballCount_gradient_sq_le
   refine ⟨C,hC,?_⟩
   intro S y b hb fit n q P k
-  obtain ⟨_,L,_,left,_⟩ := BlobBudget.windowGate_lift S y (by positivity : 0 ≤ 2*b) fit
-  have cover := physical_ball_count S y L left hb le_rfl q
+  obtain ⟨_,L,_,left,_⟩ := Crowding.windowCutoff_lift S y (by positivity : 0 ≤ 2*b) fit
+  have cover := exists_ball_count S y L left hb le_rfl q
   have chart (θ : Cell) : 0 ≤ P.val θ ∧ P.val θ ≤ 1 := by
     rw [(countProfile_chart S y hb L left θ 0).1]
     by_cases h : θ ∈ greenProjection S '' closedBall y (2*b)
@@ -165,16 +175,17 @@ theorem count_bounds : ∃ C ≥ (0 : ℝ), ∀ (S : Lattice) (y : Phys) {b : �
     rw [div_mul_eq_mul_div, le_div_iff₀ (sq_pos_of_pos hb)]
     linarith
 
-/-- Uniform one-particle exclusion estimate in terms of the number of shell intervals. -/
+/-- The cutoff takes values in `[0, 1]`, and its squared gradient is at most a constant times
+`J ^ 2 / b ^ 2` times the loss `1 - H ^ 2`. -/
 theorem hole_bounds : ∃ C ≥ (0 : ℝ), ∀ (S : Lattice) (y : Phys) {b : ℝ} (hb : 0 < b),
     2*b < greenInjectivityRadius S → ∀ {J : ℕ} (i : Fin J) (θ : Cell),
     let H := hole S y hb i
     0 ≤ H.val θ ∧ H.val θ ≤ 1 ∧
     (∑ a, (H.d a θ)^2) ≤ (C/b^2)*(J:ℝ)^2*(1-(H.val θ)^2) := by
-  obtain ⟨C,hC,cost⟩ := shell_cost
+  obtain ⟨C,hC,cost⟩ := shell_kinetic_le
   refine ⟨256*C, by positivity, ?_⟩
   intro S y b hb fit J i θ H
-  obtain ⟨_,L,_,left,_⟩ := BlobBudget.windowGate_lift S y (by positivity : 0 ≤ 2*b) fit
+  obtain ⟨_,L,_,left,_⟩ := Crowding.windowCutoff_lift S y (by positivity : 0 ≤ 2*b) fit
   have hw := width_pos hb (Nat.zero_lt_of_lt i.isLt)
   obtain ⟨lo,hi⟩ := radius_bounds hb i
   obtain ⟨h0,h1,der⟩ := cost S y hw (by linarith : width b J < radius b i)

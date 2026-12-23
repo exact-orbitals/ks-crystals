@@ -1,32 +1,18 @@
-import ThermalCrystals.Ground.GenericConormalPaddedTransition
-import ThermalCrystals.Ground.GenericAngularPhysicalForm
-import ThermalCrystals.Ground.GenericAngularChartTest
-import ThermalCrystals.Ground.GenericConormalLocalQuotientEnergy
-import ThermalCrystals.Ground.PhysicalConormalScalarRow
+module
 
-/-!
-# The Lemma E costs paid by the padded preceding degree
+public import ThermalCrystals.Ground.ConormalPaddedTransition
+public import ThermalCrystals.Ground.AngularForm
+public import ThermalCrystals.Ground.AngularChartTest
+public import ThermalCrystals.Ground.ConormalLocalQuotientEnergy
+public import ThermalCrystals.Ground.ConormalScalarEquation
 
-Lemma E (`angular_energy_of_row`) bounds the regularized energy at degree `k+1` by four
-cutoff costs: the spectator IMS loss, the radial transition, the transverse (y) cutoff
-cost and the outer mass. Each is an integral of the target's next tail against the
-stronger weight `w_{a_{k+1}}` and a cutoff or a cutoff derivative.
+/-! The weighted angular energy estimate controls the inverse-radius loss, cutoff derivatives, and
+outer mass using a section of the preceding angular degree with wider cutoffs. -/
 
-If a preceding section `D'` at degree `k` has a wider radial cutoff and a wider spectator
-operator, every one of these costs is a multiple of `D'.invEnergy`
-(`angularRadialMass_predecessor`: `w_{a_{k+1}}² ≤ w_{a_k}²/r²` and `E_{k+1} ≤ E_k`).
-At the first weighted degree the same costs are paid by the unweighted base section's
-mass and inverse-radius energy (`angularRadialMass_base`).
-
-`angular_energy_paid_source_centered` treats a general source and retains the outer
-mass and transition bound.
-The constants are uniform in `δ`.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ENNReal ContDiff
-namespace ThermalCrystals.Ground.ColumnEngine
+namespace ThermalCrystals.Ground.ColumnRegularity
 local notation "μ" => (volume : Measure Phys)
 
 section core
@@ -52,19 +38,11 @@ theorem integral_le_of_radialMass {f : Phys → ℝ} (f0 : ∀ x, 0 ≤ f x) (fm
     _ ≤ ENNReal.ofReal B * ENNReal.ofReal M := by gcongr
     _ = _ := (ENNReal.ofReal_mul hB).symm
 
-/-- `X` pays every nonnegative integrand dominated by `wide² ‖T v‖²`, with the same factor. -/
-def Pays (wide : ℝ → ℝ) (T : H →L[ℂ] H) (v : Lp H 2 μ) (X : ℝ) : Prop :=
+/-- `X` bounds the integral of every nonnegative integrand dominated by `wide² ‖T v‖²`, with the
+same factor. -/
+def WeightedIntegralBound (wide : ℝ → ℝ) (T : H →L[ℂ] H) (v : Lp H 2 μ) (X : ℝ) : Prop :=
   ∀ (f : Phys → ℝ) (B : ℝ), 0 ≤ B → (∀ x, 0 ≤ f x) → AEStronglyMeasurable f μ →
     (∀ᵐ x ∂μ, f x ≤ B * ((wide ‖x‖)^2 * ‖T (v x)‖^2)) → ∫ x, f x ≤ B * X
-
-omit [CompleteSpace H] in
-/-- The radial mass itself pays its dominated integrands. -/
-theorem pays_radialMass (wide : ℝ → ℝ) (T : H →L[ℂ] H) (v : Lp H 2 μ) {X : ℝ} (hX : 0 ≤ X)
-    (mass : angularRadialMass wide (T.compLp v) ≤ ENNReal.ofReal X) : Pays wide T v X := by
-  intro f B hB f0 fm bound
-  apply integral_le_of_radialMass f0 fm wide (T.compLp v) hB hX _ mass
-  filter_upwards [bound, T.coeFn_compLp v] with x hx hj
-  rwa [hj]
 
 theorem weight_continuous (a : ℝ) {δ : ℝ} (hδ : 0 < δ) : Continuous (angularWeight a δ) :=
   continuous_iff_continuousAt.mpr fun r => (angularWeight_deriv a hδ r).continuousAt
@@ -76,12 +54,11 @@ variable {H Q : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H] [Complet
   [TopologicalSpace.SeparableSpace H] [NormedAddCommGroup Q] [NormedSpace ℂ Q] {n : ℕ}
   {A : AngularEnergyFibre H Q n} {ε δ : ℝ}
 
-/-- **Predecessor payment.** An integrand dominated by the stronger weight, the wider
-cutoff and the wider spectator operator on the next tail is paid by the inverse-radius
-energy of the preceding section. -/
-theorem pays_previous_inv {k : ℕ} (D : AngularEnergySection A k (angularExponent k ε) δ)
+/-- The inverse-radius energy of the preceding section bounds the weighted
+integral of the next angular tail under its mask and radial cutoff. -/
+theorem weightedBound_previous_inv {k : ℕ} (D : AngularEnergySection A k (angularExponent k ε) δ)
     (hδ : 0<δ) (hχ : Measurable D.χ) (pos : ∀ r, 0≤D.χ r) :
-    Pays (fun r => D.χ r * angularWeight (angularExponent (k+1) ε) δ r) D.J
+    WeightedIntegralBound (fun r => D.χ r * angularWeight (angularExponent (k+1) ε) δ r) D.J
       (angularTail (k+1) D.u) D.invEnergy := by
   intro f B hB f0 fm bound
   have prev := angularRadialMass_predecessor k ε hδ D.χ hχ pos D.J D.u
@@ -91,11 +68,11 @@ theorem pays_previous_inv {k : ℕ} (D : AngularEnergySection A k (angularExpone
   filter_upwards [bound, D.J.coeFn_compLp (angularTail (k+1) D.u)] with x hx hj
   rwa [hj]
 
-/-- **Base payment.** At the first weighted degree the dominated integrand is paid by
-the unweighted section's mass and inverse-radius energy. -/
-theorem pays_base (D : AngularEnergySection A 0 0 δ) (hδ : 0<δ) (hε : 0<ε) (he : ε<1/4)
+/-- The unweighted section mass plus its inverse-radius energy bounds the
+integral at the first weighted degree. -/
+theorem weightedBound_base (D : AngularEnergySection A 0 0 δ) (hδ : 0<δ) (hε : 0<ε) (he : ε<1/4)
     (hχ : Measurable D.χ) :
-    Pays (fun r => D.χ r * angularWeight (angularExponent 0 ε) δ r) D.J
+    WeightedIntegralBound (fun r => D.χ r * angularWeight (angularExponent 0 ε) δ r) D.J
       (angularTail 0 D.u) (D.mass + D.invEnergy) := by
   intro f B hB f0 fm bound
   have base := angularRadialMass_base hε he hδ D.χ hχ (D.J.compLp (angularTail 0 D.u))
@@ -110,12 +87,13 @@ theorem pays_base (D : AngularEnergySection A 0 0 δ) (hδ : 0<δ) (hε : 0<ε) 
   rwa [hj]
 
 omit [TopologicalSpace.SeparableSpace H] in
-/-- **Outer mass.** The bare exterior mass of a target section is paid like its cutoff. -/
-theorem outerMass_le_of_pays {Q' : Type*} [NormedAddCommGroup Q'] [NormedSpace ℂ Q']
+/-- The unweighted exterior mass is bounded by the weighted tail mass when
+the wider radial weight and spectator operator dominate the section cutoff and mask. -/
+theorem outerMass_le_of_weightedBound {Q' : Type*} [NormedAddCommGroup Q'] [NormedSpace ℂ Q']
     {A' : AngularEnergyFibre H Q' n} {k : ℕ} {a δ : ℝ} (Dt : AngularEnergySection A' k a δ)
     (T : H →L[ℂ] H) {wide : ℝ → ℝ} {K B X : ℝ} (hK : 0 ≤ K) (hB : 0 ≤ B)
     (hval : ∀ h, ‖Dt.J h‖^2 ≤ B * ‖T h‖^2) (cut : ∀ r, 0 ≤ r → (Dt.χ r)^2 ≤ K * (wide r)^2)
-    (pay : Pays wide T (angularTail k Dt.u) X) (ρ : ℝ) : Dt.outerMass ρ ≤ (K*B) * X := by
+    (pay : WeightedIntegralBound wide T (angularTail k Dt.u) X) (ρ : ℝ) : Dt.outerMass ρ ≤ (K*B) * X := by
   have integ := (memLp_two_iff_integrable_sq_norm Dt.bare_mem.aestronglyMeasurable).mp Dt.bare_mem
   change Integrable (fun x => ‖Dt.bare x‖^2) μ at integ
   unfold outerMass
@@ -173,15 +151,15 @@ theorem kinetic_tail_ae (G : AngularChartDomain F Q H n) (k : ℕ) (u : Lp F 2 �
   rw [angularTail_compLp_between]
   exact G.kinetic.coeFn_compLp _
 
-/-- **IMS loss.** If the summed spectator derivatives of the chart form are dominated by a
-wider spectator operator, the loss is paid like that operator's weighted tail mass. The bound
-is summed over all spectator directions, so it does not grow with their number. -/
-theorem loss_le_of_pays (G : AngularChartDomain F Q H n) (J : G.Mask) {U : Set Phys} {k' m : ℕ}
+/-- The summed spectator localization loss is bounded by the weighted tail
+mass of a dominating spectator operator. The bound includes the sum over
+all spectator directions. -/
+theorem loss_le_of_weightedBound (G : AngularChartDomain F Q H n) (J : G.Mask) {U : Set Phys} {k' m : ℕ}
     {σ C₁ C₂ : ℝ} (A : J.ChartForm U k' m σ C₁ C₂) (k : ℕ) (u : Lp F 2 μ) {g wide : ℝ → ℝ}
     (hg : Measurable g) {G₀ : ℝ} (hgb : ∀ x : Phys, |g ‖x‖| ≤ G₀)
     (cut : ∀ r, (g r)^2 ≤ (wide r)^2) (T : H →L[ℂ] H) {B X : ℝ} (hB : 0 ≤ B)
     (der : ∀ f, (∑ i, ‖A.derivative i f‖^2) ≤ B * ‖T (G.embed f)‖^2)
-    (pay : Pays wide T (angularTail k (G.kinetic.compLp u)) X) :
+    (pay : WeightedIntegralBound wide T (angularTail k (G.kinetic.compLp u)) X) :
     A.loss k u g ≤ B * X := by
   unfold AngularChartDomain.Mask.ChartForm.loss
   let p := angularTail k (G.spectator.compLp u)
@@ -216,14 +194,14 @@ theorem loss_le_of_pays (G : AngularChartDomain F Q H n) (J : G.Mask) {U : Set P
       _ = _ := by simp only [AngularChartDomain.kinetic, ContinuousLinearMap.comp_apply]; ring
 
 omit [CompleteSpace H] in
-/-- **Radial transition.** The weighted cutoff derivative on the target's tail is paid
-like a wider operator's tail mass. -/
-theorem transition_le_of_pays (S T : H →L[ℂ] H) (v : Lp H 2 μ) {a δ : ℝ} (hδ : 0 < δ) (χ : ℝ → ℝ)
+/-- The squared weighted radial cutoff derivatives are bounded by three times
+the weighted tail mass bound times the cutoff and mask domination constants. -/
+theorem transition_le_of_weightedBound (S T : H →L[ℂ] H) (v : Lp H 2 μ) {a δ : ℝ} (hδ : 0 < δ) (χ : ℝ → ℝ)
     (smooth : ContDiff ℝ ∞ (fun x : Phys => χ ‖x‖)) {wide : ℝ → ℝ} {c B X : ℝ} (hB : 0 ≤ B)
     (hval : ∀ h, ‖S h‖^2 ≤ B * ‖T h‖^2)
     (hder : ∀ x j, |angularWeight a δ ‖x‖ * fderiv ℝ (fun z : Phys => χ ‖z‖) x (EuclideanSpace.single j 1)|
       ≤ c * |wide ‖x‖|)
-    (pay : Pays wide T v X) :
+    (pay : WeightedIntegralBound wide T v X) :
     radialTransitionCost (fun x => S (v x)) a δ χ ≤ (3*(c^2*B)) * X := by
   unfold radialTransitionCost
   have cB : 0 ≤ c^2*B := mul_nonneg (sq_nonneg c) hB
@@ -247,11 +225,12 @@ theorem transition_le_of_pays (S T : H →L[ℂ] H) (v : Lp H 2 μ) {a δ : ℝ}
     _ = _ := by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
 
 omit [CompleteSpace H] in
-/-- **Transverse cutoff.** Dominated y-cutoff derivatives are paid like the wider operator. -/
-theorem transverse_le_of_pays (der : Fin n → H →L[ℂ] H) (T : H →L[ℂ] H) (v : Lp H 2 μ)
+/-- The summed squared transverse cutoff derivatives are bounded by the
+weighted tail mass bound times the domination constant and the number of directions. -/
+theorem transverse_le_of_weightedBound (der : Fin n → H →L[ℂ] H) (T : H →L[ℂ] H) (v : Lp H 2 μ)
     (p : Phys → H) (hp : p =ᵐ[μ] ⇑v) {g wide : ℝ → ℝ} (hg : Measurable g)
     (cut : ∀ r, (g r)^2 ≤ (wide r)^2) {B X : ℝ} (hB : 0 ≤ B)
-    (pad : ∀ j f, ‖der j f‖^2 ≤ B * ‖T f‖^2) (pay : Pays wide T v X) :
+    (pad : ∀ j f, ‖der j f‖^2 ≤ B * ‖T f‖^2) (pay : WeightedIntegralBound wide T v X) :
     angularTransverseCost p g der ≤ ((n:ℝ)*B) * X := by
   unfold angularTransverseCost
   have each (j : Fin n) : (∫ x : Phys, ‖g ‖x‖ • der j (p x)‖^2) ≤ B * X := by
@@ -265,8 +244,8 @@ theorem transverse_le_of_pays (der : Fin n → H →L[ℂ] H) (T : H →L[ℂ] H
   calc _ ≤ ∑ _j : Fin n, B * X := Finset.sum_le_sum fun j _ => each j
     _ = _ := by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
 
-/-- **Lower modes.** The Taylor term of Lemma E at degree `k` is paid by the form energies of
-the sections at the lower degrees `d < k` with the same mask and cutoff. -/
+/-- The lower angular-degree Taylor contributions at degree `k` are bounded
+by the sum of section form energies at degrees `d < k`. -/
 theorem lower_le_formEnergy (G : AngularChartDomain F Q H n) (J : G.Mask) (u : Lp F 2 μ)
     (χ : ℝ → ℝ) (hχ : Measurable χ) {ε δ : ℝ} (hδ : 0 < δ) (k : ℕ)
     (D : ∀ d : Fin k, AngularEnergySection G.fibre d (angularExponent d ε) δ)
@@ -311,13 +290,13 @@ end costs
 section source
 open scoped InnerProductSpace
 
-/-- **Lemma E for an inhomogeneous row.** If the row of the column against every real test
-and every twice-masked spectator vector is a continuous antilinear functional `source` of the
-real product test, the energy section of the masked angular tail is bounded by `|source t|` at
-the squared localized test `t`, plus the costs of `angular_energy_of_row`. -/
+/-- **The angular energy bound for an inhomogeneous row.** If the row of the column against every
+real test and every twice-masked spectator vector is a continuous antilinear functional `source` of
+the real product test, the energy section of the masked angular tail is bounded by `|source t|` at
+the squared localized test `t`, plus the contributions of `angular_energy_of_row`. -/
 theorem angular_energy_of_row_source (k : ℕ) {a ε Zmax ζmax κmax σmax C₁ C₂ : ℝ}
     (ha : 0≤a) (hab : a<(k:ℝ)+1/2) (he : ε<1/4) (stage : k=0 ∨ a=angularExponent k ε)
-    (hZmax : 0≤Zmax) (hζmax : 0≤ζmax) (hκmax : 0≤κmax) (hσmax : 0≤σmax) (hc₁ : 0≤C₁) (hc₂ : 0≤C₂) :
+    (hκmax : 0≤κmax) (hσmax : 0≤σmax) (hc₁ : 0≤C₁) (hc₂ : 0≤C₂) :
     ∃ ρ C : ℝ, 0<ρ ∧ ρ≤1 ∧ 0≤C ∧
     ∀ {F Q H : Type*} [NormedAddCommGroup F] [InnerProductSpace ℂ F] [CompleteSpace F] [TopologicalSpace.SeparableSpace F]
       [NormedAddCommGroup Q] [InnerProductSpace ℂ Q] [CompleteSpace Q] [TopologicalSpace.SeparableSpace Q]
@@ -350,13 +329,13 @@ theorem angular_energy_of_row_source (k : ℕ) {a ε Zmax ζmax κmax σmax C₁
           angularTransverseCost (fun x => G.kinetic (v x)) g J.derivative + D.outerMass ρ +
           AngularChartDomain.Mask.ChartForm.lower (J:=J) k u χ ε δ) := by
   obtain ⟨ρ,C,hρ,hρ1,hC,est⟩ := angular_energy_of_masked_equation k ha hab he stage
-    hZmax hζmax hκmax hσmax hc₁ hc₂
+    hκmax hσmax hc₁ hc₂
   refine ⟨ρ,C,hρ,hρ1,hC,?_⟩
   intro F Q H _ _ _ _ _ _ _ _ _ _ _ _ n m Z ζ κ σ hZ zmax hζ vmax hκ kmax hσ smax G J vel U O openU openO OU
     radius hr ballO A F₀ same χ smooth compact vanishes diff u du weak source law δ hδ g v
   have smoothA := fun p q => A.continuous (G.spectator p) (G.spectator q)
-  obtain ⟨L,action⟩ := exists_angular_physical_action A.full openO.measurableSet smoothA
-    (C:=(‖A.frozen‖+C₁+C₂)*‖G.spectator‖^2) (by positivity) (A.full_cap hc₁ hc₂)
+  obtain ⟨L,action⟩ := exists_angular_action A.full openO.measurableSet smoothA
+    (C:=(‖A.held‖+C₁+C₂)*‖G.spectator‖^2) (by positivity) (A.full_cap hc₁ hc₂)
     G.kinetic G.dy vel.derivative u du weak Z ζ κ
   -- real scalar tests on `O`
   have real (φ : Phys → ℝ) (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (hO : tsupport φ⊆O)
@@ -376,14 +355,14 @@ theorem angular_energy_of_row_source (k : ℕ) {a ε Zmax ζmax κmax σmax C₁
       by_cases yes : x∈O
       · rw [same x yes]
       · simp [out yes]
-    have matchAction : angularPhysicalAction A.full G.kinetic G.dy vel.derivative u du Z ζ κ p=
-        angularPhysicalAction F₀.val G.kinetic G.dy vel.derivative u du Z ζ κ p := by
-      simp only [angularPhysicalAction,agree]
+    have matchAction : angularAction A.full G.kinetic G.dy vel.derivative u du Z ζ κ p=
+        angularAction F₀.val G.kinetic G.dy vel.derivative u du Z ζ κ p := by
+      simp only [angularAction,agree]
     rw [matchAction,← conormal_scalar_energy_eq openU F₀ G.kinetic G.dy vel.derivative u du weak Z ζ κ hs hc
       (hO.trans OU) (J.full (J.full f)),law φ hs hc (hO.trans OU) f]
   have eq (φ : Phys → ℂ) (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (hO : tsupport φ⊆O) (f : F) :
       let t := productChartTensor G.kinetic hs hc (J.full (J.full f))
-      angularPhysicalAction A.full G.kinetic G.dy vel.derivative u du Z ζ κ t=
+      angularAction A.full G.kinetic G.dy vel.derivative u du Z ζ κ t=
         source t := by
     intro t
     have val := productChartTensor_spec G.kinetic hs hc (J.full (J.full f))
@@ -397,12 +376,12 @@ theorem angular_energy_of_row_source (k : ℕ) {a ε Zmax ζmax κmax σmax C₁
   exact ⟨D,t,urep,chi,mask,form,trep,mem,bound⟩
 
 set_option maxHeartbeats 1600000 in
-/-- **Paid Lemma E with a source.** The source contributes at the squared localized
-test `t`. We also retain the outer mass at radius one and the transition cost for the
+/-- **The weighted angular energy bound with a source.** The source contributes at the squared
+localized test `t`. We also retain the outer mass at radius one and the transition cost for the
 centered word estimates. -/
 theorem angular_energy_paid_source_centered (k : ℕ) {a ε Zmax ζmax κmax σmax C₁ C₂ : ℝ}
     (ha : 0≤a) (hab : a<(k:ℝ)+1/2) (he : ε<1/4) (stage : k=0 ∨ a=angularExponent k ε)
-    (hZmax : 0≤Zmax) (hζmax : 0≤ζmax) (hκmax : 0≤κmax) (hσmax : 0≤σmax) (hc₁ : 0≤C₁) (hc₂ : 0≤C₂)
+    (hκmax : 0≤κmax) (hσmax : 0≤σmax) (hc₁ : 0≤C₁) (hc₂ : 0≤C₂)
     {B c : ℝ} (hB : 0≤B) :
     ∃ C : ℝ, 0≤C ∧
     ∀ {F Q H : Type*} [NormedAddCommGroup F] [InnerProductSpace ℂ F] [CompleteSpace F] [TopologicalSpace.SeparableSpace F]
@@ -425,7 +404,7 @@ theorem angular_energy_paid_source_centered (k : ℕ) {a ε Zmax ζmax κmax σm
             source (realChartTensor G.kinetic hs hc (J.full (J.full f)))) →
       ∀ {δ : ℝ}, 0<δ → δ≤1 →
       ∀ (T : H →L[ℂ] H) (ψ : ℝ → ℝ) {X : ℝ}, 0≤X →
-      Pays (fun r => ψ r*angularWeight a δ r) T (angularTail k (G.kinetic.compLp u)) X →
+      WeightedIntegralBound (fun r => ψ r*angularWeight a δ r) T (angularTail k (G.kinetic.compLp u)) X →
       (∀ r, |χ r|≤ψ r) → (∀ r, χ r≠0 → r≤1) →
       (∀ f, (∑ i, ‖A.derivative i f‖^2)≤B*‖T (G.embed f)‖^2) →
       (∀ j h, ‖J.derivative j h‖^2≤B*‖T h‖^2) → (∀ h, ‖J.value h‖^2≤B*‖T h‖^2) →
@@ -443,7 +422,7 @@ theorem angular_energy_paid_source_centered (k : ℕ) {a ε Zmax ζmax κmax σm
         D.outerMass 1+radialTransitionCost (fun x => D.J (angularTail k D.u x)) a δ D.χ ≤
           ((2:ℝ)^a*B+3*(c^2*B))*X ∧
         D.energy ≤ C*(((n:ℝ)+1)*X+∑ d, (Dl d).formEnergy) + C*|(source t).re| := by
-  obtain ⟨ρ,C,hρ,hρ1,hC,est⟩ := angular_energy_of_row_source k ha hab he stage hZmax hζmax hκmax hσmax hc₁ hc₂
+  obtain ⟨ρ,C,hρ,hρ1,hC,est⟩ := angular_energy_of_row_source k ha hab he stage hκmax hσmax hc₁ hc₂
   let fac := ((k:ℝ)+1/2)/((k:ℝ)+1/2-a)
   have hfac : 0≤fac := div_nonneg (by positivity) (by linarith)
   let K := B/2+fac*(3*(c^2*B))/2+B+(2:ℝ)^a*B+1
@@ -465,9 +444,9 @@ theorem angular_energy_paid_source_centered (k : ℕ) {a ε Zmax ζmax κmax σm
     rw [abs_mul, abs_of_nonneg w0]
     exact mul_le_mul (angularWeight_bounded ha hδ _) (by simpa [Real.norm_eq_abs] using hχb x)
       (abs_nonneg _) (by positivity)
-  have Lloss := loss_le_of_pays G J A k u hg hgb gcut T hB der pay
-  have payD : Pays (fun r => ψ r*angularWeight a δ r) T (angularTail k D.u) X := urep ▸ pay
-  have Ltrans := transition_le_of_pays D.J T (angularTail k D.u) hδ χ smooth (c:=c) hB
+  have Lloss := loss_le_of_weightedBound G J A k u hg hgb gcut T hB der pay
+  have payD : WeightedIntegralBound (fun r => ψ r*angularWeight a δ r) T (angularTail k D.u) X := urep ▸ pay
+  have Ltrans := transition_le_of_weightedBound D.J T (angularTail k D.u) hδ χ smooth (c:=c) hB
     (fun h => by rw [mask]; exact hval h)
     (fun x j => by
       have w0 := angularWeight_pos a hδ ‖x‖
@@ -476,9 +455,9 @@ theorem angular_energy_paid_source_centered (k : ℕ) {a ε Zmax ζmax κmax σm
       calc angularWeight a δ ‖x‖*|fderiv ℝ (fun z : Phys => χ ‖z‖) x (EuclideanSpace.single j 1)| ≤ angularWeight a δ ‖x‖*(c*ψ ‖x‖) := mul_le_mul_of_nonneg_left (hder x j) w0.le
         _ = _ := by ring)
     payD
-  have Ly := transverse_le_of_pays J.derivative T (angularTail k (G.kinetic.compLp u))
+  have Ly := transverse_le_of_weightedBound J.derivative T (angularTail k (G.kinetic.compLp u))
     (fun x => G.kinetic (v x)) (kinetic_tail_ae G k u).symm hg gcut hB pad pay
-  have outer := D.outerMass_le_of_pays T (K:=(2:ℝ)^a) (by positivity) hB
+  have outer := D.outerMass_le_of_weightedBound T (K:=(2:ℝ)^a) (by positivity) hB
     (fun h => by rw [mask]; exact hval h)
     (fun r hr0 => by rw [chi]; exact cut_sq_le_weighted cut supp ha hδ hδ1 r hr0) payD
   have Lout := outer ρ
@@ -537,4 +516,4 @@ theorem angular_energy_paid_source_centered (k : ℕ) {a ε Zmax ζmax κmax σm
 
 end source
 
-end ThermalCrystals.Ground.ColumnEngine
+end ThermalCrystals.Ground.ColumnRegularity

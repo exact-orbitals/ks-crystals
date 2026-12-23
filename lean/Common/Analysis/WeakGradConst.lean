@@ -1,22 +1,20 @@
-import Common.C2WeakGradient
+module
 
-/-! # Shared analysis lemmas: WeakGradConst
+public import Common.WeakGradient
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # Mollifiers that shrink to a point -/
 
 open MeasureTheory Filter Topology ContinuousLinearMap
 open scoped ContDiff InnerProductSpace Convolution
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace CoulombSystems
 
-open RealAnalysis.C2WeakGradient
+open RealAnalysis.WeakGradient
 
-/-- (1b) Mollifications converge to `f` almost everywhere along bumps whose outer radius tends
-to `0` with bounded ratio `rOut / rIn` (Lebesgue differentiation; Mathlib's
-`ContDiffBump.ae_convolution_tendsto_right_of_locallyIntegrable`). -/
+/-- Mollifications converge to `f` almost everywhere along bumps whose outer radius tends to `0`
+with bounded ratio `rOut / rIn` (Lebesgue differentiation). -/
 theorem ae_tendsto_bump_conv {φ : ℕ → ContDiffBump (0 : R3)} {K : ℝ}
     (hφ : Tendsto (fun k => (φ k).rOut) atTop (𝓝 0))
     (hK : ∀ k, (φ k).rOut ≤ K * (φ k).rIn) {f : R3 → ℝ} (hf : LocallyIntegrable f vol3) :

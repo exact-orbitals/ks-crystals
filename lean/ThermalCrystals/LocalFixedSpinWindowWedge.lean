@@ -1,12 +1,18 @@
-import ThermalCrystals.GibbsPreparedWedge
-import ThermalCrystals.LocalSpinTrialExterior
+module
 
-/-! # Full-sector extension of the sampled fixed-spin spatial determinant -/
-noncomputable section
+public import ThermalCrystals.GibbsInsideReplacement
+public import ThermalCrystals.LocalSpinTrialExterior
+
+/-! Replacing the electrons inside `U` by a determinant of orbitals supported in `U`. The
+determinant is given the spin count of the old inside electrons, and the state is antisymmetrized.
+The new state stays in every spin sector that contains the old one. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Finset
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 variable {N n m : ℕ}
 
+/-- The determinant with the symmetric spin function is continuous. -/
 theorem continuous_fixedSpinSlater (old : Fin n → Fin 2) (f : Fin n → C(Cell,ℝ)) :
     Continuous (fun z : SectorConfig n => (fixedSpinTrial old (boxSlater (fun i => f i)) z : ℂ)) := by
   have spin : Continuous (fun z : SectorConfig n => fun i => (z i).2) :=
@@ -19,9 +25,10 @@ theorem continuous_fixedSpinSlater (old : Fin n → Fin 2) (f : Fin n → C(Cell
   apply Continuous.matrix_det
   exact continuous_matrix fun i j => (f i).continuous.comp (continuous_fst.comp (continuous_apply j))
 
-/-- The sampled determinant restores the original interior spin population.
-The prepared ket is antisymmetric for any fermionic input, and also belongs
-to every fixed-spin sector of that input. -/
+/-- For almost every old configuration `y` of the inside electrons and all orthonormal orbitals
+supported in `U`, the antisymmetric extension lies in every spin sector that contains `v`. Its
+squared norm is that of `v(y, ·)` times the number of choices of inside labels, and with the given
+labels inside it is the product of the determinant and `v(y, ·)`. -/
 theorem fixedSpinSlater_chamber_wedge_sectors (S : Lattice) (e : Fin n ⊕ Fin m ≃ Fin N) (U : Set Cell)
     (hU : MeasurableSet U) (v : SpaceSpinL2 S N) (hv : v ∈ FermionSpace S N) :
     ∀ᵐ y ∂fermionConfigMeasure S n, ∀ (f : Fin n → C(Cell,ℝ)),
@@ -57,10 +64,7 @@ theorem fixedSpinSlater_chamber_wedge_sectors (S : Lattice) (e : Fin n ⊕ Fin m
       change (fixedSpinTrial old _ z : ℂ) = 0
       rw [fixedSpinTrial_sector old _ z h,Complex.ofReal_zero]
 
-/-- The full-space ket for each sampled determinant has the original spin
-sector, the exact chamber multiplicity in its norm, and the original
-conditional exterior on restriction. The conull set of old lists is uniform
-over every choice of supported orthonormal rows and hence over every mask. -/
+/-- The same statement for `v` in one spin sector. -/
 theorem fixedSpinSlater_chamber_wedge (S : Lattice) (e : Fin n ⊕ Fin m ≃ Fin N) (U : Set Cell)
     (hU : MeasurableSet U) {k : ℕ} (v : SpaceSpinL2 S N) (hv : v ∈ SpinSector S N k) :
     ∀ᵐ y ∂fermionConfigMeasure S n, ∀ (f : Fin n → C(Cell,ℝ)),
@@ -78,28 +82,27 @@ theorem fixedSpinSlater_chamber_wedge (S : Lattice) (e : Fin n ⊕ Fin m ≃ Fin
   obtain ⟨w, _, keep, rep, norm, recover⟩ := hy f hf supp
   exact ⟨w, keep k hv, rep, norm, recover⟩
 
-/-- The permitted input subspaces for interior preparation. The bare natural
-number here keeps compatibility with the original fixed-spin lemmas on the
-zero subspace when the prescribed spin population exceeds the particle count. -/
-def IsPreparationSector {S : Lattice} {N : ℕ} (V : Submodule ℂ (SpaceSpinL2 S N)) : Prop :=
+/-- The space of all antisymmetric functions, or one with a fixed number of electrons with spin
+up. -/
+def IsFermionOrSpinSector {S : Lattice} {N : ℕ} (V : Submodule ℂ (SpaceSpinL2 S N)) : Prop :=
   V = FermionSpace S N ∨ ∃ k : ℕ, V = SpinSector S N k
 
-theorem IsPreparationSector.isClosed {S : Lattice} {N : ℕ}
-    {V : Submodule ℂ (SpaceSpinL2 S N)} (h : IsPreparationSector V) :
+theorem IsFermionOrSpinSector.isClosed {S : Lattice} {N : ℕ}
+    {V : Submodule ℂ (SpaceSpinL2 S N)} (h : IsFermionOrSpinSector V) :
     IsClosed (V : Set (SpaceSpinL2 S N)) := by
   rcases h with rfl | ⟨k, rfl⟩
   · exact fermionSpace_isClosed _ _
   · exact spinSector_isClosed _ _ _
 
 theorem SpinTrace.isPreparationSector {N : ℕ} (s : SpinTrace N) (S : Lattice) :
-    IsPreparationSector (s.space S) := by
+    IsFermionOrSpinSector (s.space S) := by
   cases s with
   | full => exact Or.inl rfl
   | fixed k => exact Or.inr ⟨k.val,rfl⟩
 
-/-- Prepare in the requested sector while retaining mass and exterior readout. -/
+/-- The same statement for `v` in any of these spaces. -/
 theorem fixedSpinSlater_chamber_wedge_in (S : Lattice) (e : Fin n ⊕ Fin m ≃ Fin N) (U : Set Cell)
-    (hU : MeasurableSet U) {V : Submodule ℂ (SpaceSpinL2 S N)} (hV : IsPreparationSector V)
+    (hU : MeasurableSet U) {V : Submodule ℂ (SpaceSpinL2 S N)} (hV : IsFermionOrSpinSector V)
     (v : SpaceSpinL2 S N) (hv : v ∈ V) :
     ∀ᵐ y ∂fermionConfigMeasure S n, ∀ (f : Fin n → C(Cell,ℝ)),
       (∀ i j, (∫ θ, f i θ*f j θ ∂cellMeasure S)=if i=j then 1 else 0) →
@@ -118,4 +121,4 @@ theorem fixedSpinSlater_chamber_wedge_in (S : Lattice) (e : Fin n ⊕ Fin m ≃ 
     exact ⟨w, mem, rep, norm, recover⟩
   · exact fixedSpinSlater_chamber_wedge S e U hU v hv
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

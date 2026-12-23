@@ -1,14 +1,18 @@
-import ThermalCrystals.Ground.AxisBootstrapKernel
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapKernel
 
 /-! # The Euclidean chart Laplacian and the divergence of the radial test field -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 open scoped Topology ContDiff
 namespace ThermalCrystals.Ground.AxisBootstrap
 
+/-- Indices of the Euclidean coordinates in the two factors. -/
 abbrev Coord (d : ℕ) := Fin (2*d+3) ⊕ Fin 3
 
+/-- The coordinate unit vector in the joint chart. -/
 def axis {d : ℕ} (i : Coord d) : Chart d := match i with
   | .inl j => (EuclideanSpace.basisFun _ ℝ j,0)
   | .inr j => (0,EuclideanSpace.basisFun _ ℝ j)
@@ -17,6 +21,7 @@ def axis {d : ℕ} (i : Coord d) : Chart d := match i with
 def laplacian {d : ℕ} (f : Chart d → ℝ) (z : Chart d) :=
   ∑ i : Coord d, fderiv ℝ (fun x => fderiv ℝ f x (axis i)) z (axis i)
 
+/-- The continuous linear functional of pairing with a chart vector. -/
 def dotMap {d : ℕ} (v : Chart d) : Chart d →L[ℝ] ℝ :=
   (innerSL ℝ v.1).comp (ContinuousLinearMap.fst _ _ _) +
     (innerSL ℝ v.2).comp (ContinuousLinearMap.snd _ _ _)
@@ -36,6 +41,7 @@ theorem frame_expansion {d : ℕ} (z : Chart d) :
 theorem axis_dot_self {d : ℕ} (i : Coord d) : dot (axis i) (axis i) = 1 := by
   rcases i with i | i <;> simp [axis,dot]
 
+/-- The radial test potential satisfies the divergence identity for the normalized kernel. -/
 theorem laplacian_potential {d : ℕ} (z : Chart d) :
     laplacian (potential d) z = -(dimension d:ℝ)*kernel d z - fderiv ℝ (kernel d) z z := by
   have hk := ((kernel_smooth d).differentiable (by simp)).differentiableAt (x := z)

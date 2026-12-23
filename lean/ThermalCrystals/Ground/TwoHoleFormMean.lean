@@ -1,16 +1,16 @@
-import ThermalCrystals.Ground.TwoHoleRadialFubini
+module
 
-/-! # Exact radial means of the physical two-hole quadratic form -/
+public import ThermalCrystals.Ground.TwoHoleRadialFubini
 
-noncomputable section
+/-! # Exact radial means of the two-hole quadratic form -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ENNReal
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private green_mean_plus green_mean_minus pole_correction_mean from ThermalCrystals.Ground.TwoHoleRadialMean
-open private integrable_moving_tag from ThermalCrystals.Ground.TwoHoleRadialFubini
+open Interacting
 
-private theorem radial_form_fubini {X : Type*} [MeasurableSpace X] {μ : Measure X} [IsFiniteMeasure μ]
+theorem radial_form_fubini {X : Type*} [MeasurableSpace X] {μ : Measure X} [IsFiniteMeasure μ]
     {ν : Measure Phys} [IsProbabilityMeasure ν] {P : X × Phys → ℝ} {B : X → ℝ} (K m : ℝ)
     (hP : Integrable P (μ.prod ν)) (hB : Integrable B μ)
     (h : ∀ᵐ p ∂μ, (∫ t, P (p,t) ∂ν) = B p-m) :
@@ -23,12 +23,11 @@ private theorem radial_form_fubini {X : Type*} [MeasurableSpace X] {μ : Measure
   ring
 
 namespace GroundCell
-open private regular_shift_left regular_shift_right from ThermalCrystals.Ground.TwoHoleRadialMean
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl)
 local notation "S" => Λ.supercell l hl
 
 /-- The complete column form inherits the single-tag radial mean on the exterior.
-Absolute joint integrability comes from the physical Green kernel and the column mass. -/
+Absolute joint integrability comes from the Green kernel and the column mass. -/
 theorem twoHoleRegularForm_radial_left {n : ℕ} (hN : M.q*l^3=n+2)
     (g : GreenLocalRepresentative S E.cell.green) {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ)
     (c R : Cell) (x y : Phys) (v : ColumnSpace' S n)
@@ -36,8 +35,8 @@ theorem twoHoleRegularForm_radial_left {n : ℕ} (hN : M.q*l^3=n+2)
     (he : ∀ᵐ p ∂twoHoleColumnMeasure v, ∀ i, TorusDistGe S r ((p.2.2.2 i).1-(c+greenProjection S x)))
     (hn : ∀ j t, nucleusCell M l hl j t ≠ c → TorusDistGe S r ((c+greenProjection S x)-nucleusCell M l hl j t))
     (hp : TorusDistGe S r ((R+greenProjection S y)-(c+greenProjection S x)))
-    (hbase : Integrable (fun p : ColumnIndex' n => E.twoHoleRegularPotential hN g c R
-      (twoHoleSiteCharge M l hl c) (twoHoleSiteCharge M l hl R) x y p.2.2.2 * ‖v p‖^2) (columnMeasure' S n)) :
+    (hbase : Integrable (fun p : TwoColumnIndex n => E.twoHoleRegularPotential hN g c R
+      (twoHoleSiteCharge M l hl c) (twoHoleSiteCharge M l hl R) x y p.2.2.2 * ‖v p‖^2) (twoTagColumnMeasure S n)) :
     let F (a b : Phys) := E.twoHoleRegularForm hN g c R (twoHoleSiteCharge M l hl c) (twoHoleSiteCharge M l hl R) a b v
     Integrable (fun t => F (x+t) y) (twoHoleRadialLaw ρ) ∧
     (∫ t, F (x+t) y ∂twoHoleRadialLaw ρ) = F x y-(pointShortMass ρ/(S).vol)*‖v‖^2 := by
@@ -47,12 +46,12 @@ theorem twoHoleRegularForm_radial_left {n : ℕ} (hN : M.q*l^3=n+2)
   let X := c+greenProjection S x
   let Y := R+greenProjection S y
   let Z := twoHoleSiteCharge M l hl c
-  let Q (p : ColumnIndex' n) := p.2.2.2
-  let V (a b : Phys) (p : ColumnIndex' n) := E.twoHoleRegularPotential hN g c R
+  let Q (p : TwoColumnIndex n) := p.2.2.2
+  let V (a b : Phys) (p : TwoColumnIndex n) := E.twoHoleRegularPotential hN g c R
     (twoHoleSiteCharge M l hl c) (twoHoleSiteCharge M l hl R) a b (Q p)
-  let P (p : ColumnIndex' n × Phys) := V (x+p.2) y p.1
-  let W (p : ColumnIndex' n) := twoHoleTaggedPotential M l hl g.value (Q p)
-  let A (p : ColumnIndex' n) := V x y p-g.value (Y-X)-W p X-Z*twoHolePoleCorrection g x
+  let P (p : TwoColumnIndex n × Phys) := V (x+p.2) y p.1
+  let W (p : TwoColumnIndex n) := twoHoleTaggedPotential M l hl g.value (Q p)
+  let A (p : TwoColumnIndex n) := V x y p-g.value (Y-X)-W p X-Z*twoHolePoleCorrection g x
   let B (t : Phys) := g.value ((Y-X) - greenProjection S t)
   let C (t : Phys) := Z*twoHolePoleCorrection g (x+t)
   have hQ : Measurable Q := measurable_snd.comp (measurable_snd.comp measurable_snd)
@@ -75,7 +74,7 @@ theorem twoHoleRegularForm_radial_left {n : ℕ} (hN : M.q*l^3=n+2)
   simpa only [integral_twoHoleColumnMeasure, μ,P,V,Q,twoHoleRegularForm] using h
 
 /-- The complete column form inherits the single-tag radial mean on the exterior.
-Absolute joint integrability comes from the physical Green kernel and the column mass. -/
+Absolute joint integrability comes from the Green kernel and the column mass. -/
 theorem twoHoleRegularForm_radial_right {n : ℕ} (hN : M.q*l^3=n+2)
     (g : GreenLocalRepresentative S E.cell.green) {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ)
     (c R : Cell) (x y : Phys) (v : ColumnSpace' S n)
@@ -83,8 +82,8 @@ theorem twoHoleRegularForm_radial_right {n : ℕ} (hN : M.q*l^3=n+2)
     (he : ∀ᵐ p ∂twoHoleColumnMeasure v, ∀ i, TorusDistGe S r ((p.2.2.2 i).1-(R+greenProjection S y)))
     (hn : ∀ j t, nucleusCell M l hl j t ≠ R → TorusDistGe S r ((R+greenProjection S y)-nucleusCell M l hl j t))
     (hp : TorusDistGe S r ((R+greenProjection S y)-(c+greenProjection S x)))
-    (hbase : Integrable (fun p : ColumnIndex' n => E.twoHoleRegularPotential hN g c R
-      (twoHoleSiteCharge M l hl c) (twoHoleSiteCharge M l hl R) x y p.2.2.2 * ‖v p‖^2) (columnMeasure' S n)) :
+    (hbase : Integrable (fun p : TwoColumnIndex n => E.twoHoleRegularPotential hN g c R
+      (twoHoleSiteCharge M l hl c) (twoHoleSiteCharge M l hl R) x y p.2.2.2 * ‖v p‖^2) (twoTagColumnMeasure S n)) :
     let F (a b : Phys) := E.twoHoleRegularForm hN g c R (twoHoleSiteCharge M l hl c) (twoHoleSiteCharge M l hl R) a b v
     Integrable (fun t => F x (y+t)) (twoHoleRadialLaw ρ) ∧
     (∫ t, F x (y+t) ∂twoHoleRadialLaw ρ) = F x y-(pointShortMass ρ/(S).vol)*‖v‖^2 := by
@@ -94,12 +93,12 @@ theorem twoHoleRegularForm_radial_right {n : ℕ} (hN : M.q*l^3=n+2)
   let X := c+greenProjection S x
   let Y := R+greenProjection S y
   let Z := twoHoleSiteCharge M l hl R
-  let Q (p : ColumnIndex' n) := p.2.2.2
-  let V (a b : Phys) (p : ColumnIndex' n) := E.twoHoleRegularPotential hN g c R
+  let Q (p : TwoColumnIndex n) := p.2.2.2
+  let V (a b : Phys) (p : TwoColumnIndex n) := E.twoHoleRegularPotential hN g c R
     (twoHoleSiteCharge M l hl c) (twoHoleSiteCharge M l hl R) a b (Q p)
-  let P (p : ColumnIndex' n × Phys) := V x (y+p.2) p.1
-  let W (p : ColumnIndex' n) := twoHoleTaggedPotential M l hl g.value (Q p)
-  let A (p : ColumnIndex' n) := V x y p-g.value (Y-X)-W p Y-Z*twoHolePoleCorrection g y
+  let P (p : TwoColumnIndex n × Phys) := V x (y+p.2) p.1
+  let W (p : TwoColumnIndex n) := twoHoleTaggedPotential M l hl g.value (Q p)
+  let A (p : TwoColumnIndex n) := V x y p-g.value (Y-X)-W p Y-Z*twoHolePoleCorrection g y
   let B (t : Phys) := g.value ((Y-X) + greenProjection S t)
   let C (t : Phys) := Z*twoHolePoleCorrection g (y+t)
   have hQ : Measurable Q := measurable_snd.comp (measurable_snd.comp measurable_snd)

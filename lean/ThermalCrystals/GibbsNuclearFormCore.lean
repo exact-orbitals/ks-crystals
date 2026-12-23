@@ -1,15 +1,19 @@
-import ThermalCrystals.SectorKinetic
-import ThermalCrystals.Uniqueness.Fatou
+module
 
-/-! Transfer of nonnegative short-range form bounds from finite physical-sector Fourier trials. -/
-noncomputable section
+public import ThermalCrystals.SectorKinetic
+public import ThermalCrystals.Uniqueness.Fatou
+
+/-! A form bound for a nonnegative potential extends from trigonometric polynomials to all of
+`H¹`. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Filter Topology
 open scoped ComplexConjugate
 
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-/-- The diagonal kinetic energies of the symmetric Fourier cutoffs converge
-with the actual lattice symbol and all spin configurations. -/
+/-- The kinetic energies of the Fourier truncations of an `H¹` function converge to its kinetic
+energy. -/
 theorem sectorKin_truncate_diag_tendsto (S : Lattice) {N : ℕ} (u : SpaceSpinL2 S N)
     (hu : sectorMemH1 S u) :
     Tendsto (fun k => (sectorKin S (sectorTruncate S k u) (sectorTruncate S k u)).re) atTop
@@ -28,9 +32,8 @@ theorem sectorKin_truncate_diag_tendsto (S : Lattice) {N : ℕ} (u : SpaceSpinL2
     (sectorKin_summable S hu hu s).hasSum.comp (sectorCutoff_tendsto N))
   exact Complex.continuous_re.continuousAt.tendsto.comp h
 
-/-- A nonnegative potential may be singular on collisions. A form estimate
-and integrability on finite Fourier cutoffs imply both conclusions on the
-physical H¹ vector with exactly the same constants. -/
+/-- If `∫ W |v|² ≤ a T(v) + b ‖v‖²` for every Fourier truncation `v` of `u ∈ H¹`, where `W ≥ 0`,
+then the same bound holds for `u`. -/
 theorem sector_nonneg_form_of_cutoffs (S : Lattice) {N : ℕ} (u : SpaceSpinL2 S N)
     (hu : sectorMemH1 S u) (W : SectorConfig N → ℝ) (hW : ∀ x, 0 ≤ W x) (a b : ℝ)
     (core : ∀ k, let v := sectorTruncate S k u
@@ -59,4 +62,4 @@ theorem sector_nonneg_form_of_cutoffs (S : Lattice) {N : ℕ} (u : SpaceSpinL2 S
     · exact fun k => (core (σ k)).2.trans (hk₀ (k+k₀) (by omega)).le
   exact ⟨(approx 1 zero_lt_one).1, le_of_forall_pos_le_add fun δ hδ => (approx δ hδ).2⟩
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

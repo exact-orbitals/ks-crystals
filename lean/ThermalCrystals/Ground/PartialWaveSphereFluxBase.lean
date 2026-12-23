@@ -1,9 +1,12 @@
-import ThermalCrystals.Ground.PartialWaveLift
-import ThermalCrystals.Ground.RadialHardy
+module
+
+public import ThermalCrystals.Ground.PartialWaveLift
+public import ThermalCrystals.Ground.RadialHardy
+public import ThermalCrystals.Ground.MixedSobolevPointValue
 
 /-! # Radial scalar tests in the lifted Euclidean space -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 open scoped ContDiff InnerProductSpace
 
@@ -11,13 +14,13 @@ namespace ThermalCrystals.Ground
 
 theorem contDiff_flux_radial_test (d : ℕ) {η : ℝ → ℝ} (hη : ContDiff ℝ ∞ η)
     (hs : tsupport η ⊆ Ioi 0) :
-    ContDiff ℝ ∞ fun x : PartialWaveSpace d => η ‖x‖ := by
+    ContDiff ℝ ∞ fun x : MixedSobolev.PartialWaveSpace d => η ‖x‖ := by
   refine contDiff_iff_contDiffAt.2 fun x => ?_
   by_cases hx : x = 0
   · subst x
     have h0 : (0 : ℝ) ∉ tsupport η := fun h => (lt_irrefl (0 : ℝ)) (hs h)
     have he := continuous_norm.continuousAt.preimage_mem_nhds
-      ((isClosed_tsupport η).isOpen_compl.mem_nhds (show ‖(0 : PartialWaveSpace d)‖ ∈ _ by simpa using h0))
+      ((isClosed_tsupport η).isOpen_compl.mem_nhds (show ‖(0 : MixedSobolev.PartialWaveSpace d)‖ ∈ _ by simpa using h0))
     apply (contDiffAt_const (c := (0 : ℝ))).congr_of_eventuallyEq
     filter_upwards [he] with x hx
     exact image_eq_zero_of_notMem_tsupport hx
@@ -25,22 +28,22 @@ theorem contDiff_flux_radial_test (d : ℕ) {η : ℝ → ℝ} (hη : ContDiff �
 
 /-- The derivative of a radial test on a positive-radius ray. -/
 theorem fderiv_flux_radial_test (d : ℕ) {η : ℝ → ℝ} (hη : ContDiff ℝ ∞ η)
-    (v : PartialWaveSpace d) {r : ℝ} (hr : 0 < r) (u : sphere (0 : PartialWaveSpace d) 1) :
-    fderiv ℝ (fun x : PartialWaveSpace d => η ‖x‖) (r • (u : PartialWaveSpace d)) v =
-      deriv η r * inner ℝ v (u : PartialWaveSpace d) := by
-  let x := r • (u : PartialWaveSpace d)
+    (v : MixedSobolev.PartialWaveSpace d) {r : ℝ} (hr : 0 < r) (u : sphere (0 : MixedSobolev.PartialWaveSpace d) 1) :
+    fderiv ℝ (fun x : MixedSobolev.PartialWaveSpace d => η ‖x‖) (r • (u : MixedSobolev.PartialWaveSpace d)) v =
+      deriv η r * inner ℝ v (u : MixedSobolev.PartialWaveSpace d) := by
+  let x := r • (u : MixedSobolev.PartialWaveSpace d)
   have hn : ‖x‖ = r := by simp [x, norm_smul, abs_of_pos hr]
   have hn' : 0 < ‖x‖ := hn.symm ▸ hr
   have h := (hasStrictFDerivAt_norm_sq x).hasFDerivAt.sqrt (by positivity)
-  have hfun : (fun y : PartialWaveSpace d => √(‖y‖ ^ 2)) = fun y => ‖y‖ :=
+  have hfun : (fun y : MixedSobolev.PartialWaveSpace d => √(‖y‖ ^ 2)) = fun y => ‖y‖ :=
     funext fun y => Real.sqrt_sq (norm_nonneg y)
   rw [hfun] at h
   have hh := ((hη.differentiable (by simp) ‖x‖).hasDerivAt.comp_hasFDerivAt x h).fderiv
-  change fderiv ℝ (η ∘ (fun z : PartialWaveSpace d => ‖z‖)) x v = _
+  change fderiv ℝ (η ∘ (fun z : MixedSobolev.PartialWaveSpace d => ‖z‖)) x v = _
   rw [hh]
   simp only [smul_apply, smul_eq_mul, add_apply, innerSL_apply_apply,
     hn, Real.sqrt_sq hr.le, two_nsmul]
-  rw [show x = r • (u : PartialWaveSpace d) from rfl, real_inner_smul_left, real_inner_comm (u : PartialWaveSpace d) v]
+  rw [show x = r • (u : MixedSobolev.PartialWaveSpace d) from rfl, real_inner_smul_left, real_inner_comm (u : MixedSobolev.PartialWaveSpace d) v]
   field_simp
   ring
 

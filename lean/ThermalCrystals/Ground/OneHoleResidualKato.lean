@@ -1,19 +1,22 @@
-import ThermalCrystals.Ground.TransportColumnBase
-import ThermalCrystals.GibbsNonvacuity.KatoResolvent
-import ThermalCrystals.GibbsNonvacuity.TagEstimate
+module
 
-/-! # Relative bound for the frozen one-hole spectator potential -/
+public import ThermalCrystals.Ground.ColumnTransport
+public import ThermalCrystals.GibbsNonvacuity.KatoResolvent
+public import ThermalCrystals.GibbsNonvacuity.TagEstimate
 
-noncomputable section
+/-! # Relative bound for the potential with one electron held -/
+
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Set
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary Transport GibbsNonvacuity
-open private qmp_eval_sub qmp_pair_diff from ThermalCrystals.Ground.EmptyShellGreen
+open Interacting Transport GibbsNonvacuity
 
+/-- Infinitesimal relative boundedness of potential multiplication with respect to the sector
+kinetic operator. -/
 private def SmallKineticBound (S : Lattice) {n : ℕ} (V : ConfigPot n) : Prop :=
   ∀ η > (0 : ℝ), ∃ B ≥ (0 : ℝ),
     ∀ (u : SpaceSpinL2 S n) (hu : sectorMemH2 S u),
@@ -192,7 +195,7 @@ private theorem smallKineticBound_pair {S : Lattice} {n : ℕ} {G : Cell → ℝ
   exact (smallKineticBound_tag i (fun q => (q j).1)
     (measurable_fst.comp (measurable_pi_apply j))
     (fun q θ => by rw [Function.update_of_ne hj.ne]) (evenGreen_measurable hG) hG'2).congr
-      ((qmp_pair_diff S i j hj.ne).ae_eq_comp (evenGreen_ae hG))
+      ((quasiMeasurePreserving_pair_difference S i j hj.ne).ae_eq_comp (evenGreen_ae hG))
 
 private theorem smallKineticBound_holeCoulomb {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     {G : Cell → ℝ} (hG : IsPeriodicGreen (Λ.supercell l hl) G) (z : Cell) :
@@ -220,9 +223,9 @@ private theorem smallKineticBound_holeCoulomb {Λ : Lattice} {M : NeutralMotif �
     holeCoulomb, spectatorCoulomb, P, N, T]
   ring
 
-/-- In a fixed cell the exact frozen hole potential is infinitesimally kinetic-bounded,
-so it supplies the quarter Kato bound of the spectator graph. -/
-theorem oneHoleFrozenPotential_kato {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
+/-- In a fixed cell the potential with one electron held is relatively bounded with respect to the
+kinetic operator with coefficient one quarter. -/
+theorem oneHoleHeldPotential_kato {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl) (z : Cell) :
     Nonempty (KatoQuarter (Λ.supercell l hl) (spectators M l) (holeCoulomb M l hl E.cell.green z)) := by
   have hV := smallKineticBound_holeCoulomb (M := M) E.cell.green_eq z

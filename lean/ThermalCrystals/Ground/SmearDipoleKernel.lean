@@ -1,27 +1,30 @@
-import ThermalCrystals.Ground.SmearKernel
-import ThermalCrystals.GreenSmearing
-import ThermalCrystals.NewtonShellLaw
+module
+
+public import ThermalCrystals.Ground.SmearKernel
+public import ThermalCrystals.GreenSmearing
+public import ThermalCrystals.NewtonShellLaw
+public import ThermalCrystals.EuclideanCalculus
 
 /-!
 # Dipole kernel of an annular smear
 
-Euclidean kernel facts for the smear lemma (kernel part). For a radial annular smear `η`
-the dipole kernel `D_η(x, w) = -x·w/|w|³ - ∫ η(y) (3 x·y/|y|²) / |w + y| dy` is computed in closed
-form (dipole shell law), and the radial primitive `Θ = smearTheta η` is shown to be a smooth
-radial probability whose kernel has derivative `D_η`.
+For a radial annular smear `η` the dipole kernel
+`D_η(x, w) = -x·w/|w|³ - ∫ η(y) (3 x·y/|y|²) / |w + y| dy` is computed in closed form (dipole shell
+law), and the radial primitive `Θ = smearTheta η` is shown to be a smooth radial probability whose
+kernel has derivative `D_η`.
 
 Main statements:
 
 * `integral_dipole_shell`: for `AnnularSmear η ρ₁ ρ₂` and `w ≠ 0`,
   `∫ η(y) (3 x·y/|y|²) / |w + y| dy = -(x·w) ∫ η(y)/max(|w|,|y|)³ dy`.
 * `exists_smoothAnnularSmear`: a smooth radial annular smear exists for `0 < ρ₁ < ρ₂`.
-* `greenSmear_smearTheta` (T1): `GreenSmear ρ₂ Θ` for a smooth annular smear.
-* `hasFDerivAt_smearTheta` (T2): `∇Θ(y) = -3 η(y) y/|y|²` at every `y`.
-* `smearKernel_smearTheta_fderiv` (T3): for `w ≠ 0`, the kernel `K_Θ` is differentiable at `w`
-  with derivative `x ↦ D_η(x, w)` (explicit form: `hasFDerivAt_smearKernel_smearTheta`).
+* `greenSmear_smearTheta`: `GreenSmear ρ₂ Θ` for a smooth annular smear.
+* `hasFDerivAt_smearTheta`: `∇Θ(y) = -3 η(y) y/|y|²` at every `y`.
+* `hasFDerivAt_smearKernel_smearTheta`, `fderiv_smearKernel_smearTheta_apply`: for `w ≠ 0`, the
+  kernel `K_Θ` is differentiable at `w` with derivative `x ↦ D_η(x, w)`.
 * `smearKernel_smearTheta_eq_zero`: `K_Θ = 0` for `ρ₂ ≤ |w|`.
 
-Route. The dipole shell law splits `x = (x·w/|w|²) w + u` with `u ⊥ w`. The `u` part vanishes by
+Proof. The dipole shell law splits `x = (x·w/|w|²) w + u` with `u ⊥ w`. The `u` part vanishes by
 the reflection in the plane orthogonal to `u`. The `w` part uses `2 w·y = |w + y|² - |w|² - |y|²`,
 the shell mean of the distance (`integral_shell_distance`) and Newton's theorem. For `Θ`, polar
 coordinates give `Θ(y) = 3 ∫_{|y|}^{ρ₂} η̃(σ)/σ dσ` with `η̃` the radial profile; the integrand
@@ -29,27 +32,24 @@ vanishes near `0`, so `Θ` is smooth. Fubini gives the enclosed mass of `Θ`, an
 with `hasDerivAt_shell_potential` gives the gradient of `K_Θ`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric Filter Topology
 open scoped ENNReal InnerProductSpace ContDiff
 
 namespace ThermalCrystals.Ground
 
-open private integrableOn_inv_norm_ball from
-  ThermalCrystals.Ground.SmearKernel
-
 /-! ## Definitions and short facts -/
 
 /-- A smooth radial probability density supported in the annulus `ρ₁ ≤ ‖y‖ < ρ₂`, with
 `0 < ρ₁ < ρ₂`: smooth, radial, nonnegative and of mass one (`GreenSmear ρ₂ η`), and annular
-(`AnnularSmear η ρ₁ ρ₂`). This is the smear of (S2). -/
+(`AnnularSmear η ρ₁ ρ₂`). This is the smear of `tagged_dipole`. -/
 structure SmoothAnnularSmear (η : Phys → ℝ) (ρ₁ ρ₂ : ℝ) : Prop where
   green : GreenSmear ρ₂ η
   annular : AnnularSmear η ρ₁ ρ₂
   lt : ρ₁ < ρ₂
 
-/-- The library's short kernel of a point charge is the smear kernel `K_η`. -/
+/-- The short kernel of a point charge is the smear kernel `K_η`. -/
 theorem pointShort_eq_smearKernel (η : Phys → ℝ) : pointShort η = smearKernel η := by
   funext y
   unfold pointShort smearKernel greenBareCoulomb
@@ -63,18 +63,18 @@ theorem pointShort_eq_smearKernel (η : Phys → ℝ) : pointShort η = smearKer
 def smearInvCubeMoment (η : Phys → ℝ) : ℝ := ∫ z, η z / ‖z‖ ^ 3
 
 /-- The radial primitive `Θ(y) = ∫_{|y|}^∞ 3 η̃(σ)/σ dσ`, written without the radial
-profile: `Θ(y) = (3/4π) ∫_{|z| ≥ |y|} η(z)/|z|³ dz`. It is needed only inside the proof of
-(S2); no statement below mentions it. -/
+profile: `Θ(y) = (3/4π) ∫_{|z| ≥ |y|} η(z)/|z|³ dz`. It is used in the
+proof of `tagged_dipole`. -/
 def smearTheta (η : Phys → ℝ) (y : Phys) : ℝ :=
   (3 / (4 * Real.pi)) * ∫ z in {z : Phys | ‖y‖ ≤ ‖z‖}, η z / ‖z‖ ^ 3
 
-/-- The signed smear `p_x(y) = η(y) (1 + 3 x·y/|y|²)`. -/
-def smearPacket (η : Phys → ℝ) (x y : Phys) : ℝ := η y * (1 + 3 * ⟪x, y⟫_ℝ / ‖y‖ ^ 2)
+/-- The smear with a dipole part, `p_x(y) = η(y) (1 + 3 x·y/|y|²)`. -/
+def dipoleSmear (η : Phys → ℝ) (x y : Phys) : ℝ := η y * (1 + 3 * ⟪x, y⟫_ℝ / ‖y‖ ^ 2)
 
 /-- `p_x ≥ η/2` for `6|x| ≤ ρ₁`. -/
-theorem smearPacket_ge {η : Phys → ℝ} {ρ₁ ρ₂ : ℝ} (h : AnnularSmear η ρ₁ ρ₂) {x : Phys}
-    (hx : 6 * ‖x‖ ≤ ρ₁) (y : Phys) : η y / 2 ≤ smearPacket η x y := by
-  unfold smearPacket
+theorem dipoleSmear_ge {η : Phys → ℝ} {ρ₁ ρ₂ : ℝ} (h : AnnularSmear η ρ₁ ρ₂) {x : Phys}
+    (hx : 6 * ‖x‖ ≤ ρ₁) (y : Phys) : η y / 2 ≤ dipoleSmear η x y := by
+  unfold dipoleSmear
   by_cases hy : η y = 0
   · simp [hy]
   · have hρ := (h.support y hy).1
@@ -96,7 +96,7 @@ The second term is `x·∇(Θ ∗ 1/|·|)(w)` because `∇Θ(y) = -3 η(y) y/|y|
 def smearDipole (η : Phys → ℝ) (x w : Phys) : ℝ :=
   -⟪x, w⟫_ℝ / ‖w‖ ^ 3 - ∫ y, η y * (3 * ⟪x, y⟫_ℝ / ‖y‖ ^ 2) / ‖w + y‖
 
-/-- The pole of the receiver inequality (R′):
+/-- The Coulomb pole with its dipole part inside the ball of radius `ρ`:
 `1_{|w| < ρ} (1/|w| - x·w/|w|³)`, with `w` = tag minus spectator. -/
 def dipolePole (ρ : ℝ) (x w : Phys) : ℝ :=
   if ‖w‖ < ρ then 1 / ‖w‖ - ⟪x, w⟫_ℝ / ‖w‖ ^ 3 else 0
@@ -104,13 +104,6 @@ def dipolePole (ρ : ℝ) (x w : Phys) : ℝ :=
 /-! ## Integrability helpers -/
 
 variable {η : Phys → ℝ} {ρ₁ ρ₂ : ℝ}
-
-/-- An annular smear is integrable (it has mass one). -/
-theorem AnnularSmear.integrable (h : AnnularSmear η ρ₁ ρ₂) : Integrable η := by
-  by_contra hni
-  have hmass := h.mass
-  rw [integral_undef hni] at hmass
-  exact zero_ne_one hmass
 
 /-- `η · c` is integrable when `c` is measurable and bounded on the annulus. -/
 private theorem integrable_smear_mul (h : AnnularSmear η ρ₁ ρ₂) {c : Phys → ℝ}
@@ -514,7 +507,7 @@ theorem smearDipole_eq_shell (h : AnnularSmear η ρ₁ ρ₂) (x : Phys) {w : P
   rw [smearDipole, integral_dipole_shell h hw x]
   ring
 
-/-! ## The kernel facts of `smearDipole_statement` -/
+/-! ## Facts about the kernel -/
 
 /-- On and outside the outer sphere the shell integral is `1/‖w‖³`. -/
 private theorem shell_cube_outer (h : AnnularSmear η ρ₁ ρ₂) {w : Phys} (hw : ρ₂ ≤ ‖w‖) :
@@ -608,7 +601,7 @@ theorem smearDipole_neg (h : AnnularSmear η ρ₁ ρ₂) (x w : Phys) :
 
 /-! ## Existence of a smooth annular smear -/
 
-/-- **Existence of the smear** (`exists_smoothAnnularSmear_statement`): a smooth radial
+/-- **Existence of the smear**: a smooth radial
 bump of mass one in the annulus `ρ₁ < ‖y‖ < ρ₂`. It is a bump in the squared radius, normalized. -/
 theorem exists_smoothAnnularSmear (ρ₁ ρ₂ : ℝ) (h₁ : 0 < ρ₁) (h₁₂ : ρ₁ < ρ₂) :
     ∃ η : Phys → ℝ, SmoothAnnularSmear η ρ₁ ρ₂ := by
@@ -638,7 +631,6 @@ theorem exists_smoothAnnularSmear (ρ₁ ρ₂ : ℝ) (h₁ : 0 < ρ₁) (h₁�
   have hψ_compact : HasCompactSupport ψ :=
     HasCompactSupport.of_support_subset_isCompact (isCompact_closedBall 0 ρ₂)
       (fun y hy => mem_closedBall_zero_iff.mpr (hψ_supp y hy).2.le)
-  have hψ_int : Integrable ψ := hψ_cont.integrable_of_hasCompactSupport hψ_compact
   -- a point where `ψ = 1`
   set e₀ : Phys := EuclideanSpace.single (0 : Fin 3) (1 : ℝ)
   have he₀ : ‖e₀‖ = 1 := by simp [e₀]
@@ -665,7 +657,6 @@ theorem exists_smoothAnnularSmear (ρ₁ ρ₂ : ℝ) (h₁ : 0 < ρ₁) (h₁�
         radial := fun x y hxy => by simp only [hψ_rad x y hxy]
         nonneg := fun x => div_nonneg (hψ_nn x) hZ.le
         support_ball := fun y hy => mem_ball_zero_iff.mpr (hsupp' y hy).2
-        integrable := hψ_int.div_const Z
         mass_one := hmass }
   · exact
       { pos := h₁
@@ -846,24 +837,9 @@ theorem contDiff_smearTheta (h : SmoothAnnularSmear η ρ₁ ρ₂) : ContDiff �
   · rw [hfun]
     exact (contDiff_thetaRadial h).contDiffAt.comp y (contDiffAt_norm ℝ hy)
 
-/-! ## The gradient of `Θ` (T2) -/
+/-! ## The gradient of `Θ` -/
 
-/-- The derivative of the Euclidean norm off the origin. -/
-private theorem hasFDerivAt_norm_phys {y : Phys} (hy : y ≠ 0) :
-    HasFDerivAt (fun y : Phys => ‖y‖) (‖y‖⁻¹ • innerSL ℝ y) y := by
-  have hs := (hasStrictFDerivAt_norm_sq y).hasFDerivAt.sqrt
-    (pow_ne_zero 2 (norm_ne_zero_iff.mpr hy))
-  have hfun : (fun x : Phys => √(‖x‖ ^ 2)) = fun x => ‖x‖ :=
-    funext fun x => Real.sqrt_sq (norm_nonneg x)
-  rw [hfun, Real.sqrt_sq (norm_nonneg y)] at hs
-  convert hs using 1
-  have hy' : ‖y‖ ≠ 0 := norm_ne_zero_iff.mpr hy
-  ext v
-  simp only [smul_apply, innerSL_apply_apply, smul_eq_mul, nsmul_eq_mul,
-    Nat.cast_ofNat]
-  field_simp
-
-/-- **(T2)** The gradient of `Θ`: at every `y`, `Θ` has derivative
+/-- The gradient of `Θ`: at every `y`, `Θ` has derivative
 `v ↦ -3 η(y) ⟪y, v⟫/‖y‖²` (which is `0` at the origin, where `Θ` is locally constant). -/
 theorem hasFDerivAt_smearTheta (h : SmoothAnnularSmear η ρ₁ ρ₂) (y : Phys) :
     HasFDerivAt (smearTheta η) ((-3 * η y / ‖y‖ ^ 2) • innerSL ℝ y) y := by
@@ -877,7 +853,7 @@ theorem hasFDerivAt_smearTheta (h : SmoothAnnularSmear η ρ₁ ρ₂) (y : Phys
     exact (hasFDerivAt_const _ _).congr_of_eventuallyEq hev
   · have hfun : smearTheta η = fun y => thetaRadial η ρ₂ ‖y‖ :=
       funext (smearTheta_eq_radial h.annular)
-    have hc := (hasDerivAt_thetaRadial h ‖y‖).comp_hasFDerivAt y (hasFDerivAt_norm_phys hy)
+    have hc := (hasDerivAt_thetaRadial h ‖y‖).comp_hasFDerivAt y (hasFDerivAt_euclidean_norm hy)
     rw [hfun]
     refine hc.congr_fderiv ?_
     have hy' : ‖y‖ ≠ 0 := norm_ne_zero_iff.mpr hy
@@ -885,14 +861,14 @@ theorem hasFDerivAt_smearTheta (h : SmoothAnnularSmear η ρ₁ ρ₂) (y : Phys
     congr 1
     field_simp
 
-/-- **(T2)**, applied: `DΘ(y) v = -3 η(y) ⟪y, v⟫/‖y‖²`. -/
+/-- `DΘ(y) v = -3 η(y) ⟪y, v⟫/‖y‖²`. -/
 theorem fderiv_smearTheta_apply (h : SmoothAnnularSmear η ρ₁ ρ₂) (y v : Phys) :
     fderiv ℝ (smearTheta η) y v = -3 * η y * ⟪y, v⟫_ℝ / ‖y‖ ^ 2 := by
   rw [(hasFDerivAt_smearTheta h y).fderiv, smul_apply, innerSL_apply_apply,
     smul_eq_mul]
   ring
 
-/-! ## The enclosed mass of `Θ`, and `Θ` is a `GreenSmear` (T1) -/
+/-! ## The enclosed mass of `Θ`, and `Θ` is a `GreenSmear` -/
 
 /-- The volume of a closed ball of `ℝ³`. -/
 private theorem volume_real_closedBall {r : ℝ} (hr : 0 ≤ r) :
@@ -1012,7 +988,7 @@ theorem support_smearTheta_subset (h : SmoothAnnularSmear η ρ₁ ρ₂) :
     Function.support (smearTheta η) ⊆ ball 0 ρ₂ := fun _ hy =>
   mem_ball_zero_iff.mpr (lt_of_not_ge fun hge => hy (smearTheta_eq_zero h hge))
 
-/-- **(T1)** `Θ` is a smooth radial probability supported in the ball of radius `ρ₂`. -/
+/-- `Θ` is a smooth radial probability supported in the ball of radius `ρ₂`. -/
 theorem greenSmear_smearTheta (h : SmoothAnnularSmear η ρ₁ ρ₂) :
     GreenSmear ρ₂ (smearTheta η) where
   radius_pos := h.annular.pos.trans h.lt
@@ -1020,20 +996,17 @@ theorem greenSmear_smearTheta (h : SmoothAnnularSmear η ρ₁ ρ₂) :
   radial := smearTheta_radial η
   nonneg := smearTheta_nonneg h.annular
   support_ball := support_smearTheta_subset h
-  integrable := (contDiff_smearTheta h).continuous.integrable_of_hasCompactSupport
-    (HasCompactSupport.of_support_subset_isCompact (isCompact_closedBall 0 ρ₂)
-      ((support_smearTheta_subset h).trans ball_subset_closedBall))
   mass_one := integral_smearTheta h
 
-/-! ## The kernel of `Θ` (T3) -/
+/-! ## The kernel of `Θ` -/
 
 /-- The kernel of `Θ` vanishes on and outside the sphere of radius `ρ₂`. -/
 theorem smearKernel_smearTheta_eq_zero (h : SmoothAnnularSmear η ρ₁ ρ₂) {w : Phys}
     (hw : ρ₂ ≤ ‖w‖) : smearKernel (smearTheta η) w = 0 := by
   rw [← pointShort_eq_smearKernel]
-  exact pointShort_zero_outside newtonEnclosedMassLaw (greenSmear_smearTheta h) hw
+  exact pointShort_zero_outside (greenSmear_smearTheta h) hw
 
-/-- **(T3)** For `w ≠ 0` the kernel `K_Θ = 1/‖·‖ - Θ ∗ 1/‖·‖` has derivative
+/-- For `w ≠ 0` the kernel `K_Θ = 1/‖·‖ - Θ ∗ 1/‖·‖` has derivative
 `(-1/‖w‖³ + ∫ η(y)/max(‖w‖, ‖y‖)³ dy) ⟪w, ·⟫` at `w`. Applied to `x` this is `D_η(x, w)`
 (`fderiv_smearKernel_smearTheta_apply`). -/
 theorem hasFDerivAt_smearKernel_smearTheta (h : SmoothAnnularSmear η ρ₁ ρ₂) {w : Phys}
@@ -1050,27 +1023,18 @@ theorem hasFDerivAt_smearKernel_smearTheta (h : SmoothAnnularSmear η ρ₁ ρ�
     rfl
   have hPd : HasDerivAt P (-(greenEnclosedMass (smearTheta η) ‖w‖) / ‖w‖ ^ 2) ‖w‖ :=
     NewtonShell.hasDerivAt_shell_potential hΘ.smooth.continuous hΘ.nonneg hΘ.integrable hs
-  have hc := ((hasDerivAt_inv hs.ne').sub hPd).comp_hasFDerivAt w (hasFDerivAt_norm_phys hw)
+  have hc := ((hasDerivAt_inv hs.ne').sub hPd).comp_hasFDerivAt w (hasFDerivAt_euclidean_norm hw)
   refine (hc.congr_of_eventuallyEq hev).congr_fderiv ?_
   rw [smul_smul, greenEnclosedMass_smearTheta h.annular hs]
   congr 1
   field_simp
   ring
 
-/-- **(T3)**, applied: `DK_Θ(w) x = D_η(x, w)` for `w ≠ 0`. -/
+/-- `DK_Θ(w) x = D_η(x, w)` for `w ≠ 0`. -/
 theorem fderiv_smearKernel_smearTheta_apply (h : SmoothAnnularSmear η ρ₁ ρ₂) {w : Phys}
     (hw : w ≠ 0) (x : Phys) :
     fderiv ℝ (smearKernel (smearTheta η)) w x = smearDipole η x w := by
   rw [(hasFDerivAt_smearKernel_smearTheta h hw).fderiv, smul_apply, innerSL_apply_apply,
     smul_eq_mul, smearDipole_eq_shell h.annular x hw, real_inner_comm]
-
-/-- **(T3)** The dipole kernel is the directional derivative of the kernel of `Θ`: for `w ≠ 0`,
-`K_Θ` is differentiable at `w` and its derivative in the direction `x` is `D_η(x, w)`. -/
-theorem smearKernel_smearTheta_fderiv (h : SmoothAnnularSmear η ρ₁ ρ₂) {w : Phys}
-    (hw : w ≠ 0) :
-    DifferentiableAt ℝ (smearKernel (smearTheta η)) w ∧
-      ∀ x, fderiv ℝ (smearKernel (smearTheta η)) w x = smearDipole η x w :=
-  ⟨(hasFDerivAt_smearKernel_smearTheta h hw).differentiableAt,
-    fderiv_smearKernel_smearTheta_apply h hw⟩
 
 end ThermalCrystals.Ground

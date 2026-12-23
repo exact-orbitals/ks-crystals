@@ -1,6 +1,8 @@
-import ThermalCrystals.Ground.TaggedColumn
-import Mathlib.MeasureTheory.Function.Holder
-import Mathlib.Analysis.InnerProductSpace.Adjoint
+module
+
+public import ThermalCrystals.Ground.TaggedColumn
+public import Mathlib.MeasureTheory.Function.Holder
+public import Mathlib.Analysis.InnerProductSpace.Adjoint
 
 /-!
 # The one-hole spectator mask
@@ -11,7 +13,7 @@ the quotient metric on the torus, so no further unfolding of the periodic distan
 `oneHoleMask` is the corresponding bounded multiplication operator on the tagged column fibre.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function
 open scoped ENNReal ComplexConjugate InnerProductSpace

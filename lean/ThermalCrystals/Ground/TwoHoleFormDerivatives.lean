@@ -1,14 +1,15 @@
-import ThermalCrystals.Ground.TwoHoleFormComparison
-import ThermalCrystals.Ground.TwoHoleKernelDerivatives
+module
 
-/-! # Uniform all-order position derivatives of the native two-hole exterior form -/
+public import ThermalCrystals.Ground.TwoHoleFormComparison
+public import ThermalCrystals.Ground.TwoHoleKernelDerivatives
 
-noncomputable section
+/-! Uniform all-order position derivatives of the two-hole exterior form. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ContDiff
 namespace ThermalCrystals.Ground
-open PhysicalBoundary PhysicalSpectator
-open private greenProjection_openQuotient from ThermalCrystals.GreenLocalRepresentative
+open Interacting Spectator
 namespace GroundCell
 
 set_option maxHeartbeats 1200000 in
@@ -26,8 +27,8 @@ private theorem measurable_cut_harmonic {Λ : Lattice} {M : NeutralMotif Λ} {l 
     by_cases he : z=0
     · simp [P,he]
     · simpa only [P,he,↓reduceIte] using (twoHolePoleCorrection_offSite g (mem_ball_zero_iff.mpr (hz.trans_le ha)) he).symm
-  let T := (Phys × Phys) × ColumnIndex' n
-  let V (w : T) := twoHoleFrozenCoulomb M l hl hN g.value (c+greenProjection S w.1.1) (R+greenProjection S w.1.2) w.2.2.2.2 +
+  let T := (Phys × Phys) × TwoColumnIndex n
+  let V (w : T) := twoHoleCoulombPotential M l hl hN g.value (c+greenProjection S w.1.1) (R+greenProjection S w.1.2) w.2.2.2.2 +
     Z*P w.1.1 + ζ*P w.1.2 - E.groundEnergy
   let πm := (greenProjection_openQuotient S).continuous.measurable
   have hX : Measurable (fun w : T => (c+greenProjection S w.1.1, (0:Fin 2))) :=
@@ -36,7 +37,7 @@ private theorem measurable_cut_harmonic {Λ : Lattice} {M : NeutralMotif Λ} {l 
     ((πm.comp (measurable_snd.comp measurable_fst)).const_add R).prodMk measurable_const
   have hQ : Measurable (fun w : T => w.2.2.2.2) := measurable_snd.comp (measurable_snd.comp (measurable_snd.comp measurable_snd))
   have hmG := measurable_of_continuousOn_compl_singleton 0 g.continuous
-  have hA := (coulomb_measurable_of M l hl hmG).comp ((twoTagJoin hN).measurable.comp ((hX.prodMk hY).prodMk hQ))
+  have hA := (GibbsNonvacuity.coulomb_measurable M l hl hmG).comp ((twoTagJoin hN).measurable.comp ((hX.prodMk hY).prodMk hQ))
   have hV : Measurable V := ((hA.add ((hmP.comp (measurable_fst.comp measurable_fst)).const_mul Z)).add
     ((hmP.comp (measurable_snd.comp measurable_fst)).const_mul ζ)).sub_const _
   let F (z : Phys × Phys) := twoHoleKineticForm v + (∫ p, V (z,p) ∂twoHoleColumnMeasure v) + C*‖v‖^2 +

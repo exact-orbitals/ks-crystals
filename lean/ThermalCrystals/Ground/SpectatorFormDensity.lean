@@ -1,46 +1,47 @@
-import ThermalCrystals.Ground.SpectatorFormDensityHardy
-import ThermalCrystals.SharedCountCalibratedForm
-import ThermalCrystals.GibbsNuclearFormCore
+module
+
+public import ThermalCrystals.Ground.SpectatorFormDensityHardy
+public import ThermalCrystals.CountCalibratedForm
+public import ThermalCrystals.GibbsNuclearFormCore
+public import ThermalCrystals.L2Norm
 
 /-!
-# The spectator form on the form domain (density step)
+# The spectator form on the form domain
 
-The empty-shell form bound is proved on the operator domain of the spectator form: column
-vectors whose slices are antisymmetric vectors of the `H²` graph domain. The transported vectors
-of the next step are only in the form domain (`H¹` slices). This file carries a lower bound
-`-C · countForm U ≤ spectatorForm z` from the operator domain to the form domain, and proves the
-variational principle of the full sector on `H¹` vectors.
+A lower bound `-C · countForm U ≤ spectatorForm z` that holds for column vectors with
+antisymmetric slices in `H²` holds, by density, on the form domain, where the slices are only in
+`H¹`. The variational principle of the full sector holds on `H¹` in the same way.
 
 * `GroundCell.sectorForm_lower_of_graph` (sector density): a lower bound
-  `-C ∫ (1 + N_U)² |w|² ≤ Re ⟪w, K w⟫ + ∫ U_z |w|² - E₀ ‖w‖²` for every antisymmetric `w` of the
-  `H²` graph domain holds for every antisymmetric `w ∈ H¹`, with `Re sectorKin(w, w)` in place of
-  `Re ⟪w, K w⟫`. No hypothesis on the receiver `z` and no integrability hypothesis is needed.
+  `-C ∫ (1 + N_U)² |w|² ≤ Re ⟪w, K w⟫ + ∫ U_z |w|² - E₀ ‖w‖²` for every antisymmetric `w`
+  in `H²` holds for every antisymmetric `w ∈ H¹`, with `Re sectorKin(w, w)` in place of
+  `Re ⟪w, K w⟫`, for every tag position `z`.
 * `GroundCell.spectatorForm_lower_of_sector_form`: the column lift of the same sector hypothesis
   on `SpectatorFormDomain`.
 * `GroundCell.sector_lower_of_spectatorForm_lower`: a bound on the operator domain of the column
   space gives the sector hypothesis, by testing it on columns with one nonzero slice.
-* `GroundCell.spectatorForm_lower_form_of_operator`: a bound on the operator domain of the column
+* `GroundCell.spectatorForm_lower_of_operatorDomain`: a bound on the operator domain of the column
   space holds on the form domain.
 * `GroundCell.variational_lower_form`: `E₀ ‖Φ‖² ≤ Re sectorKin(Φ, Φ) + ∫ V |Φ|²` for every
   antisymmetric `Φ ∈ H¹` of the full sector. `GroundCell.integrable_abs_coulomb_of_memH1` gives
   the integrability of `|V| |Φ|²` used there.
 
 Proof of the density step. The Fourier truncations `w_k = sectorTruncate S k w` are antisymmetric
-trigonometric polynomials, so they are in the graph domain. They converge to `w` in `L²` and in
+trigonometric polynomials, so they are in `H²`. They converge to `w` in `L²` and in
 the kinetic form. The count weight is bounded and the tagged potential is form-bounded by the
 kinetic form (`GroundCell.taggedCoulomb_form_bound`), so both weighted integrals of `|w - w_k|²`
 tend to zero, and then the weighted integrals of `|w_k|²` converge to those of `|w|²`
 (`tendsto_integral_weight_of_abs`).
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter Topology
 open scoped ENNReal ComplexConjugate InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 /-! ## Fourier truncations -/
 
@@ -55,14 +56,6 @@ private theorem sectorTruncate_mem_fermion (k : ℕ) {f : SpaceSpinL2 S N}
   refine (mem_fermionSpace _).mpr fun σ => ?_
   rw [sectorTruncate_perm, (mem_fermionSpace _).mp hf σ]
   simp [sectorTruncate, sectorCoeff, inner_smul_right, Finset.smul_sum, smul_smul]
-
-/-- A Fourier truncation is in the `H²` graph domain: it has finitely many Fourier modes. -/
-private theorem sectorTruncate_memH2 (k : ℕ) (f : SpaceSpinL2 S N) :
-    sectorMemH2 S (sectorTruncate S k f) := by
-  classical
-  intro s
-  exact summable_of_ne_finset_zero (s := sectorCutoff N k) fun m hm => by
-    simp [sectorCoeff_truncate, hm]
 
 /-- The Fourier coefficients of the remainder of a truncation. -/
 private theorem sectorCoeff_sub_truncate (k : ℕ) (f : SpaceSpinL2 S N) (s : SectorSpin N)
@@ -227,30 +220,30 @@ private theorem tendsto_weight_truncate {V : SectorConfig N → ℝ}
 
 /-- The count weight is bounded, so it is form-bounded with no kinetic part. -/
 private theorem countWeight_form {U : Set Cell} (hU : MeasurableSet U) (u : SpaceSpinL2 S N) :
-    Integrable (fun x => |(1 + taggedCount U x) ^ 2| * ‖u x‖ ^ 2) (fermionConfigMeasure S N) ∧
-    (∫ x, |(1 + taggedCount U x) ^ 2| * ‖u x‖ ^ 2 ∂fermionConfigMeasure S N) ≤
+    Integrable (fun x => |(1 + electronCount U x) ^ 2| * ‖u x‖ ^ 2) (fermionConfigMeasure S N) ∧
+    (∫ x, |(1 + electronCount U x) ^ 2| * ‖u x‖ ^ 2 ∂fermionConfigMeasure S N) ≤
       0 * (sectorKin S u u).re + (1 + (N : ℝ)) ^ 2 * ‖u‖ ^ 2 := by
   classical
-  have e : ∀ x : SectorConfig N, |(1 + taggedCount U x) ^ 2| = (1 + taggedCount U x) ^ 2 :=
+  have e : ∀ x : SectorConfig N, |(1 + electronCount U x) ^ 2| = (1 + electronCount U x) ^ 2 :=
     fun x => abs_of_nonneg (sq_nonneg _)
   simp only [e]
   refine ⟨integrable_countWeight_slice hU u, ?_⟩
-  have hb : ∀ x : SectorConfig N, (1 + taggedCount U x) ^ 2 ≤ (1 + (N : ℝ)) ^ 2 := by
+  have hb : ∀ x : SectorConfig N, (1 + electronCount U x) ^ 2 ≤ (1 + (N : ℝ)) ^ 2 := by
     intro x
-    have h0 : 0 ≤ taggedCount U x := by
-      unfold taggedCount regionTagCount
+    have h0 : 0 ≤ electronCount U x := by
+      unfold electronCount
       exact Nat.cast_nonneg _
-    have h1 : taggedCount U x ≤ N := by
-      unfold taggedCount regionTagCount
+    have h1 : electronCount U x ≤ N := by
+      unfold electronCount
       exact_mod_cast (Finset.card_filter_le _ _).trans_eq (Fintype.card_fin N)
     exact pow_le_pow_left₀ (by linarith) (by linarith) 2
-  calc (∫ x, (1 + taggedCount U x) ^ 2 * ‖u x‖ ^ 2 ∂fermionConfigMeasure S N)
+  calc (∫ x, (1 + electronCount U x) ^ 2 * ‖u x‖ ^ 2 ∂fermionConfigMeasure S N)
       ≤ ∫ x, (1 + (N : ℝ)) ^ 2 * ‖u x‖ ^ 2 ∂fermionConfigMeasure S N :=
         integral_mono (integrable_countWeight_slice hU u)
-          ((L2_integrable_norm_sq u).const_mul _)
+          ((integrable_norm_sq_Lp u).const_mul _)
           fun x => mul_le_mul_of_nonneg_right (hb x) (sq_nonneg _)
     _ = 0 * (sectorKin S u u).re + (1 + (N : ℝ)) ^ 2 * ‖u‖ ^ 2 := by
-        rw [integral_const_mul, L2_integral_norm_sq, zero_mul, zero_add]
+        rw [integral_const_mul, integral_norm_sq_Lp, zero_mul, zero_add]
 
 end TruncationLimit
 
@@ -260,18 +253,9 @@ section SingleSlice
 
 variable {S : Lattice} {N : ℕ}
 
-private theorem lintegral_columnMeasure_slices {f : ColumnIndex N → ℝ≥0∞} (hf : Measurable f) :
-    ∫⁻ p, f p ∂columnMeasure S N =
-      ∑' k, ∑ σ : Fin 2, ∫⁻ q, f (k, σ, q) ∂fermionConfigMeasure S N := by
-  rw [lintegral_prod _ hf.aemeasurable, lintegral_count]
-  refine tsum_congr fun k => ?_
-  have hk : Measurable fun z : Fin 2 × (Fin N → Cell × Fin 2) => f (k, z) :=
-    hf.comp measurable_prodMk_left
-  rw [lintegral_prod _ hk.aemeasurable, lintegral_count, tsum_fintype]
-
 /-- The function on the column index that is `w` on the slice `(0, 0)` and zero on all other
 slices. -/
-private def singleSliceFun (w : SpaceSpinL2 S N) (p : ColumnIndex N) : ℂ :=
+def singleSliceFun (w : SpaceSpinL2 S N) (p : ColumnIndex N) : ℂ :=
   if p.1 = 0 ∧ p.2.1 = 0 then w p.2.2 else 0
 
 private theorem measurableSet_slice :
@@ -285,10 +269,10 @@ private theorem singleSliceFun_measurable (w : SpaceSpinL2 S N) :
     ((Lp.stronglyMeasurable w).measurable.comp (measurable_snd.comp measurable_snd))
     measurable_const
 
-private theorem singleSliceFun_memLp (w : SpaceSpinL2 S N) :
+theorem singleSliceFun_memLp (w : SpaceSpinL2 S N) :
     MemLp (singleSliceFun w) 2 (columnMeasure S N) := by
   refine (memLp_two_iff_lintegral (singleSliceFun_measurable w).aestronglyMeasurable).2 ?_
-  rw [lintegral_columnMeasure_slices ((singleSliceFun_measurable w).eNorm.pow_const 2),
+  rw [lintegral_columnMeasure ((singleSliceFun_measurable w).eNorm.pow_const 2),
     tsum_eq_single 0 fun k hk => by simp [singleSliceFun, hk]]
   simp only [singleSliceFun, Fin.sum_univ_two, true_and, ite_true, Fin.isValue, one_ne_zero,
     ite_false, eNorm_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow,
@@ -296,7 +280,7 @@ private theorem singleSliceFun_memLp (w : SpaceSpinL2 S N) :
   exact (memLp_two_iff_lintegral (Lp.aestronglyMeasurable w)).1 (Lp.memLp w)
 
 /-- The column vector whose slice `(0, 0)` is `w` and whose other slices vanish. -/
-private def singleSliceColumn (w : SpaceSpinL2 S N) : ColumnSpace S N :=
+def singleSliceColumn (w : SpaceSpinL2 S N) : ColumnSpace S N :=
   (singleSliceFun_memLp w).toLp _
 
 private theorem singleSliceColumn_ae (w : SpaceSpinL2 S N) :
@@ -317,7 +301,7 @@ private theorem columnSlice_single (w : SpaceSpinL2 S N) (k : ℕ) (σ : Fin 2) 
     simp [singleSliceFun, hc]
 
 /-- A sum over the slices of a single-slice column has one term. -/
-private theorem hasSum_singleSlice (w : SpaceSpinL2 S N) (I : SpaceSpinL2 S N → ℝ)
+theorem hasSum_singleSlice (w : SpaceSpinL2 S N) (I : SpaceSpinL2 S N → ℝ)
     (h0 : I 0 = 0) :
     HasSum (fun k => ∑ σ : Fin 2, I (columnSlice (singleSliceColumn w) k σ)) (I w) := by
   have hf : ∀ k : ℕ, k ≠ 0 → (∑ σ : Fin 2, I (columnSlice (singleSliceColumn w) k σ)) = 0 :=
@@ -358,10 +342,10 @@ private theorem sectorMemH2_zero : sectorMemH2 S (0 : SpaceSpinL2 S N) := by
   simp only [sectorCoeff, inner_zero_right, norm_zero]
   simp
 
-private theorem sectorKin_zero : sectorKin S (0 : SpaceSpinL2 S N) 0 = 0 := by
+theorem sectorKin_zero_vector : sectorKin S (0 : SpaceSpinL2 S N) 0 = 0 := by
   simp [sectorKin, sectorCoeff]
 
-private theorem integral_weight_zero (W : (Fin N → Cell × Fin 2) → ℝ) :
+theorem integral_weight_mul_zero_vector (W : (Fin N → Cell × Fin 2) → ℝ) :
     ∫ q, W q * ‖(0 : SpaceSpinL2 S N) q‖ ^ 2 ∂fermionConfigMeasure S N = 0 := by
   refine integral_eq_zero_of_ae ?_
   filter_upwards [Lp.coeFn_zero ℂ 2 (fermionConfigMeasure S N)] with q hq
@@ -382,20 +366,20 @@ local notation "n" => spectators M l
 local notation "NN" => M.q * l ^ 3
 
 /-- **Sector density.** If the sector form with the tag at `z` is bounded below by
-`-C ∫ (1 + N_U)² |w|²` for every antisymmetric spectator vector `w` of the `H²` graph domain, the
+`-C ∫ (1 + N_U)² |w|²` for every antisymmetric spectator vector `w` of `H²`, the
 same bound holds for every antisymmetric `w` of the `H¹` form domain, with the kinetic form
-`Re sectorKin(w, w)` in place of `Re ⟪w, K w⟫`. The receiver `z` is arbitrary and no
+`Re sectorKin(w, w)` in place of `Re ⟪w, K w⟫`. The tag position `z` is arbitrary and no
 integrability hypothesis is needed: on `H¹` the Coulomb integrand is integrable
 (`GroundCell.integrable_taggedCoulomb_of_memH1`). -/
 theorem GroundCell.sectorForm_lower_of_graph (E : GroundCell M l hl) (z : Cell) {U : Set Cell}
     (hU : MeasurableSet U) {C : ℝ}
     (h : ∀ (w : SpaceSpinL2 S n), w ∈ FermionSpace S n → ∀ hw : sectorMemH2 S w,
-      -C * ∫ q, (1 + taggedCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
+      -C * ∫ q, (1 + electronCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
         (inner ℂ w (sectorKinOp S w hw)).re +
           (∫ q, coulomb M l hl E.cell.green (tagJoin hN ((z, 0), q)) * ‖w q‖ ^ 2
             ∂fermionConfigMeasure S n) - E.groundEnergy * ‖w‖ ^ 2)
     (w : SpaceSpinL2 S n) (hw : w ∈ FermionSpace S n) (h1 : sectorMemH1 S w) :
-    -C * ∫ q, (1 + taggedCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
+    -C * ∫ q, (1 + electronCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
       (sectorKin S w w).re +
         (∫ q, coulomb M l hl E.cell.green (tagJoin hN ((z, 0), q)) * ‖w q‖ ^ 2
           ∂fermionConfigMeasure S n) - E.groundEnergy * ‖w‖ ^ 2 := by
@@ -403,24 +387,24 @@ theorem GroundCell.sectorForm_lower_of_graph (E : GroundCell M l hl) (z : Cell) 
   have lT := sectorKin_truncate_diag_tendsto S w h1
   have lV := tendsto_weight_truncate (E.taggedCoulomb_aestronglyMeasurable z) ha hab h1
   have lN := tendsto_weight_truncate
-    (((measurable_taggedCount (N := n) hU).const_add 1).pow_const 2).aestronglyMeasurable
+    (((measurable_electronCount (N := n) hU).const_add 1).pow_const 2).aestronglyMeasurable
     le_rfl (fun u _ => countWeight_form hU u) h1
   have lm : Tendsto (fun k => ‖sectorTruncate S k w‖ ^ 2) atTop (𝓝 (‖w‖ ^ 2)) :=
     (sectorTruncate_tendsto_L2 S w).norm.pow 2
   refine le_of_tendsto_of_tendsto' (lN.const_mul (-C))
     ((lT.add lV).sub (lm.const_mul E.groundEnergy)) fun k => ?_
-  have hk := h _ (sectorTruncate_mem_fermion k hw) (sectorTruncate_memH2 k w)
+  have hk := h _ (sectorTruncate_mem_fermion k hw) (sectorTruncate_memH2 S k w)
   rwa [← re_sectorKin_eq] at hk
 
 /-- **Column lift of a sector form bound, on the form domain.** A lower bound
 `-C ∫ (1 + N_U)² |w|²` for the sector form of every antisymmetric spectator vector `w` of the
-`H²` graph domain gives `-C · countForm U v ≤ spectatorForm z v` for every column vector of the
+`H²` gives `-C · countForm U v ≤ spectatorForm z v` for every column vector of the
 form domain. -/
 theorem GroundCell.spectatorForm_lower_of_sector_form (E : GroundCell M l hl) {z : Cell}
     {v : ColumnSpace S n} (hv : SpectatorFormDomain E z v) {U : Set Cell}
     (hU : MeasurableSet U) {C : ℝ}
     (h : ∀ (w : SpaceSpinL2 S n), w ∈ FermionSpace S n → ∀ hw : sectorMemH2 S w,
-      -C * ∫ q, (1 + taggedCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
+      -C * ∫ q, (1 + electronCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
         (inner ℂ w (sectorKinOp S w hw)).re +
           (∫ q, coulomb M l hl E.cell.green (tagJoin hN ((z, 0), q)) * ‖w q‖ ^ 2
             ∂fermionConfigMeasure S n) - E.groundEnergy * ‖w‖ ^ 2) :
@@ -432,9 +416,9 @@ theorem GroundCell.spectatorForm_lower_of_sector_form (E : GroundCell M l hl) {z
   exact Finset.sum_le_sum fun σ _ =>
     E.sectorForm_lower_of_graph z hU h _ (hv.fermion k σ) (hv.memH1 k σ)
 
-/-- A column with the single nonzero slice `w`, antisymmetric in the `H²` graph domain, is in the
-operator domain at every receiver. -/
-private theorem GroundCell.singleSlice_operatorDomain (E : GroundCell M l hl) (z : Cell)
+/-- A column with the single nonzero slice `w`, antisymmetric in `H²`, is in the
+operator domain at every tag position. -/
+theorem GroundCell.singleSlice_operatorDomain (E : GroundCell M l hl) (z : Cell)
     {w : SpaceSpinL2 S n} (hw : w ∈ FermionSpace S n) (h2 : sectorMemH2 S w) :
     SpectatorOperatorDomain E z (singleSliceColumn w) := by
   have hg : Integrable (fun q => coulomb M l hl E.cell.green (tagJoin hN ((z, 0), q)) *
@@ -461,7 +445,7 @@ private theorem GroundCell.singleSlice_operatorDomain (E : GroundCell M l hl) (z
         · exact sectorMemH2_zero.memH1
       kin_summable := summable_of_ne_finset_zero (s := {0}) fun k hk => by
         have hk0 : k ≠ 0 := by simpa using hk
-        simp [columnSlice_single, hk0, sectorKin_zero]
+        simp [columnSlice_single, hk0, sectorKin_zero_vector]
       coulomb_integrable := hC
       memH2 := fun k σ => by
         rw [columnSlice_single]
@@ -471,24 +455,24 @@ private theorem GroundCell.singleSlice_operatorDomain (E : GroundCell M l hl) (z
 
 /-- **From the column space to the sector.** A lower bound `-C · countForm U v ≤ spectatorForm z v`
 on the operator domain of the column space gives the sector bound for every antisymmetric
-spectator vector `w` of the `H²` graph domain: test it on the column whose only nonzero slice is
+spectator vector `w` of `H²`: test it on the column whose only nonzero slice is
 `w`. This is the converse of `GroundCell.spectatorForm_lower_of_sector`. -/
 theorem GroundCell.sector_lower_of_spectatorForm_lower (E : GroundCell M l hl) {z : Cell}
     {U : Set Cell} (hU : MeasurableSet U) {C : ℝ}
     (h : ∀ v : ColumnSpace S n, SpectatorOperatorDomain E z v →
       -C * countForm U v ≤ E.spectatorForm z v)
     (w : SpaceSpinL2 S n) (hw : w ∈ FermionSpace S n) (h2 : sectorMemH2 S w) :
-    -C * ∫ q, (1 + taggedCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
+    -C * ∫ q, (1 + electronCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n ≤
       (inner ℂ w (sectorKinOp S w h2)).re +
         (∫ q, coulomb M l hl E.cell.green (tagJoin hN ((z, 0), q)) * ‖w q‖ ^ 2
           ∂fermionConfigMeasure S n) - E.groundEnergy * ‖w‖ ^ 2 := by
   have hv := E.singleSlice_operatorDomain z hw h2
   have hcount : countForm U (singleSliceColumn w) =
-      ∫ q, (1 + taggedCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n :=
+      ∫ q, (1 + electronCount U q) ^ 2 * ‖w q‖ ^ 2 ∂fermionConfigMeasure S n :=
     ((hasSum_countForm hU (singleSliceColumn w)).unique
       (hasSum_singleSlice w
-        (fun u => ∫ q, (1 + taggedCount U q) ^ 2 * ‖u q‖ ^ 2 ∂fermionConfigMeasure S n)
-        (integral_weight_zero _)))
+        (fun u => ∫ q, (1 + electronCount U q) ^ 2 * ‖u q‖ ^ 2 ∂fermionConfigMeasure S n)
+        (integral_weight_mul_zero_vector _)))
   have hform : E.spectatorForm z (singleSliceColumn w) =
       (sectorKin S w w).re +
         (∫ q, coulomb M l hl E.cell.green (tagJoin hN ((z, 0), q)) * ‖w q‖ ^ 2
@@ -502,7 +486,7 @@ theorem GroundCell.sector_lower_of_spectatorForm_lower (E : GroundCell M l hl) {
             (∫ q, coulomb M l hl E.cell.green (tagJoin hN ((z, 0), q)) *
               ‖(0 : SpaceSpinL2 S n) q‖ ^ 2 ∂fermionConfigMeasure S n) -
             E.groundEnergy * ‖(0 : SpaceSpinL2 S n)‖ ^ 2 = 0 by
-          rw [sectorKin_zero, integral_weight_zero, norm_zero]
+          rw [sectorKin_zero_vector, integral_weight_mul_zero_vector, norm_zero]
           simp)))
   have key := h _ hv
   rwa [hcount, hform, re_sectorKin_eq w h2] at key
@@ -510,7 +494,7 @@ theorem GroundCell.sector_lower_of_spectatorForm_lower (E : GroundCell M l hl) {
 /-- **From the operator domain to the form domain.** A lower bound
 `-C · countForm U v ≤ spectatorForm z v` for every column vector of the operator domain holds for
 every column vector of the form domain. -/
-theorem GroundCell.spectatorForm_lower_form_of_operator (E : GroundCell M l hl) {z : Cell}
+theorem GroundCell.spectatorForm_lower_of_operatorDomain (E : GroundCell M l hl) {z : Cell}
     {U : Set Cell} (hU : MeasurableSet U) {C : ℝ}
     (h : ∀ v : ColumnSpace S n, SpectatorOperatorDomain E z v →
       -C * countForm U v ≤ E.spectatorForm z v) :
@@ -522,7 +506,7 @@ theorem GroundCell.spectatorForm_lower_form_of_operator (E : GroundCell M l hl) 
 /-! ### The variational principle on the form domain -/
 
 /-- On the form domain the kinetic energy in `[0, ∞]` is finite. -/
-private theorem sectorKinENN_ne_top {S' : Lattice} {N' : ℕ} {u : SpaceSpinL2 S' N'}
+theorem sectorKinENN_ne_top {S' : Lattice} {N' : ℕ} {u : SpaceSpinL2 S' N'}
     (hu : sectorMemH1 S' u) : TraceForm.sectorKinENN S' u ≠ ⊤ := by
   unfold TraceForm.sectorKinENN
   refine ENNReal.sum_ne_top.2 fun s _ => ?_
@@ -544,7 +528,7 @@ theorem GroundCell.integrable_abs_coulomb_of_memH1 (E : GroundCell M l hl)
       (fermionConfigMeasure S NN) := by
   obtain ⟨a, b, -, -, hab⟩ := E.cell.coulombFormBound
   have hVm : AEStronglyMeasurable (coulomb M l hl E.cell.green) (fermionConfigMeasure S NN) :=
-    coulomb_aesm_of M l hl E.cell.green_eq.1.aestronglyMeasurable
+    coulomb_aestronglyMeasurable M l hl E.cell.green_eq.1.aestronglyMeasurable
   refine ⟨hVm.norm.mul ((Lp.aestronglyMeasurable Φ).norm.pow 2), ?_⟩
   rw [hasFiniteIntegral_iff_ofReal
     (ae_of_all _ fun c => mul_nonneg (abs_nonneg _) (sq_nonneg _))]
@@ -553,7 +537,7 @@ theorem GroundCell.integrable_abs_coulomb_of_memH1 (E : GroundCell M l hl)
     (sectorKinENN_ne_top hΦ).lt_top, ENNReal.ofReal_lt_top⟩
 
 /-- **Variational principle on the form domain.** For every antisymmetric `N`-electron vector
-`Φ` in the physical `H¹` form domain, the ground energy bounds the form energy from below:
+`Φ` in `H¹`, the ground energy bounds the form energy from below:
 `E₀ ‖Φ‖² ≤ Re sectorKin(Φ, Φ) + ∫ V |Φ|²`. No integrability hypothesis is needed: `|V| |Φ|²` is
 integrable on `H¹` (`GroundCell.integrable_abs_coulomb_of_memH1`). -/
 theorem GroundCell.variational_lower_form (E : GroundCell M l hl) (Φ : SpaceSpinL2 S NN)

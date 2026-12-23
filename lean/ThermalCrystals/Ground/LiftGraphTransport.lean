@@ -1,7 +1,9 @@
-import ThermalCrystals.Ground.LiftEnergyGraph
-import ThermalCrystals.Ground.LiftChartEnergy
-import ThermalCrystals.Ground.LiftTransverseMask
-import Mathlib.Analysis.Distribution.AEEqOfIntegralContDiff
+module
+
+public import ThermalCrystals.Ground.LiftEnergyGraph
+public import ThermalCrystals.Ground.LiftChartEnergy
+public import ThermalCrystals.Ground.LiftTransverseMask
+public import Mathlib.Analysis.Distribution.AEEqOfIntegralContDiff
 
 /-! # The inner product on an energy graph used as a fibre
 
@@ -10,7 +12,7 @@ that graph is the fibre of another graph. `gradient_eq`: equal columns have equa
 rows.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory
 
 namespace ThermalCrystals.Ground.LiftRegularity.GraphTransport
@@ -20,7 +22,7 @@ variable {n : ℕ} {F G H : Type*}
     [NormedAddCommGroup G] [InnerProductSpace ℝ G] [CompleteSpace G]
     [NormedAddCommGroup H] [InnerProductSpace ℝ H] [CompleteSpace H]
 
-/-- Opt in locally when the fibre itself is a graph. The scalar product
+/-- The scalar product
 is inherited from the energy rows with their kinetic normalization. -/
 abbrev graphInner (m : ℕ) (I : F →L[ℝ] H) : InnerProductSpace ℝ (energyGraph m I) :=
   Submodule.innerProductSpace (energyGraph m I)

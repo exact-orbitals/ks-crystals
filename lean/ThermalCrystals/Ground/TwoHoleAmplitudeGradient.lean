@@ -1,6 +1,8 @@
-import ThermalCrystals.Ground.TwoHoleAmplitudeField
-import Mathlib.Analysis.Calculus.ParametricIntegral
-import Mathlib.Analysis.SpecialFunctions.Sqrt
+module
+
+public import ThermalCrystals.Ground.TwoHoleAmplitudeField
+public import Mathlib.Analysis.Calculus.ParametricIntegral
+public import Mathlib.Analysis.SpecialFunctions.Sqrt
 
 /-! # Spectator gradient of the regular-field amplitude
 
@@ -9,17 +11,18 @@ energy. Differentiation under the integral and Cauchy–Schwarz bound its square
 gradient by the observation integral of the squared spectator derivatives.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric Real
 open scoped BigOperators ContDiff
 
 namespace ThermalCrystals.Ground
 
+/-- The field energy integrated over the observation patch. -/
 private def fieldEnergy (O : Set Phys) (F : Phys → Phys → Phys) (x : Phys) : ℝ :=
   ∫ t in O, ‖F x t‖^2
 
-private theorem slot_deriv_continuous {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+private theorem coordinate_deriv_continuous {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {F : Phys → Phys → E} {U O : Set Phys} {x : Phys} (hU : IsOpen U) (hx : x ∈ U)
     (hF : ContDiffOn ℝ 1 F.uncurry (U ×ˢ O)) :
     ContinuousOn (fun t => fderiv ℝ (fun y => F y t) x) O :=
@@ -37,10 +40,10 @@ private theorem fieldEnergy_deriv_bound {O U : Set Phys} (hO : IsCompact O) (hU 
   let A := fieldEnergy O F x
   let B := ∫ t in O, ‖d t‖^2
   have hf : ContinuousOn (F x) O := hF.continuousOn.uncurry_left _ hx
-  have hd : ContinuousOn d O := slot_deriv_continuous hU hx hF
+  have hd : ContinuousOn d O := coordinate_deriv_continuous hU hx hF
   let e (y t : Phys) := ‖F y t‖^2
   have he : ContDiffOn ℝ 1 e.uncurry (U ×ˢ O) := hF.norm_sq ℝ
-  have hL : ContinuousOn L O := slot_deriv_continuous (F := e) hU hx he
+  have hL : ContinuousOn L O := coordinate_deriv_continuous (F := e) hU hx he
   have hE : HasFDerivAt (fieldEnergy O F) (∫ t in O, L t) x :=
     hasFDerivAt_integral_of_contDiffOn (f := e) (hU.mem_nhds hx) hO (μ := volume) hO.measure_lt_top.ne Subset.rfl he
   have hb (t : Phys) (ht : t ∈ O) : ‖L t‖ ≤ 2 * (‖F x t‖ * ‖d t‖) := by
@@ -122,8 +125,7 @@ private theorem two_patch_deriv {O V U : Set Phys} (hO : IsCompact O) (hV : IsCo
     _ ≤ 2*((√C)^2+(√D)^2) := add_sq_le
     _ = _ := by rw [Real.sq_sqrt hC, Real.sq_sqrt hD]
 
-
-private theorem integrated_slots {n : ℕ} (q : Fin n → Phys) (F : (Fin n → Phys) → Phys → Phys)
+private theorem integrated_coordinates {n : ℕ} (q : Fin n → Phys) (F : (Fin n → Phys) → Phys → Phys)
     {O : Set Phys} (hO : IsCompact O) (U : Fin n → Set Phys) (hu : ∀ i, IsOpen (U i))
     (hq : ∀ i, q i ∈ U i) (hF : ∀ i, ContDiffOn ℝ 1
       (fun yt : Phys × Phys => F (Function.update q i yt.1) yt.2) (U i ×ˢ O))
@@ -132,7 +134,7 @@ private theorem integrated_slots {n : ℕ} (q : Fin n → Phys) (F : (Fin n → 
       (volume O).toReal * B := by
   let d (i : Fin n) (t : Phys) := ‖fderiv ℝ (fun z => F (Function.update q i z) t) (q i)‖^2
   have hi (i) : IntegrableOn (d i) O :=
-    (((slot_deriv_continuous (F := fun z t => F (Function.update q i z) t)
+    (((coordinate_deriv_continuous (F := fun z t => F (Function.update q i z) t)
       (hu i) (hq i) (hF i)).norm).pow 2).integrableOn_compact hO
   change ∑ i, (∫ t in O, d i t) ≤ _
   rw [← integral_finsetSum _ (fun i _ => hi i)]
@@ -164,17 +166,16 @@ theorem twoHoleFieldAmplitude_gradient {n : ℕ} (q : Fin n → Phys)
         ∑ i, ∫ t in V, ‖fderiv ℝ (fun z => G (Function.update q i z) t) (q i)‖^2) := by
       rw [← Finset.mul_sum, Finset.sum_add_distrib]
     _ ≤ 2 * ((volume O).toReal * B + (volume V).toReal * B) :=
-      mul_le_mul_of_nonneg_left (add_le_add (integrated_slots q F hO U hU hq hF hf)
-        (integrated_slots q G hV U hU hq hG hg)) (by norm_num)
+      mul_le_mul_of_nonneg_left (add_le_add (integrated_coordinates q F hO U hU hq hF hf)
+        (integrated_coordinates q G hV U hU hq hG hg)) (by norm_num)
     _ = _ := by ring
 
+open Interacting
 
-open PhysicalBoundary
-
-/-- For the physical smeared conducting-Ewald field, only its one-electron derivative
+/-- For the smeared conducting-Ewald field, only its one-electron derivative
 bound remains. Both regular ionic terms are retained, and the two observation patches
 may have different centres, shapes and measures. -/
-theorem twoHoleFrozenFieldAmplitude_gradient (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l)
+theorem twoHoleSpectatorFieldAmplitude_gradient (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l)
     {G : Cell → ℝ} (hG : IsPeriodicGreen (Λ.supercell l hl) G) (η : NeutralSmear)
     {O V : Set Phys} (hO : IsCompact O) (hV : IsCompact V) {I J : Phys → Phys}
     (hI : ContDiffOn ℝ 1 I O) (hJ : ContDiffOn ℝ 1 J V)
@@ -183,16 +184,16 @@ theorem twoHoleFrozenFieldAmplitude_gradient (Λ : Lattice) (l : ℕ) (hl : 1 �
       C * (twoHoleCountKernel l (greenProjection (Λ.supercell l hl) c) (greenProjection (Λ.supercell l hl) (q i)) +
         twoHoleCountKernel l (greenProjection (Λ.supercell l hl) R) (greenProjection (Λ.supercell l hl) (q i)))) :
     let S := Λ.supercell l hl
-    let amplitude := twoHoleFieldAmplitude O V (twoHoleFrozenField S G η I (n := n)) (twoHoleFrozenField S G η J)
+    let amplitude := twoHoleFieldAmplitude O V (twoHoleSpectatorField S G η I (n := n)) (twoHoleSpectatorField S G η J)
     (∀ i, DifferentiableAt ℝ (fun z => amplitude (Function.update q i z)) (q i)) ∧
       (∑ i, ‖fderiv ℝ (fun z => amplitude (Function.update q i z)) (q i)‖^2) ≤
       2 * ((volume O).toReal + (volume V).toReal) *
         (C * twoHoleCountMajorant l (greenProjection S c) (greenProjection S R) (fun i => greenProjection S (q i))) := by
   let S := Λ.supercell l hl
   apply twoHoleFieldAmplitude_gradient q _ _ hO hV (fun _ => Set.univ) (fun _ => isOpen_univ) (fun _ => Set.mem_univ _)
-  · exact fun i => twoHoleFrozenField_slot_contDiffOn S hG η hI q i _
-  · exact fun i => twoHoleFrozenField_slot_contDiffOn S hG η hJ q i _
-  · exact fun t ht => twoHoleFrozenField_gradient_le_count Λ l hl hG η I c R t q hC (kernel t (Or.inl ht))
-  · exact fun t ht => twoHoleFrozenField_gradient_le_count Λ l hl hG η J c R t q hC (kernel t (Or.inr ht))
+  · exact fun i => twoHoleSpectatorField_coordinate_contDiffOn S hG η hI q i _
+  · exact fun i => twoHoleSpectatorField_coordinate_contDiffOn S hG η hJ q i _
+  · exact fun t ht => twoHoleSpectatorField_gradient_le_count Λ l hl hG η I c R t q hC (kernel t (Or.inl ht))
+  · exact fun t ht => twoHoleSpectatorField_gradient_le_count Λ l hl hG η J c R t q hC (kernel t (Or.inr ht))
 
 end ThermalCrystals.Ground

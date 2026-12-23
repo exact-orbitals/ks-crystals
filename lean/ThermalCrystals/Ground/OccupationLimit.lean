@@ -1,36 +1,26 @@
-import ThermalCrystals.Ground.FourierCompression
-import ThermalCrystals.Ground.WeakExtraction
+module
+
+public import ThermalCrystals.Ground.FourierEnergy
+public import ThermalCrystals.Ground.WeakExtraction
 
 /-!
-# Weak limits of occupation fields in the Fourier matrix
+# Weak limits of weighted occupation fields
 
-Extract a cap-two occupation field
-by finite Fourier compressions, and identify its density with the kinetic tail bound.
+Let `γⱼ(κ)` be density matrices on the fibres of the zone with measurable Fourier matrices, and
+let `Sκ` be the operator `1 - ½ D²` in the fibre `κ`. A uniform bound for `Tr (Sκ γⱼ(κ) Sκ)`
+bounds the fields `Sκ γⱼ(κ) Sκ` in `L²` of the zone with values in the Hilbert–Schmidt operators.
 
-For a sequence of fibre occupation fields `γ j : (Fin 3 → ℝ) → DensityMatrix` with measurable
-Fourier matrix entries:
-
-* `occupation_field_limit`: one subsequence along which every Fourier matrix entry converges
-  weakly in `L²` of the zone to a limit field `Γ a b`.
-* `occupation_limit_psd`: almost every limit fibre matrix is Hermitian positive semidefinite
-  with cap two on every finite Fourier compression.
-* `occupation_limit_trace`, `occupation_limit_kinetic`: the integrated retained trace and
-  kinetic energy of the limit are bounded by the uniform bounds along the sequence.
-* `occupation_limit_density`: every bounded density test of the sequence is reproduced by
-  the limit up to the compression error `‖f‖ (t N + T/(k₀ t))`.
+`weighted_occupation_limit`: a subsequence converges weakly there to `Sκ Γ(κ) Sκ`, where the
+Fourier matrix `Γ(κ)` is positive with cap two and `Tr (Sκ Γ(κ) Sκ)` obeys the same bound for
+almost every `κ`.
 -/
 
 open MeasureTheory Filter Set Topology InnerProductSpace
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Ground
 open OperatorLayerMajorization
-
-local instance limitOperatorNormedGroup : NormedAddCommGroup
-    (Lp ℂ 2 μcell →L[ℂ] Lp ℂ 2 μcell) := ContinuousLinearMap.toNormedAddCommGroup
-local instance limitOperatorNormedSpace : NormedSpace ℂ
-    (Lp ℂ 2 μcell →L[ℂ] Lp ℂ 2 μcell) := ContinuousLinearMap.toNormedSpace
 
 local notation "Z" => Fin 3 → ℤ
 local notation "K" => Fin 3 → ℝ
@@ -38,61 +28,132 @@ local notation "K" => Fin 3 → ℝ
 /-- Fourier matrix fields: one complex function on the zone for each pair of modes. -/
 abbrev FourierField := Z → Z → K → ℂ
 
-/-- One subsequence makes every Fourier matrix entry of the occupation fields converge weakly
-in `L²` of the zone. -/
-theorem occupation_field_limit (γ : ℕ → K → DensityMatrix)
-    (hmeas : ∀ j a b, AEStronglyMeasurable (fun κ => fourierEntry (γ j κ) a b) zoneMeasure) :
-    ∃ φ : ℕ → ℕ, StrictMono φ ∧ ∃ Γ : FourierField,
-      (∀ a b, MemLp (Γ a b) 2 zoneMeasure) ∧
-      ∀ a b (ψ : K → ℂ), MemLp ψ 2 zoneMeasure →
-        Tendsto (fun j => ∫ κ, fourierEntry (γ (φ j) κ) a b * ψ κ ∂zoneMeasure) atTop
-          (𝓝 (∫ κ, Γ a b κ * ψ κ ∂zoneMeasure)) := by
-  let F : Z × Z → ℕ → K → ℂ := fun p j κ => conj (fourierEntry (γ j κ) p.1 p.2)
-  have hF (p : Z × Z) (j : ℕ) : AEStronglyMeasurable (F p j) (volume.restrict BZ) :=
-    Complex.continuous_conj.comp_aestronglyMeasurable (hmeas j p.1 p.2)
-  have hb (p : Z × Z) (j : ℕ) (κ : K) : ‖F p j κ‖ ≤ 2 := by
-    simpa [F] using norm_fourierEntry_le (γ j κ) p.1 p.2
-  obtain ⟨φ, hφ, G, hG, hlim⟩ := zone_common_weak_subseq F hF (fun _ => 2) hb
-  refine ⟨φ, hφ, fun a b κ => conj (G (a, b) κ), fun a b => ?_, fun a b ψ hψ => ?_⟩
-  · have h := hG (a, b)
-    exact h.of_le (Complex.continuous_conj.comp_aestronglyMeasurable h.aestronglyMeasurable)
-      (.of_forall fun κ => by simp)
-  · simpa [F, zoneMeasure] using hlim (a, b) ψ hψ
+/-- The product of the zone with the pairs of Fourier modes. -/
+def modeMeasure : Measure (K × (Z × Z)) := zoneMeasure.prod Measure.count
 
-/-- The quadratic form of a Fourier matrix on a finite set of modes. -/
-def fourierQuadratic (M : Z → Z → ℂ) (S : Finset Z) (c : Z → ℂ) : ℂ :=
-  ∑ a ∈ S, ∑ b ∈ S, conj (c a) * c b * M a b
+instance : SFinite modeMeasure := by unfold modeMeasure; infer_instance
 
-/-- Hermitian, positive semidefinite, and bounded by two on the modes in `S`. -/
-def CapTwoOn (M : Z → Z → ℂ) (S : Finset Z) (c : Z → ℂ) : Prop :=
-  (fourierQuadratic M S c).im = 0 ∧ 0 ≤ (fourierQuadratic M S c).re ∧
-    (fourierQuadratic M S c).re ≤ 2 * ∑ a ∈ S, ‖c a‖ ^ 2
+/-- The matrix of `Sκ M(κ) Sκ`, where `Sκ` is the operator `1 - ½ D²` in the fibre `κ`. -/
+def weighted (L : Lattice) (M : FourierField) (p : K × (Z × Z)) : ℂ :=
+  symbol L p.1 p.2.1 * symbol L p.1 p.2.2 * M p.2.1 p.2.2 p.1
 
-theorem capTwoOn_fourierEntry (γ : DensityMatrix) (S : Finset Z) (c : Z → ℂ) :
-    CapTwoOn (fourierEntry γ) S c := by
-  have h := fourierEntry_quadratic γ S c
-  unfold CapTwoOn fourierQuadratic
-  rw [h, ← norm_sq_fourier_combination S c]
-  exact ⟨γ.operator_quadratic_im_zero _, γ.operator_pauli _⟩
+/-- Bounded sequences in `L²` have weakly convergent subsequences. -/
+theorem l2_weak_subseq {X : Type*} [MeasurableSpace X] {ν : Measure X}
+    [IsSeparable ν] [SFinite ν] {F : ℕ → X → ℂ} (hF : ∀ j, MemLp (F j) 2 ν) {C : ℝ≥0∞} (hC : C ≠ ∞)
+    (hb : ∀ j, eLpNorm (F j) 2 ν ≤ C) :
+    ∃ φ : ℕ → ℕ, StrictMono φ ∧ ∃ G : X → ℂ, StronglyMeasurable G ∧ MemLp G 2 ν ∧
+      ∀ T : X → ℂ, MemLp T 2 ν →
+        Tendsto (fun j => ∫ x, T x * F (φ j) x ∂ν) atTop (𝓝 (∫ x, T x * G x ∂ν)) := by
+  have : Fact ((2 : ℝ≥0∞) ≠ ∞) := ⟨by norm_num⟩
+  obtain ⟨φ, hφ, y, hy⟩ := exists_common_weak_subseq (ι := Unit)
+    (fun _ j => (hF j).toLp) (fun _ => C.toReal) fun _ j => by
+      rw [Lp.norm_toLp]
+      exact ENNReal.toReal_mono hC (hb j)
+  refine ⟨φ, hφ, y (), Lp.stronglyMeasurable _, Lp.memLp _, fun T hT => ?_⟩
+  have hl {f : X → ℂ} (u : Lp ℂ 2 ν) (hf : (u : X → ℂ) =ᵐ[ν] f) :
+      conj (inner ℂ u (hT.star.toLp (star T))) = ∫ x, T x * f x ∂ν := by
+    rw [L2.inner_def, ← integral_conj]
+    refine integral_congr_ae ?_
+    filter_upwards [hf, hT.star.coeFn_toLp] with x h1 h2
+    rw [h1, h2]
+    simp only [Pi.star_apply, RCLike.inner_apply, map_mul, RCLike.star_def, RCLike.conj_conj]
+  have h := (Complex.continuous_conj.tendsto _).comp (hy () (hT.star.toLp (star T)))
+  rw [hl (y ()) .rfl] at h
+  exact h.congr fun j => hl _ (hF (φ j)).coeFn_toLp
 
-private theorem integrable_of_memLp_two {f : K → ℂ} (hf : MemLp f 2 zoneMeasure) :
-    Integrable f zoneMeasure := hf.integrable one_le_two
+private theorem tsum_mul_self {ι : Type*} (f : ι → ℝ≥0∞) :
+    ∑' q : ι × ι, f q.1 * f q.2 = (∑' a, f a) ^ 2 := by
+  have h : ∑' q : ι × ι, f q.1 * f q.2 = ∑' a, ∑' b, f a * f b :=
+    tsum_prod (f := fun a b => f a * f b)
+  simp only [h, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, sq]
 
-private theorem memLp_indicator_one {s : Set K} (hs : MeasurableSet s) :
-    MemLp (s.indicator fun _ => (1 : ℂ)) 2 zoneMeasure :=
-  (memLp_const (1 : ℂ)).indicator hs.nullMeasurableSet
+/-- The Hilbert–Schmidt norm of `Sκ M Sκ` is at most its trace. -/
+theorem tsum_weighted_sq_le (L : Lattice) {M : FourierField} {κ : K}
+    (hM : ∀ (S : Finset Z) (c : Z → ℂ), OccupationBoundOn (fun a b => M a b κ) S c) {C : ℝ}
+    (hs : Summable fun a => symbol L κ a ^ 2 * (M a a κ).re)
+    (hC : (∑' a, symbol L κ a ^ 2 * (M a a κ).re) ≤ C) :
+    ∑' q : Z × Z, ‖weighted L M (κ, q)‖ₑ ^ 2 ≤ ENNReal.ofReal C ^ 2 := by
+  set x : Z → ℝ := fun a => symbol L κ a ^ 2 * (M a a κ).re
+  have hx (a : Z) : 0 ≤ x a := mul_nonneg (sq_nonneg _) (fourierField_diag_nonneg hM a)
+  have h (q : Z × Z) : ‖weighted L M (κ, q)‖ₑ ^ 2 ≤
+      ENNReal.ofReal (x q.1) * ENNReal.ofReal (x q.2) := by
+    rw [← ENNReal.ofReal_mul (hx _), ← ofReal_norm, ← ENNReal.ofReal_pow (norm_nonneg _)]
+    refine ENNReal.ofReal_le_ofReal ?_
+    have hn : ‖weighted L M (κ, q)‖ = symbol L κ q.1 * symbol L κ q.2 * ‖M q.1 q.2 κ‖ := by
+      simp [weighted, abs_of_pos (symbol_pos L κ _)]
+    rw [hn, mul_pow]
+    refine (mul_le_mul_of_nonneg_left (fourierField_entry_sq_le hM q.1 q.2)
+      (sq_nonneg _)).trans_eq ?_
+    simp only [x]
+    ring
+  calc _ ≤ ∑' q : Z × Z, ENNReal.ofReal (x q.1) * ENNReal.ofReal (x q.2) := tsum_le_tsum h
+    _ = ENNReal.ofReal (∑' a, x a) ^ 2 := by
+      rw [ENNReal.ofReal_tsum_of_nonneg hx hs]
+      exact tsum_mul_self fun a => ENNReal.ofReal (x a)
+    _ ≤ _ := by gcongr
 
-private theorem integral_mul_indicator {f : K → ℂ} {s : Set K} (hs : MeasurableSet s) :
-    ∫ κ, f κ * s.indicator (fun _ => (1 : ℂ)) κ ∂zoneMeasure = ∫ κ in s, f κ ∂zoneMeasure := by
-  rw [← integral_indicator hs]
-  congr 1
-  funext κ
-  by_cases h : κ ∈ s <;> simp [h]
+theorem modes_aestronglyMeasurable {F : K × (Z × Z) → ℂ}
+    (h : ∀ q, AEStronglyMeasurable (fun κ => F (κ, q)) zoneMeasure) :
+    AEStronglyMeasurable F modeMeasure := by
+  refine ⟨fun p => (h p.2).mk _ p.1, (measurable_from_prod_countable_left fun q =>
+    (h q).stronglyMeasurable_mk.measurable).stronglyMeasurable, ?_⟩
+  filter_upwards [Measure.quasiMeasurePreserving_fst.ae
+    (ae_all_iff.mpr fun q => (h q).ae_eq_mk)] with p hp using hp p.2
 
-private theorem integrable_entry {γ : K → DensityMatrix} {a b : Z}
-    (h : AEStronglyMeasurable (fun κ => fourierEntry (γ κ) a b) zoneMeasure) :
-    Integrable (fun κ => fourierEntry (γ κ) a b) zoneMeasure :=
-  Integrable.of_bound h 2 (.of_forall fun _ => norm_fourierEntry_le _ _ _)
+theorem weighted_aestronglyMeasurable (L : Lattice) {M : FourierField}
+    (hM : ∀ a b, AEStronglyMeasurable (M a b) zoneMeasure) :
+    AEStronglyMeasurable (weighted L M) modeMeasure := by
+  refine modes_aestronglyMeasurable fun q => ?_
+  have hs (a : Z) : Continuous fun κ => (symbol L κ a : ℂ) := by
+    unfold symbol Lattice.kin Lattice.momentum
+    fun_prop
+  exact ((hs q.1).mul (hs q.2)).aestronglyMeasurable.mul (hM q.1 q.2)
+
+theorem weighted_memLp (L : Lattice) {M : FourierField}
+    (hm : ∀ a b, AEStronglyMeasurable (M a b) zoneMeasure) {C : ℝ}
+    (hM : ∀ᵐ κ ∂zoneMeasure, (∀ (S : Finset Z) (c : Z → ℂ), OccupationBoundOn (fun a b => M a b κ) S c) ∧
+      Summable (fun a => symbol L κ a ^ 2 * (M a a κ).re) ∧
+      (∑' a, symbol L κ a ^ 2 * (M a a κ).re) ≤ C) :
+    MemLp (weighted L M) 2 modeMeasure ∧
+      eLpNorm (weighted L M) 2 modeMeasure ≤ ENNReal.ofReal C := by
+  have hw := weighted_aestronglyMeasurable L hm
+  have h : ∫⁻ p, ‖weighted L M p‖ₑ ^ 2 ∂modeMeasure ≤ ENNReal.ofReal C ^ 2 := by
+    rw [modeMeasure, lintegral_prod _ (hw.eNorm.pow_const 2)]
+    simp only [lintegral_count]
+    calc _ ≤ ∫⁻ _, ENNReal.ofReal C ^ 2 ∂zoneMeasure :=
+          lintegral_mono_ae (hM.mono fun κ h => tsum_weighted_sq_le L h.1 h.2.1 h.2.2)
+      _ = _ := by simp
+  have hb : eLpNorm (weighted L M) 2 modeMeasure ≤ ENNReal.ofReal C := by
+    rw [eLpNorm_eq_lintegral_rpow_eNorm_toReal two_ne_zero ENNReal.ofNat_ne_top hw]
+    simp only [ENNReal.toReal_ofNat, ENNReal.rpow_two]
+    refine (ENNReal.rpow_le_rpow h (by norm_num)).trans_eq ?_
+    rw [← ENNReal.rpow_two, ← ENNReal.rpow_mul]
+    norm_num
+  exact ⟨hb.trans_lt ENNReal.ofReal_lt_top, hb⟩
+
+/-- The Fourier matrices of a field of density matrices. -/
+def occupationField (γ : K → DensityMatrix) : FourierField := fun a b κ => fourierEntry (γ κ) a b
+
+theorem integral_modes {F : K × (Z × Z) → ℂ} (hF : Integrable F modeMeasure) :
+    Integrable (fun κ => ∑' q, F (κ, q)) zoneMeasure ∧
+      ∫ p, F p ∂modeMeasure = ∫ κ, ∑' q, F (κ, q) ∂zoneMeasure := by
+  have h : (fun κ => ∫ q, F (κ, q) ∂Measure.count) =ᵐ[zoneMeasure] fun κ => ∑' q, F (κ, q) := by
+    filter_upwards [hF.prod_right_ae] with κ hκ
+    rw [integral_countable hκ]
+    simp [Measure.real]
+  exact ⟨hF.integral_prod_left.congr h, (integral_prod _ hF).trans (integral_congr_ae h)⟩
+
+theorem modes_memLp {T : K × (Z × Z) → ℂ}
+    (hm : ∀ q, AEStronglyMeasurable (fun κ => T (κ, q)) zoneMeasure) {b : Z × Z → ℝ}
+    (hb : Summable fun q => b q ^ 2) (h : ∀ᵐ κ ∂zoneMeasure, ∀ q, ‖T (κ, q)‖ ≤ b q) :
+    MemLp T 2 modeMeasure := by
+  have hc : MemLp b 2 Measure.count :=
+    (memLp_two_iff_integrable_sq (measurable_of_countable b).aestronglyMeasurable).mpr
+      (integrable_count_iff.mpr hb.norm)
+  refine (hc.comp_measurePreserving (measurePreserving_snd (μ := zoneMeasure))).mono
+    (modes_aestronglyMeasurable hm) ?_
+  filter_upwards [Measure.quasiMeasurePreserving_fst.ae h] with p hp
+  exact (hp p.2).trans (le_abs_self _)
 
 /-- A closed scalar window passes to weak limits tested on measurable sets. -/
 theorem ae_window_of_weak {F : ℕ → K → ℂ} {G : K → ℂ} (hG : Integrable G zoneMeasure)
@@ -101,9 +162,11 @@ theorem ae_window_of_weak {F : ℕ → K → ℂ} {G : K → ℂ} (hG : Integrab
       (𝓝 (∫ κ in s, G κ ∂zoneMeasure)))
     {lo hi : ℝ} (hb : ∀ j, ∀ᵐ κ ∂zoneMeasure, (F j κ).im = 0 ∧ lo ≤ (F j κ).re ∧ (F j κ).re ≤ hi) :
     ∀ᵐ κ ∂zoneMeasure, (G κ).im = 0 ∧ lo ≤ (G κ).re ∧ (G κ).re ≤ hi := by
-  have hre (j : ℕ) (s : Set K) : (∫ κ in s, F j κ ∂zoneMeasure).re = ∫ κ in s, (F j κ).re ∂zoneMeasure :=
+  have hre (j : ℕ) (s : Set K) :
+      (∫ κ in s, F j κ ∂zoneMeasure).re = ∫ κ in s, (F j κ).re ∂zoneMeasure :=
     (integral_re (hF j).integrableOn).symm
-  have him (j : ℕ) (s : Set K) : (∫ κ in s, F j κ ∂zoneMeasure).im = ∫ κ in s, (F j κ).im ∂zoneMeasure :=
+  have him (j : ℕ) (s : Set K) :
+      (∫ κ in s, F j κ ∂zoneMeasure).im = ∫ κ in s, (F j κ).im ∂zoneMeasure :=
     (integral_im (hF j).integrableOn).symm
   have lre (s : Set K) (hs : MeasurableSet s) : Tendsto (fun j => ∫ κ in s, (F j κ).re ∂zoneMeasure)
       atTop (𝓝 (∫ κ in s, (G κ).re ∂zoneMeasure)) := by
@@ -145,53 +208,53 @@ theorem ae_window_of_weak {F : ℕ → K → ℂ} {G : K → ℂ} (hG : Integrab
   filter_upwards [h1, h2, h3] with κ e1 e2 e3
   exact ⟨e1, sub_nonneg.mp e2, sub_nonneg.mp e3⟩
 
-/-- The quadratic form of the limit field on a fixed finite set and coefficient vector. -/
-private theorem limit_capTwo_fixed (γ : ℕ → K → DensityMatrix)
-    (hmeas : ∀ j a b, AEStronglyMeasurable (fun κ => fourierEntry (γ j κ) a b) zoneMeasure)
-    {Γ : FourierField} (hΓ : ∀ a b, MemLp (Γ a b) 2 zoneMeasure)
-    (weak : ∀ a b (ψ : K → ℂ), MemLp ψ 2 zoneMeasure →
-      Tendsto (fun j => ∫ κ, fourierEntry (γ j κ) a b * ψ κ ∂zoneMeasure) atTop
-        (𝓝 (∫ κ, Γ a b κ * ψ κ ∂zoneMeasure)))
-    (S : Finset Z) (c : Z → ℂ) :
-    ∀ᵐ κ ∂zoneMeasure, CapTwoOn (fun a b => Γ a b κ) S c := by
-  have hGi (a b : Z) := integrable_of_memLp_two (hΓ a b)
-  have hFi (j : ℕ) (a b : Z) := integrable_entry (hmeas j a b)
-  have hG : Integrable (fun κ => fourierQuadratic (fun a b => Γ a b κ) S c) zoneMeasure :=
-    integrable_finsetSum _ fun a _ => integrable_finsetSum _ fun b _ => (hGi a b).const_mul _
-  have hF (j : ℕ) : Integrable (fun κ => fourierQuadratic (fourierEntry (γ j κ)) S c)
-      zoneMeasure :=
-    integrable_finsetSum _ fun a _ => integrable_finsetSum _ fun b _ => (hFi j a b).const_mul _
-  refine ae_window_of_weak hG hF (fun s hs => ?_)
-    (fun j => .of_forall fun κ => capTwoOn_fourierEntry (γ j κ) S c)
-  have hsum (f : Z → Z → K → ℂ) (hf : ∀ a b, Integrable (f a b) zoneMeasure) :
-      ∫ κ in s, ∑ a ∈ S, ∑ b ∈ S, conj (c a) * c b * f a b κ ∂zoneMeasure =
-        ∑ a ∈ S, ∑ b ∈ S, conj (c a) * c b *
-          ∫ κ, f a b κ * s.indicator (fun _ => (1 : ℂ)) κ ∂zoneMeasure := by
-    rw [integral_finsetSum _ fun a _ => (integrable_finsetSum _ fun b _ =>
-      (hf a b).const_mul _).integrableOn]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [integral_finsetSum _ fun b _ => ((hf a b).const_mul _).integrableOn]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [integral_mul_indicator hs, integral_const_mul]
-  simp only [fourierQuadratic]
-  rw [hsum Γ hGi]
-  simp only [hsum (fun a b κ => fourierEntry (γ _ κ) a b) (hFi _)]
-  refine tendsto_finsetSum _ fun a _ => tendsto_finsetSum _ fun b _ => ?_
-  exact (weak a b _ (memLp_indicator_one hs)).const_mul _
+/-- Finite sums of matrix entries converge weakly on measurable sets. -/
+private theorem tendsto_finite_test {F : ℕ → K × (Z × Z) → ℂ} {G : K × (Z × Z) → ℂ}
+    (hF : ∀ j, MemLp (F j) 2 modeMeasure) (hG : MemLp G 2 modeMeasure)
+    (weak : ∀ T, MemLp T 2 modeMeasure →
+      Tendsto (fun j => ∫ p, T p * F j p ∂modeMeasure) atTop (𝓝 (∫ p, T p * G p ∂modeMeasure)))
+    (S : Finset (Z × Z)) {w : Z × Z → K → ℂ} (hw : ∀ q, AEStronglyMeasurable (w q) zoneMeasure)
+    {D : Z × Z → ℝ} (hD : ∀ q κ, ‖w q κ‖ ≤ D q) {s : Set K} (hs : MeasurableSet s) :
+    Tendsto (fun j => ∫ κ in s, ∑ q ∈ S, w q κ * F j (κ, q) ∂zoneMeasure) atTop
+      (𝓝 (∫ κ in s, ∑ q ∈ S, w q κ * G (κ, q) ∂zoneMeasure)) := by
+  classical
+  let T : K × (Z × Z) → ℂ := fun p => if p.2 ∈ S then s.indicator (w p.2) p.1 else 0
+  have hT : MemLp T 2 modeMeasure := by
+    refine modes_memLp (b := fun q => if q ∈ S then D q else 0) (fun q => ?_)
+      (summable_of_ne_finset_zero (s := S) fun q hq => by simp [hq]) (.of_forall fun κ q => ?_)
+    · by_cases hq : q ∈ S
+      · simpa [T, hq] using (hw q).indicator hs
+      · simpa [T, hq] using aestronglyMeasurable_const
+    · by_cases hq : q ∈ S
+      · simpa [T, hq] using (norm_indicator_le_norm_self _ _).trans (hD q κ)
+      · simp [T, hq]
+  have h {H : K × (Z × Z) → ℂ} (hH : MemLp H 2 modeMeasure) :
+      ∫ p, T p * H p ∂modeMeasure = ∫ κ in s, ∑ q ∈ S, w q κ * H (κ, q) ∂zoneMeasure := by
+    rw [(integral_modes (F := fun p => T p * H p) (hT.integrable_mul hH)).2,
+      ← integral_indicator hs]
+    refine integral_congr_ae (.of_forall fun κ => ?_)
+    change ∑' q, T (κ, q) * H (κ, q) = _
+    rw [tsum_eq_sum (s := S) fun q hq => by simp [T, hq]]
+    by_cases hκ : κ ∈ s
+    · simp +contextual [T, hκ]
+    · simp [T, hκ]
+  have := weak T hT
+  rw [h hG] at this
+  exact this.congr fun j => h (hF j)
 
 /-- Extension by zero of coefficients on a finite set of modes. -/
 private def extend (S : Finset Z) (c : S → ℂ) (a : Z) : ℂ := if h : a ∈ S then c ⟨a, h⟩ else 0
 
-private theorem capTwoOn_congr {M : Z → Z → ℂ} {S : Finset Z} {c d : Z → ℂ}
-    (h : ∀ a ∈ S, c a = d a) : CapTwoOn M S c ↔ CapTwoOn M S d := by
+private theorem occupationBoundOn_congr {M : Z → Z → ℂ} {S : Finset Z} {c d : Z → ℂ}
+    (h : ∀ a ∈ S, c a = d a) : OccupationBoundOn M S c ↔ OccupationBoundOn M S d := by
   have hq : fourierQuadratic M S c = fourierQuadratic M S d :=
     Finset.sum_congr rfl fun a ha => Finset.sum_congr rfl fun b hb => by rw [h a ha, h b hb]
   have hn : ∑ a ∈ S, ‖c a‖ ^ 2 = ∑ a ∈ S, ‖d a‖ ^ 2 :=
     Finset.sum_congr rfl fun a ha => by rw [h a ha]
-  simp only [CapTwoOn, hq, hn]
+  simp only [OccupationBoundOn, hq, hn]
 
-private theorem isClosed_capTwoOn (M : Z → Z → ℂ) (S : Finset Z) :
-    IsClosed {c : S → ℂ | CapTwoOn M S (extend S c)} := by
+private theorem isClosed_occupationBoundOn (M : Z → Z → ℂ) (S : Finset Z) :
+    IsClosed {c : S → ℂ | OccupationBoundOn M S (extend S c)} := by
   have hc (a : Z) : Continuous fun c : S → ℂ => extend S c a := by
     by_cases h : a ∈ S
     · simp only [extend, h, dite_true]; exact continuous_apply _
@@ -202,226 +265,196 @@ private theorem isClosed_capTwoOn (M : Z → Z → ℂ) (S : Finset Z) :
     exact ((Complex.continuous_conj.comp (hc a)).mul (hc b)).mul continuous_const
   have hn : Continuous fun c : S → ℂ => 2 * ∑ a ∈ S, ‖extend S c a‖ ^ 2 :=
     continuous_const.mul (continuous_finsetSum _ fun a _ => ((hc a).norm.pow 2))
-  have hset : {c : S → ℂ | CapTwoOn M S (extend S c)} =
+  have hset : {c : S → ℂ | OccupationBoundOn M S (extend S c)} =
       ({c | (fourierQuadratic M S (extend S c)).im = 0} ∩
         {c | 0 ≤ (fourierQuadratic M S (extend S c)).re}) ∩
         {c | (fourierQuadratic M S (extend S c)).re ≤ 2 * ∑ a ∈ S, ‖extend S c a‖ ^ 2} := by
     ext c
-    simp only [CapTwoOn, mem_setOf_eq, mem_inter_iff, and_assoc]
+    simp only [OccupationBoundOn, mem_ofPred_eq, mem_inter_iff, and_assoc]
   rw [hset]
   exact ((isClosed_eq (Complex.continuous_im.comp hq) continuous_const).inter
     (isClosed_le continuous_const (Complex.continuous_re.comp hq))).inter
       (isClosed_le (Complex.continuous_re.comp hq) hn)
 
-/-- Almost every limit fibre is Hermitian positive semidefinite with cap two on every finite
-Fourier compression, for all coefficient vectors at once. -/
-theorem occupation_limit_psd (γ : ℕ → K → DensityMatrix)
-    (hmeas : ∀ j a b, AEStronglyMeasurable (fun κ => fourierEntry (γ j κ) a b) zoneMeasure)
-    {Γ : FourierField} (hΓ : ∀ a b, MemLp (Γ a b) 2 zoneMeasure)
-    (weak : ∀ a b (ψ : K → ℂ), MemLp ψ 2 zoneMeasure →
-      Tendsto (fun j => ∫ κ, fourierEntry (γ j κ) a b * ψ κ ∂zoneMeasure) atTop
-        (𝓝 (∫ κ, Γ a b κ * ψ κ ∂zoneMeasure))) :
-    ∀ᵐ κ ∂zoneMeasure, ∀ (S : Finset Z) (c : Z → ℂ), CapTwoOn (fun a b => Γ a b κ) S c := by
+/-- The matrix `Γ` with `Sκ Γ(κ) Sκ = G(κ)`. -/
+def unweighted (L : Lattice) (G : K × (Z × Z) → ℂ) : FourierField := fun a b κ =>
+  (symbol L κ a * symbol L κ b : ℂ)⁻¹ * G (κ, (a, b))
+
+private theorem symbol_ne_zero (L : Lattice) (κ : K) (a : Z) : (symbol L κ a : ℂ) ≠ 0 :=
+  Complex.ofReal_ne_zero.mpr (symbol_pos L κ a).ne'
+
+theorem weighted_unweighted (L : Lattice) (G : K × (Z × Z) → ℂ) :
+    weighted L (unweighted L G) = G := by
+  funext p
+  exact mul_inv_cancel_left₀ (mul_ne_zero (symbol_ne_zero L _ _) (symbol_ne_zero L _ _)) _
+
+theorem unweighted_weighted (L : Lattice) (M : FourierField) : unweighted L (weighted L M) = M := by
+  funext a b κ
+  exact inv_mul_cancel_left₀ (mul_ne_zero (symbol_ne_zero L _ _) (symbol_ne_zero L _ _)) _
+
+theorem continuous_symbol (L : Lattice) (a : Z) : Continuous fun κ : K => symbol L κ a := by
+  unfold symbol Lattice.kin Lattice.momentum
+  fun_prop
+
+private theorem weight_inv (L : Lattice) (a b : Z) :
+    AEStronglyMeasurable (fun κ => (symbol L κ a * symbol L κ b : ℂ)⁻¹) zoneMeasure ∧
+      ∀ κ, ‖(symbol L κ a * symbol L κ b : ℂ)⁻¹‖ ≤ 1 := by
+  refine ⟨(((Complex.continuous_ofReal.comp (continuous_symbol L a)).mul
+    (Complex.continuous_ofReal.comp (continuous_symbol L b))).inv₀ fun κ =>
+      mul_ne_zero (symbol_ne_zero L _ _) (symbol_ne_zero L _ _)).aestronglyMeasurable, fun κ => ?_⟩
+  rw [norm_inv, norm_mul, Complex.norm_real, Complex.norm_real]
+  refine inv_le_one_of_one_le₀ (one_le_mul_of_one_le_of_one_le ?_ ?_) <;>
+    exact (one_le_symbol L κ _).trans (le_abs_self _)
+
+/-- Sections of a square integrable matrix field are integrable. -/
+private theorem section_integrable {G : K × (Z × Z) → ℂ} (hG : MemLp G 2 modeMeasure)
+    (q : Z × Z) : Integrable (fun κ => G (κ, q)) zoneMeasure := by
+  classical
+  let T : K × (Z × Z) → ℂ := fun p => if p.2 = q then 1 else 0
+  have hT : MemLp T 2 modeMeasure := modes_memLp (b := fun r => if r = q then 1 else 0)
+    (fun r => aestronglyMeasurable_const (b := if r = q then 1 else 0))
+    (summable_of_ne_finset_zero (s := {q}) fun r hr => by simp_all)
+    (.of_forall fun κ r => by by_cases h : r = q <;> simp [T, h])
+  refine (integral_modes (F := fun p => T p * G p) (hT.integrable_mul hG)).1.congr
+    (.of_forall fun κ => ?_)
+  change ∑' r, T (κ, r) * G (κ, r) = _
+  rw [tsum_eq_single q fun r hr => by simp [T, hr]]
+  simp [T]
+
+private theorem quadratic_eq (L : Lattice) (G : K × (Z × Z) → ℂ) (S : Finset Z) (c : Z → ℂ)
+    (κ : K) : fourierQuadratic (fun a b => unweighted L G a b κ) S c = ∑ q ∈ S ×ˢ S,
+      conj (c q.1) * c q.2 * (symbol L κ q.1 * symbol L κ q.2 : ℂ)⁻¹ * G (κ, q) := by
+  rw [fourierQuadratic, Finset.sum_product]
+  exact Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => by
+    rw [unweighted, mul_assoc, mul_assoc, mul_assoc]
+
+section limit
+
+variable {L : Lattice} {γ : ℕ → K → DensityMatrix} {G : K × (Z × Z) → ℂ}
+  (hF : ∀ j, MemLp (weighted L (occupationField (γ j))) 2 modeMeasure)
+  (hG : MemLp G 2 modeMeasure)
+  (weak : ∀ T, MemLp T 2 modeMeasure →
+    Tendsto (fun j => ∫ p, T p * weighted L (occupationField (γ j)) p ∂modeMeasure) atTop
+      (𝓝 (∫ p, T p * G p ∂modeMeasure)))
+
+include hF hG weak
+
+/-- Closed scalar conditions on finite sums of matrix entries pass to the limit. -/
+private theorem limit_window (S : Finset (Z × Z)) {w : Z × Z → K → ℂ}
+    (hw : ∀ q, AEStronglyMeasurable (w q) zoneMeasure) {D : Z × Z → ℝ} (hD : ∀ q κ, ‖w q κ‖ ≤ D q)
+    {lo hi : ℝ} (hb : ∀ j, ∀ᵐ κ ∂zoneMeasure,
+      (∑ q ∈ S, w q κ * weighted L (occupationField (γ j)) (κ, q)).im = 0 ∧
+      lo ≤ (∑ q ∈ S, w q κ * weighted L (occupationField (γ j)) (κ, q)).re ∧
+      (∑ q ∈ S, w q κ * weighted L (occupationField (γ j)) (κ, q)).re ≤ hi) :
+    ∀ᵐ κ ∂zoneMeasure, (∑ q ∈ S, w q κ * G (κ, q)).im = 0 ∧
+      lo ≤ (∑ q ∈ S, w q κ * G (κ, q)).re ∧ (∑ q ∈ S, w q κ * G (κ, q)).re ≤ hi := by
+  have hi {H : K × (Z × Z) → ℂ} (hH : MemLp H 2 modeMeasure) :
+      Integrable (fun κ => ∑ q ∈ S, w q κ * H (κ, q)) zoneMeasure :=
+    integrable_finsetSum _ fun q _ =>
+      (section_integrable hH q).bdd_mul (hw q) (.of_forall fun κ => hD q κ)
+  exact ae_window_of_weak (hi hG) (fun j => hi (hF j))
+    (fun s hs => tendsto_finite_test hF hG weak S hw hD hs) hb
+
+/-- Almost every limit fibre is positive with cap two on every finite set of modes. -/
+private theorem limit_occupation_bound : ∀ᵐ κ ∂zoneMeasure, ∀ (S : Finset Z) (c : Z → ℂ),
+    OccupationBoundOn (fun a b => unweighted L G a b κ) S c := by
+  have hfix (S : Finset Z) (c : Z → ℂ) :
+      ∀ᵐ κ ∂zoneMeasure, OccupationBoundOn (fun a b => unweighted L G a b κ) S c := by
+    have hD (q : Z × Z) (κ : K) : ‖conj (c q.1) * c q.2 *
+        (symbol L κ q.1 * symbol L κ q.2 : ℂ)⁻¹‖ ≤ ‖c q.1‖ * ‖c q.2‖ := by
+      rw [norm_mul, norm_mul, RCLike.norm_conj]
+      exact mul_le_of_le_one_right (by positivity) ((weight_inv L q.1 q.2).2 κ)
+    have h := limit_window hF hG weak (S ×ˢ S) (fun q => (weight_inv L q.1 q.2).1.const_mul _) hD
+      (lo := 0) (hi := 2 * ∑ a ∈ S, ‖c a‖ ^ 2) fun j => .of_forall fun κ => by
+        rw [← quadratic_eq, unweighted_weighted]
+        exact occupationBoundOn_fourierEntry (γ j κ) S c
+    refine h.mono fun κ h => ?_
+    rwa [← quadratic_eq] at h
   have hD (S : Finset Z) : ∃ u : ℕ → (S → ℂ), DenseRange u := TopologicalSpace.exists_dense_seq _
   choose D hD using hD
   have hall : ∀ᵐ κ ∂zoneMeasure, ∀ (S : Finset Z) (m : ℕ),
-      CapTwoOn (fun a b => Γ a b κ) S (extend S (D S m)) := by
+      OccupationBoundOn (fun a b => unweighted L G a b κ) S (extend S (D S m)) := by
     rw [ae_all_iff]; intro S
     rw [ae_all_iff]; intro m
-    exact limit_capTwo_fixed γ hmeas hΓ weak S _
+    exact hfix S _
   filter_upwards [hall] with κ hκ S c
-  have h := (hD S).induction_on (p := fun c' => CapTwoOn (fun a b => Γ a b κ) S (extend S c'))
-    (fun a : S => c a) (isClosed_capTwoOn _ S) (hκ S)
-  refine (capTwoOn_congr fun a ha => ?_).mp h
+  have h := (hD S).induction_on (p := fun c' => OccupationBoundOn (fun a b => unweighted L G a b κ) S
+    (extend S c')) (fun a : S => c a) (isClosed_occupationBoundOn _ S) (hκ S)
+  refine (occupationBoundOn_congr fun a ha => ?_).mp h
   simp [extend, ha]
 
-/-- Integrals of finite Fourier matrix sums, written with the weak-limit test `1`. -/
-private theorem integral_double_sum (S : Finset Z) (w : Z → Z → ℂ) (f : Z → Z → K → ℂ)
-    (hf : ∀ a b, Integrable (f a b) zoneMeasure) :
-    ∫ κ, ∑ a ∈ S, ∑ b ∈ S, w a b * f a b κ ∂zoneMeasure =
-      ∑ a ∈ S, ∑ b ∈ S, w a b * ∫ κ, f a b κ * (fun _ => (1 : ℂ)) κ ∂zoneMeasure := by
-  rw [integral_finsetSum _ fun a _ => integrable_finsetSum _ fun b _ => (hf a b).const_mul _]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  rw [integral_finsetSum _ fun b _ => (hf a b).const_mul _]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  simp only [mul_one, integral_const_mul]
-
-private theorem tendsto_double_sum (γ : ℕ → K → DensityMatrix)
-    (hmeas : ∀ j a b, AEStronglyMeasurable (fun κ => fourierEntry (γ j κ) a b) zoneMeasure)
-    {Γ : FourierField} (hΓ : ∀ a b, MemLp (Γ a b) 2 zoneMeasure)
-    (weak : ∀ a b (ψ : K → ℂ), MemLp ψ 2 zoneMeasure →
-      Tendsto (fun j => ∫ κ, fourierEntry (γ j κ) a b * ψ κ ∂zoneMeasure) atTop
-        (𝓝 (∫ κ, Γ a b κ * ψ κ ∂zoneMeasure)))
-    (S : Finset Z) (w : Z → Z → ℂ) :
-    Tendsto (fun j => ∫ κ, ∑ a ∈ S, ∑ b ∈ S, w a b * fourierEntry (γ j κ) b a ∂zoneMeasure)
-      atTop (𝓝 (∫ κ, ∑ a ∈ S, ∑ b ∈ S, w a b * Γ b a κ ∂zoneMeasure)) := by
-  rw [integral_double_sum S w (fun a b => Γ b a) fun a b => integrable_of_memLp_two (hΓ b a)]
-  simp only [integral_double_sum S w (fun a b κ => fourierEntry (γ _ κ) b a)
-    fun a b => integrable_entry (hmeas _ b a)]
-  exact tendsto_finsetSum _ fun a _ => tendsto_finsetSum _ fun b _ =>
-    (weak b a _ (memLp_const 1)).const_mul _
-
-/-- The integrated retained trace of the limit field is bounded by the uniform trace bound. -/
-theorem occupation_limit_trace (γ : ℕ → K → DensityMatrix)
-    (hmeas : ∀ j a b, AEStronglyMeasurable (fun κ => fourierEntry (γ j κ) a b) zoneMeasure)
-    {Γ : FourierField} (hΓ : ∀ a b, MemLp (Γ a b) 2 zoneMeasure)
-    (weak : ∀ a b (ψ : K → ℂ), MemLp ψ 2 zoneMeasure →
-      Tendsto (fun j => ∫ κ, fourierEntry (γ j κ) a b * ψ κ ∂zoneMeasure) atTop
-        (𝓝 (∫ κ, Γ a b κ * ψ κ ∂zoneMeasure)))
-    {N : ℝ} (htr : ∀ j, Integrable (fun κ => (γ j κ).trace) zoneMeasure ∧
-      ∫ κ, (γ j κ).trace ∂zoneMeasure ≤ N) (S : Finset Z) :
-    ∫ κ, ∑ a ∈ S, (Γ a a κ).re ∂zoneMeasure ≤ N := by
+/-- The bound for `Tr (Sκ γ Sκ)` passes to almost every limit fibre. -/
+private theorem limit_moment {C : ℝ} (hC : ∀ j, ∀ᵐ κ ∂zoneMeasure,
+      Summable (fun a => symbol L κ a ^ 2 * (γ j κ).modeOccupation a) ∧
+      (∑' a, symbol L κ a ^ 2 * (γ j κ).modeOccupation a) ≤ C) :
+    ∀ᵐ κ ∂zoneMeasure, Summable (fun a => symbol L κ a ^ 2 * (unweighted L G a a κ).re) ∧
+      (∑' a, symbol L κ a ^ 2 * (unweighted L G a a κ).re) ≤ C := by
   classical
-  let w : Z → Z → ℂ := fun a b => if a = b then 1 else 0
-  have hdiag (M : Z → Z → ℂ) : (∑ a ∈ S, ∑ b ∈ S, w a b * M b a).re = ∑ a ∈ S, (M a a).re := by
-    rw [Complex.re_sum]
-    refine Finset.sum_congr rfl fun a ha => ?_
-    simp [w, Finset.sum_ite_eq, ha]
-  have hlim := (Complex.continuous_re.tendsto _).comp (tendsto_double_sum γ hmeas hΓ weak S w)
-  have hre (F : K → ℂ) (hF : Integrable F zoneMeasure) :
-      (∫ κ, F κ ∂zoneMeasure).re = ∫ κ, (F κ).re ∂zoneMeasure := (integral_re hF).symm
-  have hiΓ : Integrable (fun κ => ∑ a ∈ S, ∑ b ∈ S, w a b * Γ b a κ) zoneMeasure :=
-    integrable_finsetSum _ fun a _ => integrable_finsetSum _ fun b _ =>
-      (integrable_of_memLp_two (hΓ b a)).const_mul _
-  have hiF (j : ℕ) : Integrable (fun κ => ∑ a ∈ S, ∑ b ∈ S, w a b * fourierEntry (γ j κ) b a)
-      zoneMeasure :=
-    integrable_finsetSum _ fun a _ => integrable_finsetSum _ fun b _ =>
-      (integrable_entry (hmeas j b a)).const_mul _
-  simp only [Function.comp_def, hre _ hiΓ, hre _ (hiF _), hdiag] at hlim
-  refine le_of_tendsto' hlim fun j => ?_
-  refine (integral_mono_of_nonneg (.of_forall fun κ => Finset.sum_nonneg fun a _ => ?_)
-    (htr j).1 (.of_forall fun κ => ?_)).trans (htr j).2
-  · rw [fourierEntry_diag]; exact (γ j κ).modeOccupation_nonneg a
-  · simp only [fourierEntry_diag]
-    linarith [omittedMass_nonneg (γ j κ) S, show omittedMass (γ j κ) S =
-      (γ j κ).trace - ∑ a ∈ S, (γ j κ).modeOccupation a from rfl]
+  have hsum (H : K × (Z × Z) → ℂ) (S : Finset Z) (κ : K) :
+      ∑ q ∈ S.image fun a => (a, a), (1 : ℂ) * H (κ, q) = ∑ a ∈ S, H (κ, (a, a)) := by
+    rw [Finset.sum_image fun a _ b _ h => congrArg Prod.fst h]
+    simp
+  have hdiag (H : K × (Z × Z) → ℂ) (κ : K) (a : Z) :
+      (H (κ, (a, a))).re = symbol L κ a ^ 2 * (unweighted L H a a κ).re := by
+    conv_lhs => rw [← weighted_unweighted L H]
+    simp [weighted, sq, ← Complex.ofReal_mul]
+  have hall : ∀ᵐ κ ∂zoneMeasure, ∀ S : Finset Z, ∑ a ∈ S, (G (κ, (a, a))).re ≤ C := by
+    rw [ae_all_iff]; intro S
+    have h := limit_window hF hG weak (S.image fun a => (a, a)) (w := fun _ _ => 1)
+      (fun _ => aestronglyMeasurable_const) (D := fun _ => 1) (fun _ _ => by simp)
+      (lo := 0) (hi := C) fun j => (hC j).mono fun κ hκ => by
+        have hterm (a : Z) : weighted L (occupationField (γ j)) (κ, (a, a)) =
+            ((symbol L κ a ^ 2 * (γ j κ).modeOccupation a : ℝ) : ℂ) := by
+          have : fourierEntry (γ j κ) a a = (γ j κ).modeOccupation a :=
+            Complex.ext (fourierEntry_diag _ a) ((γ j κ).operator_quadratic_im_zero _)
+          simp only [weighted, occupationField, this]
+          push_cast
+          ring
+        have h0 (a : Z) : 0 ≤ symbol L κ a ^ 2 * (γ j κ).modeOccupation a :=
+          mul_nonneg (sq_nonneg _) ((γ j κ).modeOccupation_nonneg a)
+        simp only [hsum, hterm, ← Complex.ofReal_sum, Complex.ofReal_im, Complex.ofReal_re]
+        exact ⟨trivial, Finset.sum_nonneg fun a _ => h0 a,
+          (hκ.1.sum_le_tsum S fun a _ => h0 a).trans hκ.2⟩
+    refine h.mono fun κ hκ => ?_
+    have := hκ.2.2
+    rwa [hsum, Complex.re_sum] at this
+  filter_upwards [hall, limit_occupation_bound hF hG weak] with κ hκ hM
+  have h0 (a : Z) : 0 ≤ symbol L κ a ^ 2 * (unweighted L G a a κ).re :=
+    mul_nonneg (sq_nonneg _) (fourierField_diag_nonneg hM a)
+  simp only [hdiag] at hκ
+  have hs := summable_of_sum_le h0 hκ
+  exact ⟨hs, hs.tsum_le_of_sum_le hκ⟩
 
-/-- Every bounded density test of the sequence is reproduced by the limit field up to the
-Fourier compression error. -/
-theorem occupation_limit_density (L : Lattice) (γ : ℕ → K → DensityMatrix)
-    (hmeas : ∀ j a b, AEStronglyMeasurable (fun κ => fourierEntry (γ j κ) a b) zoneMeasure)
-    {Γ : FourierField} (hΓ : ∀ a b, MemLp (Γ a b) 2 zoneMeasure)
-    (weak : ∀ a b (ψ : K → ℂ), MemLp ψ 2 zoneMeasure →
-      Tendsto (fun j => ∫ κ, fourierEntry (γ j κ) a b * ψ κ ∂zoneMeasure) atTop
-        (𝓝 (∫ κ, Γ a b κ * ψ κ ∂zoneMeasure)))
-    {N T : ℝ} (htr : ∀ j, Integrable (fun κ => (γ j κ).trace) zoneMeasure ∧
-      ∫ κ, (γ j κ).trace ∂zoneMeasure ≤ N)
-    (hfin : ∀ j, ∀ᵐ κ ∂zoneMeasure, (γ j κ).FiniteKinetic L κ)
-    (hkin : ∀ j, Integrable (fun κ => ((γ j κ).kineticENN L κ).toReal) zoneMeasure ∧
-      ∫ κ, ((γ j κ).kineticENN L κ).toReal ∂zoneMeasure ≤ T)
-    (f : Lp ℂ ∞ μcell) {D : ℂ}
-    (hpair : ∀ j, Integrable (fun κ => (γ j κ).traceFunctional (DensityMatrix.multiplication f))
-      zoneMeasure ∧ ∫ κ, (γ j κ).traceFunctional (DensityMatrix.multiplication f) ∂zoneMeasure = D)
-    (S : Finset Z) {k₀ : ℝ} (hk₀ : 0 < k₀) (hS : ∀ᵐ κ ∂zoneMeasure, ∀ a ∉ S, k₀ ≤ L.kin κ a)
-    {t : ℝ} (ht : 0 < t) :
-    ‖D - ∫ κ, ∑ a ∈ S, ∑ b ∈ S, inner ℂ (fourierVector a)
-        (DensityMatrix.multiplication f (fourierVector b)) * Γ b a κ ∂zoneMeasure‖ ≤
-      ‖f‖ * (t * N + T / (k₀ * t)) := by
-  set B := DensityMatrix.multiplication f
-  let w : Z → Z → ℂ := fun a b => inner ℂ (fourierVector a) (B (fourierVector b))
-  have hlim := tendsto_double_sum γ hmeas hΓ weak S w
-  refine le_of_tendsto ((continuous_const.sub continuous_id).norm.tendsto _ |>.comp hlim)
-    (.of_forall fun j => ?_)
-  simp only [Function.comp_def]
-  have hiF : Integrable (fun κ => ∑ a ∈ S, ∑ b ∈ S, w a b * fourierEntry (γ j κ) b a)
-      zoneMeasure :=
-    integrable_finsetSum _ fun a _ => integrable_finsetSum _ fun b _ =>
-      (integrable_entry (hmeas j b a)).const_mul _
-  have hbound : Integrable (fun κ => ‖f‖ * (t * (γ j κ).trace +
-      ((γ j κ).kineticENN L κ).toReal / (k₀ * t))) zoneMeasure :=
-    (((htr j).1.const_mul t).add ((hkin j).1.div_const _)).const_mul _
-  have hpt : ∀ᵐ κ ∂zoneMeasure, ‖(γ j κ).traceFunctional B -
-      ∑ a ∈ S, ∑ b ∈ S, w a b * fourierEntry (γ j κ) b a‖ ≤
-      ‖f‖ * (t * (γ j κ).trace + ((γ j κ).kineticENN L κ).toReal / (k₀ * t)) := by
-    filter_upwards [hfin j, hS] with κ hT hκ
-    have h1 := traceFunctional_compress_error (γ j κ) S B ht
-    rw [traceFunctional_compress] at h1
-    have h2 := omitted_mass_le_kinetic (γ j κ) L κ hT S hk₀ hκ
-    have hB : ‖B‖ ≤ ‖f‖ := DensityMatrix.multiplication_norm_le f
-    have htr0 : 0 ≤ (γ j κ).trace := tsum_nonneg (γ j κ).occ_nonneg
-    have hom : omittedMass (γ j κ) S / t ≤ ((γ j κ).kineticENN L κ).toReal / (k₀ * t) := by
-      rw [div_le_div_iff₀ ht (by positivity)]
-      have := (le_div_iff₀ hk₀).mp h2
-      change omittedMass (γ j κ) S * k₀ ≤ ((γ j κ).kineticENN L κ).toReal at this
-      nlinarith
-    refine h1.trans ?_
-    calc ‖B‖ * (t * (γ j κ).trace + omittedMass (γ j κ) S / t) ≤
-        ‖f‖ * (t * (γ j κ).trace + omittedMass (γ j κ) S / t) := by
-          gcongr
-          exact add_nonneg (by positivity) (div_nonneg (omittedMass_nonneg _ _) ht.le)
-      _ ≤ _ := by gcongr
-  change ‖D - ∫ κ, ∑ a ∈ S, ∑ b ∈ S, w a b * fourierEntry (γ j κ) b a ∂zoneMeasure‖ ≤ _
-  rw [← (hpair j).2, ← integral_sub (hpair j).1 hiF]
-  refine (norm_integral_le_of_norm_le hbound hpt).trans ?_
-  rw [integral_const_mul, integral_add ((htr j).1.const_mul t) ((hkin j).1.div_const _),
-    integral_const_mul, integral_div]
-  gcongr
-  · exact (htr j).2
-  · exact (hkin j).2
+end limit
 
-/-- The kinetic symbol of a fixed Fourier mode is bounded on the zone. -/
-theorem memLp_kin (L : Lattice) (a : Z) :
-    MemLp (fun κ => (L.kin κ a : ℂ)) 2 zoneMeasure := by
-  have hc : Continuous fun κ : K => L.kin κ a := by
-    unfold Lattice.kin Lattice.momentum
-    fun_prop
-  have hK : IsCompact (Set.pi univ fun _ : Fin 3 => Icc (0 : ℝ) 1) :=
-    isCompact_univ_pi fun _ => isCompact_Icc
-  obtain ⟨C, hC⟩ := hK.exists_bound_of_continuousOn hc.continuousOn
-  have hBZ : BZ ⊆ Set.pi univ fun _ : Fin 3 => Icc (0 : ℝ) 1 :=
-    Set.pi_mono fun _ _ => Ico_subset_Icc_self
-  refine (memLp_top_of_bound (Complex.continuous_ofReal.comp hc).aestronglyMeasurable C ?_).mono_exponent
-    le_top
-  filter_upwards [ae_restrict_mem measurableSet_BZ] with κ hκ
-  simpa using hC κ (hBZ hκ)
-
-/-- The integrated retained kinetic energy of the limit field is bounded by the uniform
-kinetic bound. -/
-theorem occupation_limit_kinetic (L : Lattice) (γ : ℕ → K → DensityMatrix)
-    (hmeas : ∀ j a b, AEStronglyMeasurable (fun κ => fourierEntry (γ j κ) a b) zoneMeasure)
-    {Γ : FourierField} (hΓ : ∀ a b, MemLp (Γ a b) 2 zoneMeasure)
-    (weak : ∀ a b (ψ : K → ℂ), MemLp ψ 2 zoneMeasure →
-      Tendsto (fun j => ∫ κ, fourierEntry (γ j κ) a b * ψ κ ∂zoneMeasure) atTop
-        (𝓝 (∫ κ, Γ a b κ * ψ κ ∂zoneMeasure)))
-    {T : ℝ} (hfin : ∀ j, ∀ᵐ κ ∂zoneMeasure, (γ j κ).FiniteKinetic L κ)
-    (hkin : ∀ j, Integrable (fun κ => ((γ j κ).kineticENN L κ).toReal) zoneMeasure ∧
-      ∫ κ, ((γ j κ).kineticENN L κ).toReal ∂zoneMeasure ≤ T) (S : Finset Z) :
-    ∫ κ, ∑ a ∈ S, L.kin κ a * (Γ a a κ).re ∂zoneMeasure ≤ T := by
-  have hψ (a : Z) := memLp_kin L a
-  have hlim : Tendsto (fun j => ∑ a ∈ S, ∫ κ, fourierEntry (γ j κ) a a * (L.kin κ a : ℂ)
-      ∂zoneMeasure) atTop (𝓝 (∑ a ∈ S, ∫ κ, Γ a a κ * (L.kin κ a : ℂ) ∂zoneMeasure)) :=
-    tendsto_finsetSum _ fun a _ => weak a a _ (hψ a)
-  have hre (F : Z → K → ℂ) (hF : ∀ a, MemLp (F a) 2 zoneMeasure) :
-      (∑ a ∈ S, ∫ κ, F a κ * (L.kin κ a : ℂ) ∂zoneMeasure).re =
-        ∫ κ, ∑ a ∈ S, L.kin κ a * (F a κ).re ∂zoneMeasure := by
-    have hi (a : Z) : Integrable (fun κ => F a κ * (L.kin κ a : ℂ)) zoneMeasure :=
-      (hF a).integrable_mul (hψ a)
-    have hi' (a : Z) : Integrable (fun κ => L.kin κ a * (F a κ).re) zoneMeasure :=
-      (hi a).re.congr (.of_forall fun κ => by simp [mul_comm])
-    rw [Complex.re_sum, integral_finsetSum _ fun a _ => hi' a]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    have e : (∫ κ, F a κ * (L.kin κ a : ℂ) ∂zoneMeasure).re =
-        ∫ κ, (F a κ * (L.kin κ a : ℂ)).re ∂zoneMeasure := (integral_re (hi a)).symm
-    rw [e]
-    congr 1
-    funext κ
-    simp [mul_comm]
-  have hl := (Complex.continuous_re.tendsto _).comp hlim
-  simp only [Function.comp_def] at hl
-  rw [hre (fun a => Γ a a) fun a => hΓ a a] at hl
-  simp only [hre (fun a κ => fourierEntry (γ _ κ) a a) fun a =>
-    MemLp.of_bound (hmeas _ a a) 2 (.of_forall fun _ => norm_fourierEntry_le _ _ _)] at hl
-  refine le_of_tendsto' hl fun j => ?_
-  refine (integral_mono_of_nonneg (.of_forall fun κ => Finset.sum_nonneg fun a _ => ?_)
-    (hkin j).1 ?_).trans (hkin j).2
-  · rw [fourierEntry_diag]
-    exact mul_nonneg (kin_nonneg L κ a) ((γ j κ).modeOccupation_nonneg a)
-  · filter_upwards [hfin j] with κ hT
-    simp only [fourierEntry_diag]
-    have h := kineticEnergy_eq_modes (γ j κ) L κ hT
-    unfold DensityMatrix.kineticEnergy at h
-    rw [h]
-    exact Summable.sum_le_tsum S (fun a _ => mul_nonneg (kin_nonneg L κ a)
-      ((γ j κ).modeOccupation_nonneg a)) (kinetic_modes_summable (γ j κ) L κ hT)
+/-- **Weak limit of weighted occupation fields.** If `Tr (Sκ γⱼ(κ) Sκ) ≤ C` in almost every
+fibre, then along a subsequence `Sκ γⱼ Sκ` converges weakly in `L²` of the zone with values in the
+Hilbert–Schmidt operators. In almost every fibre the limit has the form `Sκ Γ Sκ`, where `Γ` is
+positive with cap two and `Tr (Sκ Γ Sκ) ≤ C`. -/
+theorem weighted_occupation_limit (L : Lattice) (γ : ℕ → K → DensityMatrix)
+    (hmeas : ∀ j a b, AEStronglyMeasurable (occupationField (γ j) a b) zoneMeasure) {C : ℝ}
+    (hC : ∀ j, ∀ᵐ κ ∂zoneMeasure,
+      Summable (fun a => symbol L κ a ^ 2 * (γ j κ).modeOccupation a) ∧
+      (∑' a, symbol L κ a ^ 2 * (γ j κ).modeOccupation a) ≤ C) :
+    ∃ φ : ℕ → ℕ, StrictMono φ ∧ ∃ Γ : FourierField,
+      (∀ a b, AEStronglyMeasurable (Γ a b) zoneMeasure) ∧
+      (∀ᵐ κ ∂zoneMeasure, (∀ (S : Finset Z) (c : Z → ℂ), OccupationBoundOn (fun a b => Γ a b κ) S c) ∧
+        Summable (fun a => symbol L κ a ^ 2 * (Γ a a κ).re) ∧
+        (∑' a, symbol L κ a ^ 2 * (Γ a a κ).re) ≤ C) ∧
+      MemLp (weighted L Γ) 2 modeMeasure ∧
+      ∀ T : K × (Z × Z) → ℂ, MemLp T 2 modeMeasure →
+        Tendsto (fun j => ∫ p, T p * weighted L (occupationField (γ (φ j))) p ∂modeMeasure) atTop
+          (𝓝 (∫ p, T p * weighted L Γ p ∂modeMeasure)) := by
+  have hF (j : ℕ) := weighted_memLp L (hmeas j) (C := C) ((hC j).mono fun κ h =>
+    ⟨occupationBoundOn_fourierEntry (γ j κ), by simpa only [occupationField, fourierEntry_diag] using h⟩)
+  obtain ⟨φ, hφ, G, hGm, hG, weak⟩ :=
+    l2_weak_subseq (fun j => (hF j).1) ENNReal.ofReal_ne_top fun j => (hF j).2
+  have hF' (j : ℕ) := (hF (φ j)).1
+  refine ⟨φ, hφ, unweighted L G, fun a b => (weight_inv L a b).1.mul
+    (hGm.comp_measurable measurable_prodMk_right).aestronglyMeasurable, ?_, ?_, ?_⟩
+  · filter_upwards [limit_occupation_bound hF' hG weak, limit_moment hF' hG weak fun j => hC (φ j)]
+      with κ h1 h2 using ⟨h1, h2⟩
+  · rwa [weighted_unweighted]
+  · rwa [weighted_unweighted]
 
 end ThermalCrystals.Ground

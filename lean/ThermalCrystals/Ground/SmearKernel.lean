@@ -1,4 +1,7 @@
-import ThermalCrystals.NewtonShellLaw
+module
+
+public import ThermalCrystals.NewtonShellLaw
+public import ThermalCrystals.EuclideanCalculus
 
 /-!
 # Smear kernel of a radial annular density
@@ -14,22 +17,19 @@ Main statements, for `h : AnnularSmear η ρ₁ ρ₂`:
 * `smearKernel_eq_zero`: `K_η(y) = 0` for `ρ₂ ≤ ‖y‖`.
 * `smearKernel_inner`: `K_η(y) = 1/‖y‖ - c_η` for `0 < ‖y‖ ≤ ρ₁`, with `c_η = ∫ η(z)/‖z‖ dz`.
 
-Route. Newton's theorem (`NewtonShell.integral_newton_shell`) and `∫ η = 1` give, for `y ≠ 0`,
-`K_η(y) = ∫ η(z) (1/‖y‖ - 1/max ‖y‖ ‖z‖) dz` with a nonnegative integrand. The integrand is
-dominated on `ℝ³ × ℝ³` by `1_{‖y‖ < ρ₂} / ‖y‖ · η(z)`, so Fubini applies. For `t > 0` the radial
-integral `∫ (1/‖y‖ - 1/max ‖y‖ t) dy` equals `4π ∫₀ᵗ (s - s²/t) ds = (2π/3) t²`.
+Proof. Newton's theorem (`NewtonShell.integral_newton_shell`) and `∫ η = 1` give, for `y ≠ 0`,
+`K_η(y) = ∫ η(z) (1/‖y‖ - 1/max ‖y‖ ‖z‖) dz` with a nonnegative integrand.
 
 Boundary cases. The spheres `‖y‖ = ρ₁` and `‖y‖ = ρ₂` are covered by `smearKernel_inner` and
 `smearKernel_eq_zero`. At `y = 0` the convention `1 / 0 = 0` gives `K_η(0) = -c_η < 0`, so
 `smearKernel_nonneg` needs `y ≠ 0`. The identities `smear_potential_eq` and `smearKernel_inner`
 are stated for `y ≠ 0`; they also hold at `y = 0`, where both sides reduce to the same
 expression. An `AnnularSmear η ρ₁ ρ₂` exists only when `ρ₁ < ρ₂`, because a sphere is a null set.
-The field `bdd` is not used in this file.
 -/
 
 open MeasureTheory Set Metric
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.Ground
 
@@ -57,7 +57,7 @@ def smearSecondMoment (η : Phys → ℝ) : ℝ := ∫ z, ‖z‖ ^ 2 * η z
 variable {η : Phys → ℝ} {ρ₁ ρ₂ : ℝ}
 
 /-- A density of unit mass is integrable. -/
-private theorem smear_integrable (h : AnnularSmear η ρ₁ ρ₂) : Integrable η := by
+theorem AnnularSmear.integrable (h : AnnularSmear η ρ₁ ρ₂) : Integrable η := by
   by_contra hni
   have hmass := h.mass
   rw [integral_undef hni] at hmass
@@ -67,7 +67,7 @@ private theorem smear_integrable (h : AnnularSmear η ρ₁ ρ₂) : Integrable 
 private theorem integrable_smear_div_max (h : AnnularSmear η ρ₁ ρ₂) {y : Phys} (hy : y ≠ 0) :
     Integrable (fun z => η z / max ‖y‖ ‖z‖) := by
   have hy' : 0 < ‖y‖ := norm_pos_iff.mpr hy
-  refine ((smear_integrable h).div_const ‖y‖).mono'
+  refine ((AnnularSmear.integrable h).div_const ‖y‖).mono'
     (h.meas.div (measurable_const.max measurable_norm)).aestronglyMeasurable
     (Filter.Eventually.of_forall fun z => ?_)
   rw [Real.norm_eq_abs, abs_of_nonneg (div_nonneg (h.nonneg z) (hy'.le.trans (le_max_left _ _)))]
@@ -85,7 +85,7 @@ private theorem smearKernel_eq_integral (h : AnnularSmear η ρ₁ ρ₂) {y : P
   calc smearKernel η y = (∫ z, η z / ‖y‖) - ∫ z, η z / max ‖y‖ ‖z‖ := by
         rw [smearKernel, smear_potential_eq h hy, integral_div, h.mass]
     _ = ∫ z, (η z / ‖y‖ - η z / max ‖y‖ ‖z‖) :=
-        (integral_sub ((smear_integrable h).div_const _) (integrable_smear_div_max h hy)).symm
+        (integral_sub ((AnnularSmear.integrable h).div_const _) (integrable_smear_div_max h hy)).symm
     _ = ∫ z, η z * (1 / ‖y‖ - 1 / max ‖y‖ ‖z‖) := by
         congr 1 with z
         ring
@@ -118,24 +118,5 @@ theorem smearKernel_inner (h : AnnularSmear η ρ₁ ρ₂) {y : Phys} (hy0 : y 
     · rw [hz, zero_div, zero_div]
     · rw [max_eq_right (hy.trans (h.support z hz).1)]
   rw [smearKernel, smear_potential_eq h hy0, hfun, smearInvMoment]
-
-/-- Almost every point of `ℝ³` is not the origin. -/
-private theorem ae_ne_zero_phys : ∀ᵐ y : Phys, y ≠ 0 := by
-  have h0 : (volume : Measure Phys) {0} = 0 := measure_singleton 0
-  filter_upwards [measure_eq_zero_iff_ae_notMem.mp h0] with y hy
-  simpa using hy
-
-/-- `1/‖y‖` is integrable on every ball of `ℝ³` centred at the origin. -/
-private theorem integrableOn_inv_norm_ball (R : ℝ) :
-    IntegrableOn (fun y : Phys => 1 / ‖y‖) (ball (0 : Phys) R) := by
-  have hfin : Module.finrank ℝ Phys = 3 := by simp
-  refine (integrableOn_fun_norm_addHaar (μ := (volume : Measure Phys))
-    (f := fun s : ℝ => 1 / s)).mpr ?_
-  rw [hfin]
-  refine (continuous_id.integrableOn_Icc.mono_set Ioo_subset_Icc_self).congr_fun
-    (fun s hs => ?_) measurableSet_Ioo
-  have hs0 : s ≠ 0 := hs.1.ne'
-  simp only [id, smul_eq_mul]
-  field_simp
 
 end ThermalCrystals.Ground

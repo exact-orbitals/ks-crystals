@@ -1,15 +1,20 @@
-import ThermalCrystals.PhysicalBoundary
-import ThermalCrystals.Uniqueness.Heat
+module
 
-/-! # A trial bound for the actual canonical partition function -/
-noncomputable section
+public import ThermalCrystals.PeriodicGreenSymbol
+public import ThermalCrystals.SectorKinetic
+public import ThermalCrystals.CanonicalGibbsWeights
+public import ThermalCrystals.Uniqueness.Heat
+
+/-! A lower bound for the partition function by the expected energy of one trial function, from
+Jensen's inequality. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ComplexConjugate InnerProductSpace
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 variable {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ} {l : ℕ} {hl : 1 ≤ l}
 
-/-- Expand a state in the chosen closed spin sector, with convergence in
-the full physical configuration Hilbert space. -/
+/-- The expansion of a function in the spin sector in the eigenvectors. -/
 theorem GibbsCell.hasSum_sector_expansion (B : GibbsCell M β l hl)
     (u : SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3)) (hu : u ∈ B.trace.space _) :
     HasSum (fun j => inner ℂ (B.ψ j) u • B.ψ j) u := by
@@ -39,15 +44,7 @@ theorem GibbsCell.hasSum_sector_expansion (B : GibbsCell M β l hl)
   simpa only [HilbertBasis.repr_apply_apply, he, map_smul, Submodule.subtypeL_apply,
     Submodule.coe_inner, v, S] using hs
 
-private theorem kinetic_symm (S : Lattice) {N : ℕ} (u v : SpaceSpinL2 S N)
-    (hu : sectorMemH2 S u) (hv : sectorMemH2 S v) :
-    inner ℂ u (sectorKinOp S v hv) = inner ℂ (sectorKinOp S u hu) v := by
-  rw [← sectorKin_eq_inner_kinOp S u v hu.memH1 hv, ← inner_conj_symm (𝕜 := ℂ) (sectorKinOp S u hu) v,
-    ← sectorKin_eq_inner_kinOp S v u hv.memH1 hu, sectorKin_conj]
-
-/-- Test the graph Hamiltonian against every canonical eigenvector.
-Self-adjointness of the kinetic multiplier and reality of the pointwise
-Coulomb potential suffice on this pair of graph-domain states. -/
+/-- If `H = (T + V) u`, then `⟨ψⱼ, H⟩ = Eⱼ ⟨ψⱼ, u⟩`. -/
 theorem GibbsCell.trial_graph_overlap (B : GibbsCell M β l hl)
     (u H : SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3)) (hu : sectorMemH2 _ u)
     (hH : ∀ᵐ x ∂fermionConfigMeasure (Λ.supercell l hl) (M.q*l^3),
@@ -76,37 +73,49 @@ theorem GibbsCell.trial_graph_overlap (B : GibbsCell M β l hl)
     simp only [inner_add_right, inner_sub_left, inner_smul_right, inner_smul_left,
       E, Complex.conj_ofReal]
     ring
-  rw [kinetic_symm S v u (B.graph j) hu] at dif
+  rw [sectorKinOp_symm S v u (B.graph j) hu] at dif
   exact sub_left_inj.mp dif
 
-/-- A normalized graph trial in the actual spin sector bounds the
-shifted physical partition function by its Rayleigh energy. -/
-theorem GibbsCell.partition_lower_of_graph_trial (B : GibbsCell M β l hl)
+/-- For a normalized trial function `u` in the operator domain, the numbers `pⱼ = |⟨ψⱼ, u⟩|²` have
+sum one, and `Σⱼ pⱼ Eⱼ = ⟨u, (T + V) u⟩`. -/
+theorem GibbsCell.hasSum_trial_energy (B : GibbsCell M β l hl)
     (u H : SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3)) (hu : sectorMemH2 _ u)
     (hsector : u ∈ B.trace.space _) (hnorm : ‖u‖ = 1)
     (hH : ∀ᵐ x ∂fermionConfigMeasure (Λ.supercell l hl) (M.q*l^3),
-      H x = sectorKinOp _ u hu x + (coulomb M l hl B.green x : ℂ)*u x)
-    (c : ℝ) : Real.exp (-β*(c+(inner ℂ u H).re)) ≤ canonicalPartition (B.levels.shift c) := by
-  let p (j : ℕ) := ‖inner ℂ (B.ψ j) u‖^2
-  let E := B.levels.energy
+      H x = sectorKinOp _ u hu x + (coulomb M l hl B.green x : ℂ)*u x) :
+    HasSum (fun j => ‖inner ℂ (B.ψ j) u‖^2) 1 ∧
+      HasSum (fun j => ‖inner ℂ (B.ψ j) u‖^2 * B.levels.energy j) (inner ℂ u H).re := by
   have expansion := B.hasSum_sector_expansion u hsector
   have pairing (y : SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3)) :
       HasSum (fun j => (inner ℂ (B.ψ j) u * inner ℂ y (B.ψ j)).re) (inner ℂ y u).re := by
     simpa only [innerSL_apply_apply, inner_smul_right, Complex.reCLM_apply] using
       Complex.reCLM.hasSum ((innerSL ℂ y).hasSum expansion)
-  have hmass : HasSum p 1 := by
-    convert pairing u using 1
+  let p (j : ℕ) := ‖inner ℂ (B.ψ j) u‖^2
+  change HasSum p 1 ∧ HasSum (fun j => p j * B.levels.energy j) (inner ℂ u H).re
+  constructor
+  · convert pairing u using 1
     · funext j
       rw [← inner_conj_symm (𝕜 := ℂ) u (B.ψ j), mul_comm, Complex.conj_mul']
       simp [p, ← Complex.ofReal_pow]
     · rw [inner_self_eq_norm_sq_to_K, hnorm]; norm_num
-  have energy : HasSum (fun j => p j * E j) (inner ℂ u H).re := by
-    convert pairing H using 1
+  · convert pairing H using 1
     · funext j
       rw [← inner_conj_symm (𝕜 := ℂ) H (B.ψ j), B.trial_graph_overlap u H hu hH,
         map_mul, Complex.conj_ofReal, mul_left_comm, mul_comm _ (starRingEnd ℂ _), Complex.conj_mul']
-      simp [E,p, ← Complex.ofReal_pow, mul_comm]
+      simp [p, ← Complex.ofReal_pow, mul_comm]
     · simpa only [Complex.conj_re] using congrArg Complex.re (inner_conj_symm (𝕜 := ℂ) H u)
+
+/-- For a normalized trial function `u` in the operator domain, the partition function is at least
+`exp(-β ⟨u, (T + V) u⟩)`. -/
+theorem GibbsCell.partition_lower_of_graph_trial (B : GibbsCell M β l hl)
+    (u H : SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3)) (hu : sectorMemH2 _ u)
+    (hsector : u ∈ B.trace.space _) (hnorm : ‖u‖ = 1)
+    (hH : ∀ᵐ x ∂fermionConfigMeasure (Λ.supercell l hl) (M.q*l^3),
+      H x = sectorKinOp _ u hu x + (coulomb M l hl B.green x : ℂ)*u x) :
+    Real.exp (-β*(inner ℂ u H).re) ≤ canonicalPartition B.levels := by
+  let p (j : ℕ) := ‖inner ℂ (B.ψ j) u‖^2
+  let E := B.levels.energy
+  obtain ⟨hmass, energy⟩ := B.hasSum_trial_energy u H hu hsector hnorm hH
   have hp (j) : 0 ≤ p j := sq_nonneg _
   have hle (j) : p j ≤ 1 := by
     simpa only [hmass.tsum_eq] using hmass.summable.le_tsum j (fun i _ => hp i)
@@ -114,15 +123,10 @@ theorem GibbsCell.partition_lower_of_graph_trial (B : GibbsCell M β l hl)
   have hb (j) : p j * Real.exp (-β*E j) ≤ Real.exp (-β*E j) :=
     mul_le_of_le_one_left (Real.exp_pos _).le (hle j)
   have hZ := Summable.of_nonneg_of_le (fun j => mul_nonneg (hp j) (Real.exp_pos _).le) hb Z
-  have hmean := energy.mul_left (-β)
-  have hsum : HasSum (fun j => p j*(-β*E j)) (-β*(inner ℂ u H).re) := by
-    apply hmean.congr_fun
-    intro j; ring
+  have hsum : HasSum (fun j => p j*(-β*E j)) (-β*(inner ℂ u H).re) :=
+    (energy.mul_left (-β)).congr_fun fun j => mul_left_comm _ _ _
   have hh := Uniqueness.exp_weighted_le p (fun j => -β*E j) hp hmass hsum.summable hZ
   rw [hsum.tsum_eq] at hh
-  rw [canonicalPartition_shift, B.temperature, add_comm c, canonicalBoltzmann_shift]
-  have hz := hh.trans (hZ.tsum_le_tsum hb Z)
-  simpa only [canonicalPartition, B.temperature, E] using
-    mul_le_mul_of_nonneg_left hz (Real.exp_pos (-β*c)).le
+  simpa only [canonicalPartition, B.temperature, E] using hh.trans (hZ.tsum_le_tsum hb Z)
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

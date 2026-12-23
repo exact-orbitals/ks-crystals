@@ -1,48 +1,14 @@
-import ThermalCrystals.Ground.TwoColumn
-import ThermalCrystals.Ground.OneHoleMask
-import ThermalCrystals.KatoLp
+module
 
-/-!
-# The two-hole chart masks
+public import ThermalCrystals.Ground.TwoColumn
+public import ThermalCrystals.Ground.OneHoleMask
+public import ThermalCrystals.KatoLp
 
-Every Step-2 estimate is stated on the two-tag column
-`E.twoColumn hN : Cell × Cell → ColumnSpace' S (N - 2)` behind spectator masks that keep the
-`N - 2` spectators out of two holes, one at the centre `c` and one at the nucleus `R`. The sharp
-mask is a projection and cannot be used in an IMS formula, so the Step-2 nodes need, in addition,
-smooth symmetric masks between two sharp ones, whose configuration gradient is bounded
-independently of the supercell size.
+/-! The smooth symmetric cutoff for two holes lies between the sharp cutoffs and has squared
+configuration gradient bounded by a constant times the inverse squared hole radius, uniformly in the
+number of spectators. -/
 
-Distances are the periodic supercell distance of `Cell` (the metric of `UnitAddTorus (Fin 3)`,
-i.e. the largest circle distance of the three reduced coordinates), exactly as in `oneHoleSymbol`.
-A reduced radius `δ` is the physical length `l δ` on `Λ.supercell l hl`.
-
-* `twoHoleSymbol c R δ n`: the indicator that every spectator has distance at least `2 δ` from `c`
-  and from `R`.
-* `twoHoleSmooth c R δ n p = ∏ᵢ twoHoleFactor c R δ yᵢ`, with
-  `twoHoleFactor c R δ = holeFactor c δ · holeFactor R δ` and
-  `holeFactor c δ θ = cos (π/2 · ∏ₐ holeStep (sin (π dₐ)² / δ²))`, `dₐ` the circle distance of
-  the `a`-th reduced coordinates of `θ` and `c`, and `holeStep` a smooth step that is `1` on
-  `(-∞, 40]` and `0` on `[64, ∞)`.
-  - `0 ≤ twoHoleSmooth ≤ 1` (`twoHoleSmooth_nonneg`, `twoHoleSmooth_le_one`);
-  - `twoHoleSmooth = 1` where the sharp `2δ`-symbol is `1`, and `= 0` where the sharp `δ`-symbol
-    is `0` (`twoHoleSmooth_eq_one`, `twoHoleSmooth_eq_zero`); hence
-    `twoHoleSymbol (2δ) ≤ twoHoleSmooth δ ≤ twoHoleSymbol δ`;
-  - permutation symmetric (`twoHoleSmooth_perm`).
-* Configuration gradient, **independent of the number of spectators**:
-  `twoHoleSmooth_configGradient`: there is an absolute constant `K` such that for every lattice
-  `S`, centres, `δ > 0`, `n`, and physical spectator positions `Y : Fin n → Phys`,
-  `∑ᵢ ‖∇_{yᵢ} J(Y)‖² ≤ K ‖toCoordCLM S‖² / δ²`, where `J(Y) = ∏ⱼ twoHoleFactor (lift Yⱼ)` and
-  `∇_{yᵢ}` is the physical Fréchet derivative in the `i`-th position. On `Λ.supercell l hl`,
-  `‖toCoordCLM‖ = ‖toCoordCLM Λ‖ / l` (`toCoordCLM_supercell_norm`), so with the physical radius
-  `r = l δ` the bound is `K ‖toCoordCLM Λ‖² / r²`, independent of `l`
-  (`twoHoleSmooth_configGradient_supercell`). The proof is ES's: every factor satisfies
-  `‖∇f‖² ≤ Q (1 - f²)` (`twoHoleFactor_grad_sq_le`), and `∑ᵢ (1 - aᵢ) ∏_{j≠i} aⱼ ≤ 1` on `[0,1]`
-  (`sum_one_sub_mul_prod_erase_le_one`).
-* `twoHoleMask S n c R δ`, `twoHoleSmoothMask S n c R δ`: the multiplications on
-  `ColumnSpace' S n`.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Real
 open scoped ENNReal ComplexConjugate InnerProductSpace ContDiff
@@ -58,21 +24,21 @@ variable (S : Lattice) (n : ℕ)
 open Classical in
 /-- Multiplication on `ColumnSpace' S n` by a real function of the index (zero if the
 function is not essentially bounded). -/
-@[irreducible] def spectatorMul' (g : ColumnIndex' n → ℝ) : ColumnSpace' S n →L[ℂ] ColumnSpace' S n :=
-  if h : MemLp (fun p => (g p : ℂ)) ∞ (columnMeasure' S n) then
-    (ContinuousLinearMap.mul ℂ ℂ).holderL (columnMeasure' S n) ∞ 2 2 (h.toLp _)
+@[irreducible] def spectatorMul' (g : TwoColumnIndex n → ℝ) : ColumnSpace' S n →L[ℂ] ColumnSpace' S n :=
+  if h : MemLp (fun p => (g p : ℂ)) ∞ (twoTagColumnMeasure S n) then
+    (ContinuousLinearMap.mul ℂ ℂ).holderL (twoTagColumnMeasure S n) ∞ 2 2 (h.toLp _)
   else 0
 
 variable {S n}
 
-theorem memLp_top_of_bounded {g : ColumnIndex' n → ℝ} (hg : Measurable g) {B : ℝ}
-    (hB : ∀ p, |g p| ≤ B) : MemLp (fun p => (g p : ℂ)) ∞ (columnMeasure' S n) :=
+theorem memLp_top_of_bounded {g : TwoColumnIndex n → ℝ} (hg : Measurable g) {B : ℝ}
+    (hB : ∀ p, |g p| ≤ B) : MemLp (fun p => (g p : ℂ)) ∞ (twoTagColumnMeasure S n) :=
   memLp_top_of_bound (Complex.measurable_ofReal.comp hg).aestronglyMeasurable B
     (ae_of_all _ fun p => by simpa [Complex.norm_real] using hB p)
 
-theorem spectatorMul'_coe {g : ColumnIndex' n → ℝ} (hg : Measurable g) {B : ℝ}
+theorem spectatorMul'_coe {g : TwoColumnIndex n → ℝ} (hg : Measurable g) {B : ℝ}
     (hB : ∀ p, |g p| ≤ B) (u : ColumnSpace' S n) :
-    spectatorMul' S n g u =ᵐ[columnMeasure' S n] fun p => (g p : ℂ) * u p := by
+    spectatorMul' S n g u =ᵐ[twoTagColumnMeasure S n] fun p => (g p : ℂ) * u p := by
   have hm := memLp_top_of_bounded (S := S) hg hB
   unfold spectatorMul'
   classical
@@ -81,7 +47,7 @@ theorem spectatorMul'_coe {g : ColumnIndex' n → ℝ} (hg : Measurable g) {B : 
   filter_upwards [h, hm.coeFn_toLp] with p hp hsp
   exact hp.trans (by rw [hsp]; rfl)
 
-theorem isSelfAdjoint_spectatorMul' {g : ColumnIndex' n → ℝ} (hg : Measurable g) {B : ℝ}
+theorem isSelfAdjoint_spectatorMul' {g : TwoColumnIndex n → ℝ} (hg : Measurable g) {B : ℝ}
     (hB : ∀ p, |g p| ≤ B) : IsSelfAdjoint (spectatorMul' S n g) := by
   rw [ContinuousLinearMap.isSelfAdjoint_iff_isSymmetric]
   intro u v
@@ -93,7 +59,7 @@ theorem isSelfAdjoint_spectatorMul' {g : ColumnIndex' n → ℝ} (hg : Measurabl
   simp only [RCLike.inner_apply, map_mul, Complex.conj_ofReal]
   ring
 
-theorem norm_spectatorMul'_le {g : ColumnIndex' n → ℝ} (hg : Measurable g) {B : ℝ}
+theorem norm_spectatorMul'_le {g : TwoColumnIndex n → ℝ} (hg : Measurable g) {B : ℝ}
     (hB0 : 0 ≤ B) (hB : ∀ p, |g p| ≤ B) : ‖spectatorMul' S n g‖ ≤ B := by
   apply ContinuousLinearMap.opNorm_le_bound _ hB0
   intro u
@@ -104,21 +70,20 @@ theorem norm_spectatorMul'_le {g : ColumnIndex' n → ℝ} (hg : Measurable g) {
 
 end Multiplier
 
-
 /-! ## The sharp two-hole symbol -/
 
 /-- Two-tag configurations whose spectators all keep distance at least `2 δ` from `c` and
 from `R`. -/
-def twoHoleSupport (c R : Cell) (δ : ℝ) (n : ℕ) : Set (ColumnIndex' n) :=
+def twoHoleSupport (c R : Cell) (δ : ℝ) (n : ℕ) : Set (TwoColumnIndex n) :=
   {p | ∀ i, 2 * δ ≤ dist c (p.2.2.2 i).1 ∧ 2 * δ ≤ dist R (p.2.2.2 i).1}
 
 /-- The sharp two-hole symbol: the indicator of `twoHoleSupport`. -/
-def twoHoleSymbol (c R : Cell) (δ : ℝ) (n : ℕ) : ColumnIndex' n → ℝ :=
+def twoHoleSymbol (c R : Cell) (δ : ℝ) (n : ℕ) : TwoColumnIndex n → ℝ :=
   (twoHoleSupport c R δ n).indicator 1
 
 theorem measurableSet_twoHoleSupport (c R : Cell) (δ : ℝ) (n : ℕ) :
     MeasurableSet (twoHoleSupport c R δ n) := by
-  have hpos (i : Fin n) : Measurable fun p : ColumnIndex' n => (p.2.2.2 i).1 :=
+  have hpos (i : Fin n) : Measurable fun p : TwoColumnIndex n => (p.2.2.2 i).1 :=
     measurable_fst.comp ((measurable_pi_apply i).comp
       (measurable_snd.comp (measurable_snd.comp measurable_snd)))
   rw [show twoHoleSupport c R δ n = ⋂ i, ({p | 2 * δ ≤ dist c (p.2.2.2 i).1} ∩
@@ -133,11 +98,11 @@ theorem measurable_twoHoleSymbol (c R : Cell) (δ : ℝ) (n : ℕ) :
     Measurable (twoHoleSymbol c R δ n) :=
   measurable_const.indicator (measurableSet_twoHoleSupport c R δ n)
 
-theorem twoHoleSymbol_mem (c R : Cell) (δ : ℝ) (n : ℕ) (p : ColumnIndex' n) :
+theorem twoHoleSymbol_mem (c R : Cell) (δ : ℝ) (n : ℕ) (p : TwoColumnIndex n) :
     twoHoleSymbol c R δ n p = 0 ∨ twoHoleSymbol c R δ n p = 1 := by
   by_cases h : p ∈ twoHoleSupport c R δ n <;> simp [twoHoleSymbol, h]
 
-theorem abs_twoHoleSymbol_le (c R : Cell) (δ : ℝ) (n : ℕ) (p : ColumnIndex' n) :
+theorem abs_twoHoleSymbol_le (c R : Cell) (δ : ℝ) (n : ℕ) (p : TwoColumnIndex n) :
     |twoHoleSymbol c R δ n p| ≤ 1 := by
   rcases twoHoleSymbol_mem c R δ n p with h | h <;> simp [h]
 
@@ -221,7 +186,7 @@ def holeFactor (c : Cell) (δ : ℝ) (θ : Cell) : ℝ := Real.cos (π / 2 * hol
 def twoHoleFactor (c R : Cell) (δ : ℝ) (θ : Cell) : ℝ := holeFactor c δ θ * holeFactor R δ θ
 
 /-- **The smooth two-hole mask** on the two-tag fibre: the product over spectators. -/
-def twoHoleSmooth (c R : Cell) (δ : ℝ) (n : ℕ) (p : ColumnIndex' n) : ℝ :=
+def twoHoleSmooth (c R : Cell) (δ : ℝ) (n : ℕ) (p : TwoColumnIndex n) : ℝ :=
   ∏ i, twoHoleFactor c R δ (p.2.2.2 i).1
 
 theorem holeBox_mem (c : Cell) (δ : ℝ) (θ : Cell) : holeBox c δ θ ∈ Icc (0 : ℝ) 1 :=
@@ -238,23 +203,23 @@ theorem twoHoleFactor_mem (c R : Cell) (δ : ℝ) (θ : Cell) :
   obtain ⟨b0, b1⟩ := holeFactor_mem R δ θ
   exact ⟨mul_nonneg a0 b0, by rw [twoHoleFactor]; nlinarith⟩
 
-theorem twoHoleSmooth_nonneg (c R : Cell) (δ : ℝ) (n : ℕ) (p : ColumnIndex' n) :
+theorem twoHoleSmooth_nonneg (c R : Cell) (δ : ℝ) (n : ℕ) (p : TwoColumnIndex n) :
     0 ≤ twoHoleSmooth c R δ n p :=
   Finset.prod_nonneg fun _ _ => (twoHoleFactor_mem c R δ _).1
 
-theorem twoHoleSmooth_le_one (c R : Cell) (δ : ℝ) (n : ℕ) (p : ColumnIndex' n) :
+theorem twoHoleSmooth_le_one (c R : Cell) (δ : ℝ) (n : ℕ) (p : TwoColumnIndex n) :
     twoHoleSmooth c R δ n p ≤ 1 :=
   Finset.prod_le_one₀ (fun _ _ => (twoHoleFactor_mem c R δ _).1)
     fun _ _ => (twoHoleFactor_mem c R δ _).2
 
-theorem abs_twoHoleSmooth_le (c R : Cell) (δ : ℝ) (n : ℕ) (p : ColumnIndex' n) :
+theorem abs_twoHoleSmooth_le (c R : Cell) (δ : ℝ) (n : ℕ) (p : TwoColumnIndex n) :
     |twoHoleSmooth c R δ n p| ≤ 1 := by
   rw [abs_of_nonneg (twoHoleSmooth_nonneg c R δ n p)]
   exact twoHoleSmooth_le_one c R δ n p
 
 /-- **Permutation symmetry** of the smooth mask in the spectators. -/
 theorem twoHoleSmooth_perm (c R : Cell) (δ : ℝ) {n : ℕ} (σ : Equiv.Perm (Fin n))
-    (p : ColumnIndex' n) :
+    (p : TwoColumnIndex n) :
     twoHoleSmooth c R δ n (p.1, p.2.1, p.2.2.1, p.2.2.2 ∘ σ) = twoHoleSmooth c R δ n p := by
   unfold twoHoleSmooth
   exact Equiv.prod_comp σ (fun i => twoHoleFactor c R δ (p.2.2.2 i).1)
@@ -320,7 +285,7 @@ theorem holeFactor_eq_one {c θ : Cell} {δ : ℝ} (hδ : 0 < δ) (h : 4 * δ �
   rw [holeFactor, holeBox_eq_zero hδ h, mul_zero, Real.cos_zero]
 
 /-- The smooth mask is `1` wherever the sharp `2δ` symbol is `1`. -/
-theorem twoHoleSmooth_eq_one {c R : Cell} {δ : ℝ} (hδ : 0 < δ) {n : ℕ} {p : ColumnIndex' n}
+theorem twoHoleSmooth_eq_one {c R : Cell} {δ : ℝ} (hδ : 0 < δ) {n : ℕ} {p : TwoColumnIndex n}
     (hp : twoHoleSymbol c R (2 * δ) n p = 1) : twoHoleSmooth c R δ n p = 1 := by
   have hmem : p ∈ twoHoleSupport c R (2 * δ) n := by
     by_contra h
@@ -330,7 +295,7 @@ theorem twoHoleSmooth_eq_one {c R : Cell} {δ : ℝ} (hδ : 0 < δ) {n : ℕ} {p
     holeFactor_eq_one hδ (by linarith [(hmem i).2]), mul_one]
 
 /-- The smooth mask is `0` wherever the sharp `δ` symbol is `0`. -/
-theorem twoHoleSmooth_eq_zero {c R : Cell} {δ : ℝ} (hδ : 0 < δ) {n : ℕ} {p : ColumnIndex' n}
+theorem twoHoleSmooth_eq_zero {c R : Cell} {δ : ℝ} (hδ : 0 < δ) {n : ℕ} {p : TwoColumnIndex n}
     (hp : twoHoleSymbol c R δ n p = 0) : twoHoleSmooth c R δ n p = 0 := by
   have hmem : p ∉ twoHoleSupport c R δ n := by
     intro h
@@ -372,13 +337,13 @@ def twoHoleSmoothMask (S : Lattice) (n : ℕ) (c R : Cell) (δ : ℝ) :
   spectatorMul' S n (twoHoleSmooth c R δ n)
 
 theorem twoHoleMask_coe (S : Lattice) (n : ℕ) (c R : Cell) (δ : ℝ) (u : ColumnSpace' S n) :
-    twoHoleMask S n c R δ u =ᵐ[columnMeasure' S n]
+    twoHoleMask S n c R δ u =ᵐ[twoTagColumnMeasure S n]
       fun p => (twoHoleSymbol c R δ n p : ℂ) * u p :=
   spectatorMul'_coe (measurable_twoHoleSymbol c R δ n) (abs_twoHoleSymbol_le c R δ n) u
 
 theorem twoHoleSmoothMask_coe (S : Lattice) (n : ℕ) (c R : Cell) (δ : ℝ)
     (u : ColumnSpace' S n) :
-    twoHoleSmoothMask S n c R δ u =ᵐ[columnMeasure' S n]
+    twoHoleSmoothMask S n c R δ u =ᵐ[twoTagColumnMeasure S n]
       fun p => (twoHoleSmooth c R δ n p : ℂ) * u p :=
   spectatorMul'_coe (measurable_twoHoleSmooth c R δ n) (abs_twoHoleSmooth_le c R δ n) u
 
@@ -471,7 +436,7 @@ theorem holeCoordReal_deriv {K : ℝ} (hK0 : 0 ≤ K) (hK : ∀ x, |deriv holeSt
             · exact hK _
         _ = 16 * π * K / δ := by field_simp; ring
 
-/-- **Telescoping bound** (ES): `∑ᵢ (1 - aᵢ) ∏_{j ≠ i} aⱼ ≤ 1 - ∏ⱼ aⱼ` for `aⱼ ∈ [0, 1]`. -/
+/-- **Telescoping bound**: `∑ᵢ (1 - aᵢ) ∏_{j ≠ i} aⱼ ≤ 1 - ∏ⱼ aⱼ` for `aⱼ ∈ [0, 1]`. -/
 theorem sum_one_sub_mul_prod_erase_le {ι : Type*} [DecidableEq ι] (s : Finset ι) (a : ι → ℝ)
     (h0 : ∀ i, 0 ≤ a i) (h1 : ∀ i, a i ≤ 1) :
     ∑ i ∈ s, (1 - a i) * ∏ j ∈ s.erase i, a j ≤ 1 - ∏ j ∈ s, a j := by
@@ -507,7 +472,7 @@ theorem twoHoleFactorPhys_mem (S : Lattice) (c R : Cell) (δ : ℝ) (y : Phys) :
     twoHoleFactorPhys S c R δ y ∈ Icc (0 : ℝ) 1 :=
   twoHoleFactor_mem c R δ _
 
-private theorem holeBox_lift (S : Lattice) (c₀ : Fin 3 → ℝ) (δ : ℝ) (y : Phys) :
+theorem holeBox_lift (S : Lattice) (c₀ : Fin 3 → ℝ) (δ : ℝ) (y : Phys) :
     holeBox (fun a => (c₀ a : UnitAddCircle)) δ (S.lift id y) =
       ∏ a, holeCoordReal δ (c₀ a) (toCoordCLM S y a) := by
   unfold holeBox
@@ -516,7 +481,7 @@ private theorem holeBox_lift (S : Lattice) (c₀ : Fin 3 → ℝ) (δ : ℝ) (y 
   exact holeCoord_coe_sub δ (c₀ a) _
 
 /-- One-centre factor: derivative bound `‖∇f‖² ≤ Q (1 - f²)`. -/
-private theorem holeFactor_lift_deriv {K : ℝ} (hK0 : 0 ≤ K) (hK : ∀ x, |deriv holeStep x| ≤ K)
+theorem holeFactor_lift_deriv {K : ℝ} (hK0 : 0 ≤ K) (hK : ∀ x, |deriv holeStep x| ≤ K)
     (hz : ∀ x, 64 ≤ x → deriv holeStep x = 0) (S : Lattice) (c : Cell) {δ : ℝ} (hδ : 0 < δ)
     (y : Phys) : ∃ D : Phys →L[ℝ] ℝ,
       HasFDerivAt (fun y => holeFactor c δ (S.lift id y)) D y ∧
@@ -604,7 +569,7 @@ theorem hasFDerivAt_mul_grad_sq_le {f g : Phys → ℝ} {Df Dg : Phys →L[ℝ] 
     nlinarith [mul_nonneg a0 b0]
   nlinarith
 
-/-- **Factor gradient bound** (ES): `‖∇ twoHoleFactor‖² ≤ Q (1 - twoHoleFactor²)`. -/
+/-- **Factor gradient bound**: `‖∇ twoHoleFactor‖² ≤ Q (1 - twoHoleFactor²)`. -/
 theorem twoHoleFactor_grad_sq_le : ∃ K₀ : ℝ, 0 ≤ K₀ ∧ ∀ (S : Lattice) (c R : Cell) (δ : ℝ),
     0 < δ → ∀ y : Phys, ∃ D : Phys →L[ℝ] ℝ, HasFDerivAt (twoHoleFactorPhys S c R δ) D y ∧
       ‖D‖ ^ 2 ≤ K₀ * ‖toCoordCLM S‖ ^ 2 / δ ^ 2 * (1 - twoHoleFactorPhys S c R δ y ^ 2) := by
@@ -635,7 +600,7 @@ theorem twoHoleFactorPhys_contDiff (S : Lattice) (c R : Cell) (δ : ℝ) :
   exact (Real.contDiff_cos.comp (contDiff_const.mul (hbox c))).mul
     (Real.contDiff_cos.comp (contDiff_const.mul (hbox R)))
 
-/-- **Product rule bound, independent of `n`** (ES): if every factor obeys
+/-- **Product rule bound, independent of `n`**: if every factor obeys
 `‖∇f‖² ≤ Q (1 - f²)` with `0 ≤ f ≤ 1`, the configuration gradient of `∏ⱼ f(yⱼ)` has squared
 norm at most `Q`. -/
 theorem prod_config_grad_sum_le {f : Phys → ℝ} {Q : ℝ} (hQ : 0 ≤ Q)
@@ -671,7 +636,7 @@ theorem prod_config_grad_sum_le {f : Phys → ℝ} {Q : ℝ} (hQ : 0 ≤ Q)
     _ = Q := mul_one Q
 
 /-- **Configuration gradient of the smooth two-hole mask, independent of the number of
-spectators.** For physical spectator positions `Y`, let `J(Y) = ∏ⱼ twoHoleFactor (lift Yⱼ)`
+spectators.** For spectator positions `Y`, let `J(Y) = ∏ⱼ twoHoleFactor (lift Yⱼ)`
 (`twoHoleSmooth` at the lifted configuration). The squared derivatives of `J` in the
 spectator positions sum to at most `K₀ ‖toCoordCLM S‖² / δ²`, with an absolute constant `K₀`. -/
 theorem twoHoleSmooth_configGradient : ∃ K₀ : ℝ, 0 ≤ K₀ ∧ ∀ (S : Lattice) (c R : Cell) (δ : ℝ),

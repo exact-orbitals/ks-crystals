@@ -1,5 +1,7 @@
-import ThermalCrystals.Ground.SobolevTraceBase
-import ThermalCrystals.Ground.TaggedCurry
+module
+
+public import ThermalCrystals.Ground.SobolevJetRepresentative
+public import ThermalCrystals.Ground.TaggedCurry
 
 /-!
 # Mixed weak jets on a product and the curried tower
@@ -8,18 +10,16 @@ On `ℝⁿ × ℝᵐ` a mixed jet `IsMixedSobolevJet a b J` is a family `J w v` 
 and a `y`-word `v`: every member of the rectangle `|w| ≤ a`, `|v| ≤ b` is square integrable, and
 prepending a letter to `w` (to `v`) is a weak derivative in `X` (in `y`).
 
-* `mixed_curry` (D2): for each `y`-level `v` with `|v| ≤ b`, the slices `X ↦ mixedSlice (J w v) X`
+* `mixed_curry`: for each `y`-level `v` with `|v| ≤ b`, the slices `X ↦ mixedSlice (J w v) X`
   form a jet of order `a` on `ℝⁿ` with values in `L²(ℝᵐ; K)`, with the same ordered seminorms.
-  No separability of `K` is assumed: the slices of a strongly measurable function are reduced to
-  the closed span of its range, which is separable.
-* `mixed_even_slices` (D8): if the base `J [] []` is even in `X` almost everywhere, so is every
-  `y`-level `J [] v` with `|v| ≤ b`, and so are its slices.
+  The slices are measurable also if `K` is not separable, since a strongly measurable function
+  takes values in the closed span of its range, which is separable.
 * The mixed seminorms satisfy the `y`-recursion
   `mixedJetIntegral_succ_right` at every `X`-order, and the full norm of a curried level is a sum
   of mixed seminorms (`hilbertJetNormSq_mixedSlice`).
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory
 open scoped ContDiff ENNReal
 
@@ -84,9 +84,9 @@ end Mixed
 
 end Defs
 
-/-! ## Checks -/
+/-! ## Derivatives of a mixed jet -/
 
-section Checks
+section Shift
 
 variable {n : ℕ}
 
@@ -108,7 +108,7 @@ theorem IsMixedSobolevJet.shiftY {m a b : ℕ} {K : Type*} [NormedAddCommGroup K
   weakX w v hw hv := hJ.weakX w (v ++ v₀) hw (by simp only [List.length_append]; omega)
   weakY w v hw hv := hJ.weakY w (v ++ v₀) hw (by simp only [List.length_append]; omega)
 
-end Checks
+end Shift
 
 /-! ## Weak identities on the product under linear operations -/
 
@@ -118,7 +118,7 @@ variable {n m : ℕ} {K : Type*} [NormedAddCommGroup K] [NormedSpace ℝ K]
 
 /-- One tested weak identity on the product, with an arbitrary direction `u` and coefficients
 `c`, is carried by a bounded real-linear map. -/
-private theorem sobolevMixed_identity_map_clm [CompleteSpace K] {K' : Type*}
+private theorem weak_identity_map_clm [CompleteSpace K] {K' : Type*}
     [NormedAddCommGroup K'] [NormedSpace ℝ K'] [CompleteSpace K'] {ι : Type*} [Fintype ι]
     {f : Euc n × Euc m → K} {g : ι → Euc n × Euc m → K} {φ : Euc n × Euc m → ℝ}
     (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (u : Euc n × Euc m) (c : ι → ℝ)
@@ -146,7 +146,7 @@ private theorem sobolevMixed_identity_map_clm [CompleteSpace K] {K' : Type*}
   rw [e1, e2, h, map_neg]
 
 /-- The sum of two tested weak identities on the product. -/
-private theorem sobolevMixed_identity_add {ι : Type*} [Fintype ι]
+private theorem weak_identity_add {ι : Type*} [Fintype ι]
     {f f' : Euc n × Euc m → K} {g g' : ι → Euc n × Euc m → K} {φ : Euc n × Euc m → ℝ}
     (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (u : Euc n × Euc m) (c : ι → ℝ)
     (hf : LocallyIntegrable f (volume : Measure (Euc n × Euc m)))
@@ -172,7 +172,7 @@ private theorem sobolevMixed_identity_add {ι : Type*} [Fintype ι]
     integral_add (hB g hg) (hB g' hg'), h, h', neg_add]
 
 /-- A real multiple of a tested weak identity on the product. -/
-private theorem sobolevMixed_identity_smul {ι : Type*} [Fintype ι]
+private theorem weak_identity_smul {ι : Type*} [Fintype ι]
     {f : Euc n × Euc m → K} {g : ι → Euc n × Euc m → K} {φ : Euc n × Euc m → ℝ}
     (u : Euc n × Euc m) (c : ι → ℝ)
     (h : ∫ z, fderiv ℝ φ z u • f z ∂(volume : Measure (Euc n × Euc m)) =
@@ -202,7 +202,7 @@ theorem HasMixedWeakGradientX.map_clm [CompleteSpace K] {K' : Type*} [NormedAddC
     (hw : HasMixedWeakGradientX f g) (hf : LocallyIntegrable f (volume : Measure (Euc n × Euc m)))
     (hg : ∀ j, LocallyIntegrable (g j) (volume : Measure (Euc n × Euc m))) (T : K →L[ℝ] K') :
     HasMixedWeakGradientX (fun z => T (f z)) (fun j z => T (g j z)) :=
-  fun φ hφ hc v => sobolevMixed_identity_map_clm hφ hc (v, 0) (fun j => v j) hf hg (hw φ hφ hc v) T
+  fun φ hφ hc v => weak_identity_map_clm hφ hc (v, 0) (fun j => v j) hf hg (hw φ hφ hc v) T
 
 /-- A bounded real-linear map carries a `y`-weak gradient identity of locally integrable
 functions to the identity of the images. -/
@@ -211,7 +211,7 @@ theorem HasMixedWeakGradientY.map_clm [CompleteSpace K] {K' : Type*} [NormedAddC
     (hw : HasMixedWeakGradientY f g) (hf : LocallyIntegrable f (volume : Measure (Euc n × Euc m)))
     (hg : ∀ k, LocallyIntegrable (g k) (volume : Measure (Euc n × Euc m))) (T : K →L[ℝ] K') :
     HasMixedWeakGradientY (fun z => T (f z)) (fun k z => T (g k z)) :=
-  fun φ hφ hc v => sobolevMixed_identity_map_clm hφ hc (0, v) (fun k => v k) hf hg (hw φ hφ hc v) T
+  fun φ hφ hc v => weak_identity_map_clm hφ hc (0, v) (fun k => v k) hf hg (hw φ hφ hc v) T
 
 /-- The sum of two `X`-weak gradient identities of locally integrable functions. -/
 theorem HasMixedWeakGradientX.add {f f' : Euc n × Euc m → K} {g g' : Fin n → Euc n × Euc m → K}
@@ -221,7 +221,7 @@ theorem HasMixedWeakGradientX.add {f f' : Euc n × Euc m → K} {g g' : Fin n �
     (hg : ∀ j, LocallyIntegrable (g j) (volume : Measure (Euc n × Euc m)))
     (hg' : ∀ j, LocallyIntegrable (g' j) (volume : Measure (Euc n × Euc m))) :
     HasMixedWeakGradientX (fun z => f z + f' z) (fun j z => g j z + g' j z) :=
-  fun φ hφ hc v => sobolevMixed_identity_add hφ hc (v, 0) (fun j => v j) hf hf' hg hg'
+  fun φ hφ hc v => weak_identity_add hφ hc (v, 0) (fun j => v j) hf hf' hg hg'
     (hw φ hφ hc v) (hw' φ hφ hc v)
 
 /-- The sum of two `y`-weak gradient identities of locally integrable functions. -/
@@ -232,24 +232,24 @@ theorem HasMixedWeakGradientY.add {f f' : Euc n × Euc m → K} {g g' : Fin m �
     (hg : ∀ k, LocallyIntegrable (g k) (volume : Measure (Euc n × Euc m)))
     (hg' : ∀ k, LocallyIntegrable (g' k) (volume : Measure (Euc n × Euc m))) :
     HasMixedWeakGradientY (fun z => f z + f' z) (fun k z => g k z + g' k z) :=
-  fun φ hφ hc v => sobolevMixed_identity_add hφ hc (0, v) (fun k => v k) hf hf' hg hg'
+  fun φ hφ hc v => weak_identity_add hφ hc (0, v) (fun k => v k) hf hf' hg hg'
     (hw φ hφ hc v) (hw' φ hφ hc v)
 
-/-- A real multiple of an `X`-weak gradient identity. No integrability is needed. -/
+/-- A real multiple of an `X`-weak gradient identity. -/
 theorem HasMixedWeakGradientX.smul {f : Euc n × Euc m → K} {g : Fin n → Euc n × Euc m → K}
     (hw : HasMixedWeakGradientX f g) (r : ℝ) :
     HasMixedWeakGradientX (fun z => r • f z) (fun j z => r • g j z) :=
-  fun φ hφ hc v => sobolevMixed_identity_smul (v, 0) (fun j => v j) (hw φ hφ hc v) r
+  fun φ hφ hc v => weak_identity_smul (v, 0) (fun j => v j) (hw φ hφ hc v) r
 
-/-- A real multiple of a `y`-weak gradient identity. No integrability is needed. -/
+/-- A real multiple of a `y`-weak gradient identity. -/
 theorem HasMixedWeakGradientY.smul {f : Euc n × Euc m → K} {g : Fin m → Euc n × Euc m → K}
     (hw : HasMixedWeakGradientY f g) (r : ℝ) :
     HasMixedWeakGradientY (fun z => r • f z) (fun k z => r • g k z) :=
-  fun φ hφ hc v => sobolevMixed_identity_smul (0, v) (fun k => v k) (hw φ hφ hc v) r
+  fun φ hφ hc v => weak_identity_smul (0, v) (fun k => v k) (hw φ hφ hc v) r
 
 end MixedWeak
 
-/-! ## Mixed jets under linear operations (D1) -/
+/-! ## Mixed jets under linear operations -/
 
 section MixedJets
 
@@ -444,7 +444,7 @@ theorem mixedSlice_ae_eq {f g : Euc n × Euc m → K}
 
 /-- The coefficient function of a finite sum in `Lp` is a.e. the sum of the coefficient
 functions. -/
-private theorem sobolevMixed_coeFn_sum {ι : Type*} (s : Finset ι)
+theorem Lp_coeFn_sum {ι : Type*} (s : Finset ι)
     (u : ι → Lp K 2 (volume : Measure (Euc m))) :
     ⇑(∑ i ∈ s, u i) =ᵐ[(volume : Measure (Euc m))] ∑ i ∈ s, ⇑(u i) := by
   classical
@@ -470,7 +470,7 @@ theorem mixedSlice_sum_smul [NormedSpace ℝ K] {ι : Type*} [Fintype ι] (c : �
   have hS : MemLp (fun y => ∑ j, c j • g j (X, y)) 2 (volume : Measure (Euc m)) :=
     memLp_finsetSum _ fun j _ => (hX j).const_smul (c j)
   rw [mixedSlice_of_memLp (f := fun z => ∑ j, c j • g j z) hS]
-  refine Lp.ext ((sobolevMixed_coeFn_sum _ _).trans
+  refine Lp.ext ((Lp_coeFn_sum _ _).trans
     (Filter.EventuallyEq.trans ?_ hS.coeFn_toLp.symm))
   have hj : ∀ᵐ y ∂(volume : Measure (Euc m)),
       ∀ j, (c j • mixedSlice (g j) X) y = c j • g j (X, y) := by
@@ -520,7 +520,7 @@ variable {n m : ℕ}
 
 /-- The slices of a strongly measurable function with values in a separable space form a strongly
 measurable map into `L²(ℝᵐ; K)`. -/
-private theorem sobolevMixed_stronglyMeasurable_slice {K : Type*} [NormedAddCommGroup K]
+private theorem stronglyMeasurable_slice {K : Type*} [NormedAddCommGroup K]
     [InnerProductSpace ℝ K] [TopologicalSpace.SeparableSpace K] {g : Euc n × Euc m → K}
     (hg : StronglyMeasurable g) : StronglyMeasurable (mixedSlice g) := by
   classical
@@ -606,7 +606,7 @@ theorem aestronglyMeasurable_mixedSlice {K : Type*} [NormedAddCommGroup K]
       rw [mixedSlice_of_not_memLp (f := fun z => ((g₁ z : K₀) : K)) h',
         mixedSlice_of_not_memLp h, map_zero]
   refine ⟨fun X => ι (mixedSlice g₁ X),
-    ι.continuous.comp_stronglyMeasurable (sobolevMixed_stronglyMeasurable_slice hg₁), ?_⟩
+    ι.continuous.comp_stronglyMeasurable (stronglyMeasurable_slice hg₁), ?_⟩
   filter_upwards [mixedSlice_ae_eq hfg] with X hX
   rw [hX, hslice]
 
@@ -639,14 +639,14 @@ theorem integral_norm_sq_mixedSlice {K : Type*} [NormedAddCommGroup K] [InnerPro
 
 end SliceMeasurable
 
-/-! ## The curried tower (D2) -/
+/-! ## The curried tower -/
 
 section ProductTests
 
 variable {n m : ℕ}
 
 /-- The product test function `φ(X) ψ(y)` has compact support. -/
-private theorem sobolevMixed_hasCompactSupport_prod {φ : Euc n → ℝ} {ψ : Euc m → ℝ}
+theorem hasCompactSupport_mul_prod {φ : Euc n → ℝ} {ψ : Euc m → ℝ}
     (hφ : HasCompactSupport φ) (hψ : HasCompactSupport ψ) :
     HasCompactSupport (fun z : Euc n × Euc m => φ z.1 * ψ z.2) := by
   refine HasCompactSupport.intro (hφ.isCompact.prod hψ.isCompact) fun z hz => ?_
@@ -655,7 +655,7 @@ private theorem sobolevMixed_hasCompactSupport_prod {φ : Euc n → ℝ} {ψ : E
   · rw [image_eq_zero_of_notMem_tsupport h, mul_zero]
 
 /-- The derivative of the product test function `φ(X) ψ(y)`. -/
-private theorem sobolevMixed_fderiv_prod {φ : Euc n → ℝ} {ψ : Euc m → ℝ}
+theorem fderiv_mul_prod {φ : Euc n → ℝ} {ψ : Euc m → ℝ}
     (hφ : Differentiable ℝ φ) (hψ : Differentiable ℝ ψ) (z : Euc n × Euc m) (e : Euc n)
     (e' : Euc m) :
     fderiv ℝ (fun z : Euc n × Euc m => φ z.1 * ψ z.2) z (e, e') =
@@ -683,7 +683,7 @@ section Curry
 variable {n m : ℕ} {K : Type*} [NormedAddCommGroup K] [InnerProductSpace ℝ K]
 
 /-- Pairing with the test vector `ψ ⊗ k` of `L²(ℝᵐ; K)`. -/
-private theorem sobolevMixed_test {ψ : Euc m → ℝ} (hψ : Continuous ψ) (hc : HasCompactSupport ψ)
+theorem inner_tensorVector {ψ : Euc m → ℝ} (hψ : Continuous ψ) (hc : HasCompactSupport ψ)
     (k : K) :
     ∃ t : Lp K 2 (volume : Measure (Euc m)), ∀ u : Lp K 2 (volume : Measure (Euc m)),
       inner ℝ t u = ∫ y, ψ y * inner ℝ k (u y) ∂(volume : Measure (Euc m)) := by
@@ -698,7 +698,7 @@ private theorem sobolevMixed_test {ψ : Euc m → ℝ} (hψ : Continuous ψ) (hc
 variable [CompleteSpace K]
 
 /-- Two elements of `L²(ℝᵐ; K)` agree when their pairings with all test vectors `ψ ⊗ k` agree. -/
-private theorem sobolevMixed_Lp_ext {D₁ D₂ : Lp K 2 (volume : Measure (Euc m))}
+private theorem Lp_ext_of_inner_tensor {D₁ D₂ : Lp K 2 (volume : Measure (Euc m))}
     (h : ∀ ψ : Euc m → ℝ, ContDiff ℝ ∞ ψ → HasCompactSupport ψ → ∀ k : K,
       ∫ y, ψ y * inner ℝ k (D₁ y) ∂(volume : Measure (Euc m)) =
         ∫ y, ψ y * inner ℝ k (D₂ y) ∂(volume : Measure (Euc m))) : D₁ = D₂ := by
@@ -718,14 +718,14 @@ private theorem sobolevMixed_Lp_ext {D₁ D₂ : Lp K 2 (volume : Measure (Euc m
 
 /-- Pairing the integral of the weighted slices with a test vector `ψ ⊗ k` is the integral on the
 product against the test function `c(X) ψ(y)`. -/
-private theorem sobolevMixed_pairing {F : Euc n × Euc m → K}
+theorem inner_integral_slices_tensor {F : Euc n × Euc m → K}
     (hF : MemLp F 2 (volume : Measure (Euc n × Euc m))) {c : Euc n → ℝ} (hc : Continuous c)
     (hcc : HasCompactSupport c) {ψ : Euc m → ℝ} (hψ : Continuous ψ) (hψc : HasCompactSupport ψ)
     (k : K) :
     ∫ y, ψ y * inner ℝ k ((∫ X, c X • mixedSlice F X ∂(volume : Measure (Euc n))) y)
         ∂(volume : Measure (Euc m)) =
       inner ℝ k (∫ z, (c z.1 * ψ z.2) • F z ∂(volume : Measure (Euc n × Euc m))) := by
-  obtain ⟨t, ht⟩ := sobolevMixed_test hψ hψc k
+  obtain ⟨t, ht⟩ := inner_tensorVector hψ hψc k
   have hS : Integrable (fun X => c X • mixedSlice F X) (volume : Measure (Euc n)) :=
     ((memLp_mixedSlice hF).locallyIntegrable
       (by norm_num)).integrable_smul_left_of_hasCompactSupport hc hcc
@@ -733,7 +733,7 @@ private theorem sobolevMixed_pairing {F : Euc n × Euc m → K}
     (hc.comp continuous_fst).mul (hψ.comp continuous_snd)
   have hP : Integrable (fun z => (c z.1 * ψ z.2) • F z) (volume : Measure (Euc n × Euc m)) :=
     (hF.locallyIntegrable (by norm_num)).integrable_smul_left_of_hasCompactSupport hΘ
-      (sobolevMixed_hasCompactSupport_prod hcc hψc)
+      (hasCompactSupport_mul_prod hcc hψc)
   have hP' : Integrable (fun z => inner ℝ k ((c z.1 * ψ z.2) • F z))
       ((volume : Measure (Euc n)).prod (volume : Measure (Euc m))) :=
     hP.const_inner k
@@ -761,12 +761,12 @@ theorem HasMixedWeakGradientX.hasHilbertWeakGradientN_mixedSlice {f : Euc n × E
     filter_upwards [mixedSlice_sum_smul (fun j => e j) hg] with X hX
     rw [hX]
   rw [hB]
-  refine sobolevMixed_Lp_ext fun ψ hψ hcψ k => ?_
+  refine Lp_ext_of_inner_tensor fun ψ hψ hcψ k => ?_
   have hG : MemLp (fun z => ∑ j, e j • g j z) 2 (volume : Measure (Euc n × Euc m)) :=
     memLp_finsetSum _ fun j _ => (hg j).const_smul (e j)
   have hΦ := hw (fun z => φ z.1 * ψ z.2) ((hφ.comp contDiff_fst).mul (hψ.comp contDiff_snd))
-    (sobolevMixed_hasCompactSupport_prod hcφ hcψ) e
-  simp only [sobolevMixed_fderiv_prod (hφ.differentiable (by simp)) (hψ.differentiable (by simp)),
+    (hasCompactSupport_mul_prod hcφ hcψ) e
+  simp only [fderiv_mul_prod (hφ.differentiable (by simp)) (hψ.differentiable (by simp)),
     map_zero, mul_zero, add_zero] at hΦ
   have hneg : ∀ u : Lp K 2 (volume : Measure (Euc m)),
       ∫ y, ψ y * inner ℝ k ((-u) y) ∂(volume : Measure (Euc m)) =
@@ -775,13 +775,13 @@ theorem HasMixedWeakGradientX.hasHilbertWeakGradientN_mixedSlice {f : Euc n × E
     rw [← integral_neg]
     refine integral_congr_ae ((Lp.coeFn_neg u).mono fun y hy => ?_)
     simp only [hy, Pi.neg_apply, inner_neg_right, mul_neg]
-  rw [hneg, sobolevMixed_pairing hf ((hφ.continuous_fderiv (by simp)).clm_apply continuous_const)
+  rw [hneg, inner_integral_slices_tensor hf ((hφ.continuous_fderiv (by simp)).clm_apply continuous_const)
       (hcφ.fderiv_apply ℝ e) hψ.continuous hcψ k,
-    sobolevMixed_pairing hG hφ.continuous hcφ hψ.continuous hcψ k, hΦ, inner_neg_right]
+    inner_integral_slices_tensor hG hφ.continuous hcφ hψ.continuous hcψ k, hΦ, inner_neg_right]
 
 end Curry
 
-/-- D2. The curried tower: for each `y`-level `v` with `|v| ≤ b`, the `X`-tower of slices is a jet
+/-- The curried tower: for each `y`-level `v` with `|v| ≤ b`, the `X`-tower of slices is a jet
 of order `a` with values in `L²(ℝᵐ; K)`, with the same ordered seminorms. -/
 theorem mixed_curry {n m a b : ℕ} {K : Type*} [NormedAddCommGroup K] [InnerProductSpace ℝ K]
     [CompleteSpace K] (J : List (Fin n) → List (Fin m) → Euc n × Euc m → K)
@@ -816,21 +816,21 @@ theorem hilbertJetNormSq_mixedSlice {n m a b : ℕ} {K : Type*} [NormedAddCommGr
   Finset.sum_congr rfl fun k hk =>
     (mixed_curry J hJ v hv).2 k (Nat.lt_succ_iff.1 (Finset.mem_range.1 hk))
 
-/-! ## Evenness in `X` (D8) -/
+/-! ## Evenness in `X` -/
 
 section Even
 
 variable {n m : ℕ}
 
 /-- The reflection `(X, y) ↦ (-X, y)` of the product. -/
-private def sobolevMixedReflect (n m : ℕ) : (Euc n × Euc m) ≃L[ℝ] (Euc n × Euc m) :=
+def reflectFirst (n m : ℕ) : (Euc n × Euc m) ≃L[ℝ] (Euc n × Euc m) :=
   (ContinuousLinearEquiv.neg ℝ).prodCongr (ContinuousLinearEquiv.refl ℝ (Euc m))
 
-private theorem sobolevMixedReflect_apply (z : Euc n × Euc m) :
-    sobolevMixedReflect n m z = (-z.1, z.2) := rfl
+theorem reflectFirst_apply (z : Euc n × Euc m) :
+    reflectFirst n m z = (-z.1, z.2) := rfl
 
-private theorem sobolevMixedReflect_measurePreserving :
-    MeasurePreserving (sobolevMixedReflect n m) (volume : Measure (Euc n × Euc m))
+theorem reflectFirst_measurePreserving :
+    MeasurePreserving (reflectFirst n m) (volume : Measure (Euc n × Euc m))
       (volume : Measure (Euc n × Euc m)) :=
   ((LinearIsometryEquiv.neg ℝ (E := Euc n)).measurePreserving).prod
     (MeasurePreserving.id (volume : Measure (Euc m)))
@@ -838,16 +838,16 @@ private theorem sobolevMixedReflect_measurePreserving :
 variable {K : Type*} [NormedAddCommGroup K] [NormedSpace ℝ K] [CompleteSpace K]
 
 /-- If `f` is even in `X` and `g` is its weak `y`-gradient, then every `g k` is even in `X`. -/
-private theorem sobolevMixed_even_gradY {f : Euc n × Euc m → K} {g : Fin m → Euc n × Euc m → K}
+private theorem even_gradY {f : Euc n × Euc m → K} {g : Fin m → Euc n × Euc m → K}
     (hw : HasMixedWeakGradientY f g) (hg : ∀ k, MemLp (g k) 2 (volume : Measure (Euc n × Euc m)))
     (he : ∀ᵐ z ∂(volume : Measure (Euc n × Euc m)), f (-z.1, z.2) = f z) (k : Fin m) :
     ∀ᵐ z ∂(volume : Measure (Euc n × Euc m)), g k (-z.1, z.2) = g k z := by
-  set R := sobolevMixedReflect n m
+  set R := reflectFirst n m
   have hR : MeasurePreserving R (volume : Measure (Euc n × Euc m))
-      (volume : Measure (Euc n × Euc m)) := sobolevMixedReflect_measurePreserving
+      (volume : Measure (Euc n × Euc m)) := reflectFirst_measurePreserving
   have hRe : MeasurableEmbedding R := R.toHomeomorph.measurableEmbedding
   have hRR : ∀ z, R (R z) = z := fun z => by
-    simp only [R, sobolevMixedReflect_apply, neg_neg]
+    simp only [R, reflectFirst_apply, neg_neg]
   have hgR : LocallyIntegrable (fun z => g k (R z)) (volume : Measure (Euc n × Euc m)) :=
     ((hg k).comp_measurePreserving hR).locallyIntegrable (by norm_num)
   have hgl : LocallyIntegrable (g k) (volume : Measure (Euc n × Euc m)) :=
@@ -862,7 +862,7 @@ private theorem sobolevMixed_even_gradY {f : Euc n × Euc m → K} {g : Fin m �
     have h := R.comp_right_fderiv (f := Φ) (x := z)
     rw [show (fun z => Φ (R z)) = Φ ∘ R from rfl, h]
     simp only [ContinuousLinearMap.comp_apply, ContinuousLinearEquiv.coe_coe, R,
-      sobolevMixedReflect_apply, neg_zero]
+      reflectFirst_apply, neg_zero]
   have h1 := hw (fun z => Φ (R z)) (hΦ.comp R.contDiff) (hcΦ.comp_homeomorph R.toHomeomorph) e
   have h2 := hw Φ hΦ hcΦ e
   simp only [hd, hsum] at h1 h2
@@ -872,7 +872,7 @@ private theorem sobolevMixed_even_gradY {f : Euc n × Euc m → K} {g : Fin m �
     simp only [hRR]
   have c2 : ∫ z, fderiv ℝ Φ z (0, e) • f (R z) ∂(volume : Measure (Euc n × Euc m)) =
       ∫ z, fderiv ℝ Φ z (0, e) • f z ∂(volume : Measure (Euc n × Euc m)) :=
-    integral_congr_ae (he.mono fun z hz => by simp only [R, sobolevMixedReflect_apply, hz])
+    integral_congr_ae (he.mono fun z hz => by simp only [R, reflectFirst_apply, hz])
   have c3 : ∫ z, Φ (R z) • g k z ∂(volume : Measure (Euc n × Euc m)) =
       ∫ z, Φ z • g k (R z) ∂(volume : Measure (Euc n × Euc m)) := by
     rw [← hR.integral_comp hRe (fun z => Φ z • g k (R z))]
@@ -881,7 +881,7 @@ private theorem sobolevMixed_even_gradY {f : Euc n × Euc m → K} {g : Fin m �
   exact (neg_inj.1 h1).symm
 
 /-- Evenness in `X` passes from the base of a mixed jet to every `y`-level. -/
-private theorem sobolevMixed_even_levels {a b : ℕ}
+theorem mixedJet_levels_even {a b : ℕ}
     {J : List (Fin n) → List (Fin m) → Euc n × Euc m → K} (hJ : IsMixedSobolevJet a b J)
     (he : ∀ᵐ z ∂(volume : Measure (Euc n × Euc m)), J [] [] (-z.1, z.2) = J [] [] z) :
     ∀ v : List (Fin m), v.length ≤ b →
@@ -891,20 +891,10 @@ private theorem sobolevMixed_even_levels {a b : ℕ}
     have hv' : v.length < b := by
       simp only [List.length_cons] at hv
       omega
-    exact sobolevMixed_even_gradY (hJ.weakY [] v (Nat.zero_le a) hv')
+    exact even_gradY (hJ.weakY [] v (Nat.zero_le a) hv')
       (fun k => hJ.memLp [] (k :: v) (Nat.zero_le a) (by simpa using hv'))
-      (sobolevMixed_even_levels hJ he v hv'.le) k
+      (mixedJet_levels_even hJ he v hv'.le) k
 
 end Even
-
-/-- D8. Evenness in `X` passes from the base of a mixed jet to every `y`-level and to its slices. -/
-theorem mixed_even_slices {n m a b : ℕ} {K : Type*} [NormedAddCommGroup K]
-    [InnerProductSpace ℝ K] [CompleteSpace K]
-    (J : List (Fin n) → List (Fin m) → Euc n × Euc m → K) (hJ : IsMixedSobolevJet a b J)
-    (he : ∀ᵐ z ∂(volume : Measure (Euc n × Euc m)), J [] [] (-z.1, z.2) = J [] [] z) :
-    ∀ v : List (Fin m), v.length ≤ b →
-      ∀ᵐ X ∂(volume : Measure (Euc n)), mixedSlice (J [] v) (-X) = mixedSlice (J [] v) X :=
-  fun v hv => (mixedSlice_ae_eq (sobolevMixed_even_levels hJ he v hv)).mono fun X hX => by
-    rw [← hX, mixedSlice_comp_neg]
 
 end ThermalCrystals.Ground

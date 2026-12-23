@@ -1,17 +1,14 @@
-import ThermalCrystals.GridWitnessOperator
+module
 
-/-!
-# Spectral bases for the compact Fourier witness
+public import ThermalCrystals.ProfileDensityMatrixOperator
 
-The compact self-adjoint spectral theorem is already proved in Mathlib in the form
-that the eigenspaces have zero orthogonal complement. Here it is assembled into an
-actual Hilbert basis; no spectral-representation hypothesis is introduced.
--/
+/-! Orthonormal bases of eigenvectors for compact symmetric operators on `L²` of the cell, indexed
+by the natural numbers. -/
 
 open MeasureTheory Filter Topology Complex InnerProductSpace Module Module.End
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals.GridMinimizer
 
@@ -58,8 +55,7 @@ theorem exists_eigen_hilbertBasis {E : Type u} [NormedAddCommGroup E]
   rw [hbi]
   exact mem_eigenspace_iff.mp (b i.1 i.2).2
 
-/-- Bessel summability against the fixed countable Fourier basis makes every
-orthonormal family in the cell Hilbert space countable. -/
+/-- Every orthonormal family in `L²` of the cell is countable. -/
 theorem cell_orthonormal_countable {ι : Type*} {v : ι → CellHilbert}
     (hv : Orthonormal ℂ v) : Countable ι := by
   classical
@@ -86,7 +82,7 @@ theorem cell_orthonormal_countable {ι : Type*} {v : ι → CellHilbert}
   rw [hvi, norm_zero] at hn
   exact zero_ne_one hn
 
-/-- A Hilbert basis of the cell Hilbert space cannot have finitely many vectors. -/
+/-- Every orthonormal basis of `L²` of the cell is infinite. -/
 theorem cell_hilbertBasis_infinite {ι : Type*} (b : HilbertBasis ι ℂ CellHilbert) :
     Infinite ι := by
   classical
@@ -97,7 +93,8 @@ theorem cell_hilbertBasis_infinite {ι : Type*} (b : HilbertBasis ι ℂ CellHil
   let c : HilbertBasis (Fin 3 → ℤ) ℂ CellHilbert := UnitAddTorus.mFourierBasis (d := Fin 3)
   exact Module.Finite.not_linearIndependent_of_infinite c c.orthonormal.linearIndependent
 
-/-- Countable spectral eigenbasis in the exact indexing used by DensityMatrix. -/
+/-- A compact symmetric operator on `L²` of the cell has an orthonormal basis of eigenvectors
+indexed by `ℕ`. -/
 theorem cell_eigen_hilbertBasis (T : CellHilbert →L[ℂ] CellHilbert)
     (hT : IsCompactOperator T) (hs : T.IsSymmetric) :
     ∃ (b : HilbertBasis ℕ ℂ CellHilbert) (ev : ℕ → ℂ),
@@ -116,8 +113,8 @@ theorem cell_eigen_hilbertBasis (T : CellHilbert →L[ℂ] CellHilbert)
   rw [hbi]
   exact he (e i)
 
-/-- Positivity makes the spectral values real and nonnegative; a quadratic-form cap
-gives the same cap on every eigenvalue. -/
+/-- For a positive operator with quadratic form at most `a ‖f‖²`, the eigenvalues lie between `0`
+and `a`. -/
 theorem cell_positive_eigen_hilbertBasis (T : CellHilbert →L[ℂ] CellHilbert)
     (hT : IsCompactOperator T) (hp : T.IsPositive) {a : ℝ}
     (hcap : ∀ f, (inner ℂ f (T f)).re ≤ a * ‖f‖ ^ 2) :

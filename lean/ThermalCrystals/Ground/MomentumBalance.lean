@@ -1,57 +1,39 @@
-import ThermalCrystals.Ground.MomentumBalanceProduct
-import ThermalCrystals.Ground.ColumnRellich
-import ThermalCrystals.Ground.GaussianGreen
-import ThermalCrystals.Ground.EmptyShellColumn
-import ThermalCrystals.SharedWardPairHardy
-import ThermalCrystals.ApproxFejer
+module
+
+public import ThermalCrystals.Ground.MomentumBalanceProduct
+public import ThermalCrystals.Ground.ColumnRellich
+public import ThermalCrystals.Ground.GaussianGreen
+public import ThermalCrystals.Ground.EmptyShellCount
+public import ThermalCrystals.ForceBalancePairHardy
+public import ThermalCrystals.ApproxFejer
+public import ThermalCrystals.CellMeasure
+public import ThermalCrystals.FourierCoefficients
+public import ThermalCrystals.Ground.GaussianTailBounds
 
 /-!
-# The momentum balance (MB)
+# The momentum balance
 
-* `GroundCell.rellichTensor E a b`: the stress tensor `τ_ab = Re⟨∂_a F, ∂_b F⟩` of the tagged
-  column.
-* `momentum_balance_coeff` proves (MB) in Fourier coefficients of
-  the supercell: `g_a = ∂_a(T/2 + S) - ∂_b τ_ab`, with `g_a` the force density in direction
-  `e_a`. Integrability of every term on the cell: `GroundCell.momentumBalance_integrable_force`,
-  `GroundCell.momentumBalance_integrable_kinetic`, `GroundCell.momentumBalance_integrable_stress`,
-  `GroundCell.momentumBalance_integrable_tensor`.
-* `momentum_balance` proves (MB) against a smooth
-  compactly supported vector field `φ` on the lift about any centre `c`,
-  `∫ φ·g = -∫ (div φ)(T/2 + S) + ∫ ∂_b φ_a τ_ab`. Integrability of the three integrands:
-  `GroundCell.momentumBalance_integrable_forceTest`,
-  `GroundCell.momentumBalance_integrable_divTest`,
-  `GroundCell.momentumBalance_integrable_tensorTest`.
+Let `F` be the tagged column, `τ_ab = Re⟨∂_a F, ∂_b F⟩`, `T` its kinetic energy density, `S` its
+stress and `g` the force density. Then `g_a = ∂_a (T/2 + S) - ∑_b ∂_b τ_ab` in Fourier
+coefficients on the supercell, and against a smooth compactly supported vector field `φ` about any
+centre, `∫ φ·g = -∫ (div φ)(T/2 + S) + ∫ ∑ ∂_b φ_a τ_ab`.
 
-Route. On each level `ψ_k` the singular product rule
-(`GroundCell.momentumBalance_level_product`, `MomentumBalanceProduct.lean`) identifies the
-Ward integrand of the conducting-Ewald Coulomb energy with minus the tag force expectation, and
-the weak Ward stress identity (`GibbsCell.weak_ward_stress`) evaluates the same integrand through
-the kinetic stress. Summing the finitely many weighted levels, the tag force expectation is the
-Fourier coefficient of `g_a` (Fubini over the tagged column, `force_mode`), the stress is that of
-`τ_ab` (`tensor_mode`, with `WardPilot.first = hardySectorGradient`), and the kinetic cross term is
-that of the column density, which the Rellich identity (`GroundCell.rellich_mode`) turns into
-`T/2 + S`. The test-field form follows from the Fourier representation of a periodic lift against
-a Gaussian-dominated weight (`integral_gauss_lift_eq_tsum`), the integration by parts
-`liftCoeff (∂_b ψ) = i p_b liftCoeff ψ`, and the decay `|liftCoeff ψ (n)| ≲ (1 + |p_n|²)⁻²` of the
-lift coefficients of a test function.
+For each eigenfunction the product rule for the Coulomb energy gives the expectation of the force
+on the tag, and the weak form of the eigenvalue equation evaluates the same integral through the
+kinetic energy. Summation over the eigenfunctions gives the Fourier coefficients of `g_a` and
+`τ_ab`, and the equation of the density gives the remaining term `T/2 + S`. The form with a vector
+field follows because the Fourier coefficients of a test function are absolutely summable.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric Filter Topology
 open scoped ENNReal InnerProductSpace ContDiff ComplexConjugate
 
 namespace ThermalCrystals.Ground
 
-open SharedWard PhysicalBoundary
+open ForceBalance Interacting
 
-open private tagForceApply measurable_tagForceApply tagForce_apply_eq tagForce_eNorm_mul_le
-  from ThermalCrystals.Ground.TagForce
-open private GroundCell.integral_mode_levelColumn GroundCell.integrable_mode_levelColumn
-  GroundCell.summable_weighted measurePreserving_sliceEquiv sliceEquiv sliceEquiv_apply
-  integrable_inner_of_memLp from ThermalCrystals.Ground.ColumnRellich
-open private ae_off_coincidence from ThermalCrystals.Ground.MomentumBalanceProduct
-open private summable_inv_norm_sq_sq from ThermalCrystals.ApproxFejer
 
 variable {Λ : Lattice}
 
@@ -71,39 +53,23 @@ section Integrability
 
 variable {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-private theorem integrable_μcell_of_cellMeasure {S : Lattice} {f : Cell → ℝ}
-    (hf : Integrable f (cellMeasure S)) : Integrable f μcell := by
-  rw [cellMeasure, integrable_smul_measure (ENNReal.ofReal_ne_zero_iff.2 (vol_pos _))
-    ENNReal.ofReal_ne_top] at hf
-  exact hf
-
 /-- The force density `g_a` is integrable on the cell. -/
-theorem GroundCell.momentumBalance_integrable_force (E : GroundCell M l hl) (a : Fin 3) :
+theorem GroundCell.integrable_force (E : GroundCell M l hl) (a : Fin 3) :
     Integrable (fun θ => E.forceDensity (EuclideanSpace.single a (1 : ℝ)) θ) μcell :=
   integrable_μcell_of_cellMeasure (E.integrable_forceDensity _)
 
-/-- The tag kinetic density `T` is integrable on the cell. -/
-theorem GroundCell.momentumBalance_integrable_kinetic (E : GroundCell M l hl) :
-    Integrable E.rellichKinetic μcell :=
-  E.integrable_rellichKinetic_μcell
-
-/-- The stress density `S` is integrable on the cell. -/
-theorem GroundCell.momentumBalance_integrable_stress (E : GroundCell M l hl) :
-    Integrable E.rellichStress μcell :=
-  E.integrable_rellichStress_μcell
-
 private theorem integrable_rellichTensor_cell (E : GroundCell M l hl) (a b : Fin 3) :
     Integrable (E.rellichTensor a b) (cellMeasure (Λ.supercell l hl)) :=
-  (integrable_inner_of_memLp (E.columnGrad_memLp a) (E.columnGrad_memLp b)).re
+  (GroundCell.integrable_inner_of_memLp (E.columnGrad_memLp a) (E.columnGrad_memLp b)).re
 
 /-- The stress tensor `τ_ab` is integrable on the cell. -/
-theorem GroundCell.momentumBalance_integrable_tensor (E : GroundCell M l hl) (a b : Fin 3) :
+theorem GroundCell.integrable_tensor (E : GroundCell M l hl) (a b : Fin 3) :
     Integrable (E.rellichTensor a b) μcell :=
   integrable_μcell_of_cellMeasure (integrable_rellichTensor_cell E a b)
 
 end Integrability
 
-/-! ## Fourier modes of the densities as weighted level sums -/
+/-! ## Fourier modes of the densities as weighted sums over eigenfunctions -/
 
 section Modes
 
@@ -112,41 +78,42 @@ variable {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 local notation "SC" => Λ.supercell l hl
 local notation "NN" => M.q * l ^ 3
 local notation "hNN" => particles_succ M hl
-local notation "tg" => tagSlot (particles_succ M hl)
+local notation "tg" => tagIndex (particles_succ M hl)
 local notation "sp" => spectators M l
 
-/-- The tag force expectation on one level against a mode of the tag position. -/
+/-- The expectation of the force on the tag in one eigenfunction against a mode of the tag
+position. -/
 private def levelForce (E : GroundCell M l hl) (e : Fin 3) (m : Fin 3 → ℤ) (k : ℕ) : ℂ :=
-  ∫ c, ((E.tagForce (c (tagSlot (particles_succ M hl))).1
+  ∫ c, ((E.tagForce (c (tagIndex (particles_succ M hl))).1
       (fun j => c (Fin.cast (particles_succ M hl).symm j.succ)) (EuclideanSpace.single e 1) : ℝ) :
-        ℂ) * tagMode (tagSlot (particles_succ M hl)) m c * (conj (E.cell.ψ k c) * E.cell.ψ k c)
+        ℂ) * tagMode (tagIndex (particles_succ M hl)) m c * (conj (E.cell.ψ k c) * E.cell.ψ k c)
     ∂fermionConfigMeasure (Λ.supercell l hl) (M.q * l ^ 3)
 
-/-- On one level, the tag force expectation is the kinetic stress side of the weak Ward
-identity: the singular product rule and `GibbsCell.weak_ward_stress` evaluate the same Coulomb
-Ward integrand. -/
+/-- In one eigenfunction the expectation of the force on the tag is given by the kinetic energy:
+both evaluate the first variation of the Coulomb energy. -/
 private theorem levelForce_eq (E : GroundCell M l hl) (e : Fin 3) (m : Fin 3 → ℤ) (k : ℕ) :
     levelForce E e m k =
       ∑ b : Fin 3, Complex.I * ((Λ.supercell l hl).momentum 0 m b : ℂ) *
-          tagStress (Λ.supercell l hl) (tagSlot (particles_succ M hl)) m (E.cell.ψ k) e b +
+          tagStress (Λ.supercell l hl) (tagIndex (particles_succ M hl)) m (E.cell.ψ k) e b +
         Complex.I * ((Λ.supercell l hl).momentum 0 m e : ℂ) * ((Λ.supercell l hl).kin 0 m : ℂ) / 2 *
-          tagCross (Λ.supercell l hl) (tagSlot (particles_succ M hl)) m (E.cell.ψ k) (E.cell.ψ k) := by
-  obtain ⟨-, h1⟩ := E.momentumBalance_level_product k e m
-  have h2 := E.cell.weak_ward_stress k (tagSlot (particles_succ M hl)) e m
+          tagCross (Λ.supercell l hl) (tagIndex (particles_succ M hl)) m (E.cell.ψ k) (E.cell.ψ k) := by
+  obtain ⟨-, h1⟩ := E.force_product_rule k e m
+  have h2 := eigenfunction_force_stress _ _ (E.cell.graph k) _ _ (E.cell.eigen k)
+    (tagIndex (particles_succ M hl)) e m
   have h3 : -levelForce E e m k = _ := h1.symm.trans h2
   rw [← neg_neg (levelForce E e m k), h3]
   simp only [Fin.sum_univ_three]
   ring
 
-/-- The weighted level sums are finite sums. -/
+/-- The weighted sums over the eigenfunctions are finite. -/
 private theorem tsum_weighted (E : GroundCell M l hl) (g : ℕ → ℂ) :
     ∑' k, ((E.weight k * (M.q * l ^ 3 : ℕ) : ℝ) : ℂ) * g k =
-      ∑ k ∈ E.weighted_finite.toFinset, ((E.weight k * (M.q * l ^ 3 : ℕ) : ℝ) : ℂ) * g k :=
+      ∑ k ∈ E.weight_support_finite.toFinset, ((E.weight k * (M.q * l ^ 3 : ℕ) : ℝ) : ℂ) * g k :=
   tsum_eq_sum fun k hk => by
     have hw : E.weight k = 0 := by simpa using hk
     simp [hw]
 
-/-- The rest of a tagged configuration. -/
+/-- The spectators of a configuration with the tag restored. -/
 private theorem tagJoin_rest {N n : ℕ} (hN : N = n + 1)
     (p : (Cell × Fin 2) × (Fin n → Cell × Fin 2)) :
     (fun j => tagJoin hN p (Fin.cast hN.symm j.succ)) = p.2 := by
@@ -155,7 +122,7 @@ private theorem tagJoin_rest {N n : ℕ} (hN : N = n + 1)
   exact congrArg Prod.snd h
 
 /-- **Fourier modes of the force density.** A mode of the tag position against `g_e` is the
-weighted sum over levels of the tag force expectations: Fubini over the tagged column. -/
+weighted sum over the eigenfunctions of the expectations of the force on the tag. -/
 private theorem force_mode (E : GroundCell M l hl) (e : Fin 3) (m : Fin 3 → ℤ) :
     ∫ θ, UnitAddTorus.mFourier m θ * ((E.forceDensity (EuclideanSpace.single e 1) θ : ℝ) : ℂ)
         ∂cellMeasure (Λ.supercell l hl) =
@@ -171,7 +138,7 @@ private theorem force_mode (E : GroundCell M l hl) (e : Fin 3) (m : Fin 3 → �
     ((UnitAddTorus.mFourier m).continuous.measurable.comp measurable_fst).mul
       (Complex.measurable_ofReal.comp
         (hAm.mul (E.columnFun_stronglyMeasurable.measurable.norm.pow_const 2)))
-  -- the force density as a column integral of the explicit derivative sum
+  -- the force density as an integral over the spectators
   have hfd : ∀ᵐ z ∂cellMeasure SC, ∀ p, (∀ k, (p.2.2 k).1 ≠ z) →
       (E.column z) p = E.columnFun z p →
       E.tagForce z p.2.2 (EuclideanSpace.single e 1) * ‖E.column z p‖ ^ 2 = A z p.2.2 * ‖E.columnFun z p‖ ^ 2 := by
@@ -210,7 +177,7 @@ private theorem force_mode (E : GroundCell M l hl) (e : Fin 3) (m : Fin 3 → �
   rw [columnMeasure, integral_prod _ hG2, integral_countable hG2.integral_prod_left]
   refine tsum_congr fun k => ?_
   simp only [measureReal_def, Measure.count_singleton, ENNReal.toReal_one, one_smul]
-  -- one level: the slice equivalence onto `N`-electron configurations
+  -- one eigenfunction: the spectators and the tag together are the `N` electrons
   let Q : SectorConfig NN → ℂ := fun c => UnitAddTorus.mFourier m (c tg).1 *
     ((A (c tg).1 (fun j => c (Fin.cast (particles_succ M hl).symm j.succ)) * ‖E.cell.ψ k c‖ ^ 2 : ℝ) : ℂ)
   have hW : ((Real.sqrt (E.weight k * (M.q * l ^ 3 : ℕ)) : ℝ) ^ 2) =
@@ -219,7 +186,7 @@ private theorem force_mode (E : GroundCell M l hl) (e : Fin 3) (m : Fin 3 → �
   have hGQ : ∀ q : Cell × (Fin 2 × (Fin sp → Cell × Fin 2)),
       G (q.1, (k, q.2)) = ((E.weight k * (M.q * l ^ 3 : ℕ) : ℝ) : ℂ) * Q (sliceEquiv hNN q) := by
     intro q
-    simp only [G, Q, sliceEquiv_apply, tagJoin_tagSlot, tagJoin_rest, GroundCell.columnFun]
+    simp only [G, Q, sliceEquiv_apply, tagJoin_tagIndex, tagJoin_rest, GroundCell.columnFun]
     rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg (Real.sqrt_nonneg _),
       mul_pow, hW]
     push_cast
@@ -233,7 +200,7 @@ private theorem force_mode (E : GroundCell M l hl) (e : Fin 3) (m : Fin 3 → �
     rw [tagForce_apply_eq E hc.1 hc.2 (EuclideanSpace.single e 1), Complex.conj_mul', tagMode, hAe]
     push_cast
     ring
-  obtain ⟨hint, -⟩ := E.momentumBalance_level_product k e m
+  obtain ⟨hint, -⟩ := E.force_product_rule k e m
   have hQi : Integrable Q (fermionConfigMeasure SC NN) := hint.congr hQae.symm
   have hmp := measurePreserving_sliceEquiv hNN SC
   have hQs : Integrable (fun q => G (q.1, (k, q.2)))
@@ -251,7 +218,7 @@ private theorem tensor_mode (E : GroundCell M l hl) (a b : Fin 3) (m : Fin 3 →
     ∫ θ, UnitAddTorus.mFourier m θ * ((E.rellichTensor a b θ : ℝ) : ℂ)
         ∂cellMeasure (Λ.supercell l hl) =
       ∑' k, ((E.weight k * (M.q * l ^ 3 : ℕ) : ℝ) : ℂ) *
-        tagStress (Λ.supercell l hl) (tagSlot (particles_succ M hl)) m (E.cell.ψ k) a b := by
+        tagStress (Λ.supercell l hl) (tagIndex (particles_succ M hl)) m (E.cell.ψ k) a b := by
   let D : Fin 3 → ℕ → SpaceSpinL2 SC NN :=
     fun a k => hardySectorGradient SC (E.cell.ψ k) tg a
   have hgrad (a : Fin 3) : E.columnGrad a = E.levelColumn (D a) := rfl
@@ -279,7 +246,7 @@ private theorem density_mode (E : GroundCell M l hl) (m : Fin 3 → ℤ) :
     ∫ θ, UnitAddTorus.mFourier m θ * ((E.rellichDensity θ : ℝ) : ℂ)
         ∂cellMeasure (Λ.supercell l hl) =
       ∑' k, ((E.weight k * (M.q * l ^ 3 : ℕ) : ℝ) : ℂ) *
-        tagCross (Λ.supercell l hl) (tagSlot (particles_succ M hl)) m (E.cell.ψ k) (E.cell.ψ k) := by
+        tagCross (Λ.supercell l hl) (tagIndex (particles_succ M hl)) m (E.cell.ψ k) (E.cell.ψ k) := by
   have hden : ∀ θ, UnitAddTorus.mFourier m θ * ((E.rellichDensity θ : ℝ) : ℂ) =
       UnitAddTorus.mFourier m θ *
         inner ℂ (E.levelColumn E.cell.ψ θ) (E.levelColumn E.cell.ψ θ) := by
@@ -299,10 +266,10 @@ private theorem cell_integral_eq (S : Lattice) (f : Cell → ℂ) (m : Fin 3 →
 
 end Modes
 
-/-! ## (MB) in Fourier coefficients -/
+/-! ## The momentum balance in Fourier coefficients -/
 
-/-- **(MB) in Fourier coefficients.** On the supercell of the ground eigensystem,
-`ĝ_a(m) = i p_a(m) (T/2 + S)^(m) - ∑_b i p_b(m) τ̂_ab(m)`. -/
+/-- **The momentum balance in Fourier coefficients:** `ĝ_a(m) = i p_a(m) (T/2 + S)^(m) - ∑_b i
+p_b(m) τ̂_ab(m)`. -/
 theorem momentum_balance_coeff :
   ∀ {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl)
     (a : Fin 3) (m : Fin 3 → ℤ),
@@ -336,10 +303,10 @@ theorem momentum_balance_coeff :
   have hsum : ∑' k, ((E.weight k * (M.q * l ^ 3 : ℕ) : ℝ) : ℂ) * levelForce E a (-m) k =
       ∑ b : Fin 3, Complex.I * ((Λ.supercell l hl).momentum 0 (-m) b : ℂ) *
           ∑' k, ((E.weight k * (M.q * l ^ 3 : ℕ) : ℝ) : ℂ) *
-            tagStress (Λ.supercell l hl) (tagSlot (particles_succ M hl)) (-m) (E.cell.ψ k) a b +
+            tagStress (Λ.supercell l hl) (tagIndex (particles_succ M hl)) (-m) (E.cell.ψ k) a b +
         Complex.I * ((Λ.supercell l hl).momentum 0 (-m) a : ℂ) * ((Λ.supercell l hl).kin 0 (-m) : ℂ) / 2 *
           ∑' k, ((E.weight k * (M.q * l ^ 3 : ℕ) : ℝ) : ℂ) *
-            tagCross (Λ.supercell l hl) (tagSlot (particles_succ M hl)) (-m) (E.cell.ψ k) (E.cell.ψ k) := by
+            tagCross (Λ.supercell l hl) (tagIndex (particles_succ M hl)) (-m) (E.cell.ψ k) (E.cell.ψ k) := by
     simp only [tsum_weighted E, Fin.sum_univ_three, Finset.mul_sum, ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun k _ => ?_
     rw [levelForce_eq]
@@ -352,7 +319,7 @@ theorem momentum_balance_coeff :
   simp only [hq, Pi.neg_apply, Complex.ofReal_neg, Fin.sum_univ_three]
   linear_combination (-(Complex.I * ((Λ.supercell l hl).momentum 0 m a : ℂ)) / 2) * hR
 
-/-! ## Lift coefficients of test functions -/
+/-! ## Fourier coefficients of test functions -/
 
 section TestFunctions
 
@@ -368,7 +335,7 @@ private theorem dir_support {ψ : Phys → ℝ} (hc : HasCompactSupport ψ) (i :
     HasCompactSupport (dir i ψ) :=
   hc.fderiv_apply ℝ _
 
-/-- Integration by parts against a lifted mode: `liftCoeff (∂_i ψ) = i p_i liftCoeff ψ`. -/
+/-- Integration by parts against a plane wave: `liftCoeff (∂_i ψ) = i p_i liftCoeff ψ`. -/
 private theorem liftCoeff_dir (L : Lattice) {ψ : Phys → ℝ} (hψ : ContDiff ℝ ∞ ψ)
     (hc : HasCompactSupport ψ) (i : Fin 3) (n : Fin 3 → ℤ) :
     liftCoeff L (fun y => ((dir i ψ y : ℝ) : ℂ)) n =
@@ -410,15 +377,6 @@ private theorem liftCoeff_dir (L : Lattice) {ψ : Phys → ℝ} (hψ : ContDiff 
         simp only [hdm]
         ring
 
-/-- `‖liftCoeff L f n‖ ≤ ∫ ‖f‖`. -/
-private theorem norm_liftCoeff_le (L : Lattice) (f : Phys → ℂ) (n : Fin 3 → ℤ) :
-    ‖liftCoeff L f n‖ ≤ ∫ y, ‖f y‖ := by
-  unfold liftCoeff
-  refine (norm_integral_le_integral_norm _).trans (le_of_eq ?_)
-  refine integral_congr_ae (ae_of_all _ fun y => ?_)
-  change ‖f y * UnitAddTorus.mFourier (-n) (L.lift id y)‖ = ‖f y‖
-  rw [norm_mul, norm_mFourier_apply, mul_one]
-
 private theorem liftCoeff_dir4 (L : Lattice) {ψ : Phys → ℝ} (hψ : ContDiff ℝ ∞ ψ)
     (hc : HasCompactSupport ψ) (i : Fin 3) (n : Fin 3 → ℤ) :
     liftCoeff L (fun y => ((dir i (dir i (dir i (dir i ψ))) y : ℝ) : ℂ)) n =
@@ -436,9 +394,8 @@ private theorem liftCoeff_dir4 (L : Lattice) {ψ : Phys → ℝ} (hψ : ContDiff
   push_cast
   linear_combination ((L.momentum 0 n i : ℂ) ^ 4 * liftCoeff L (fun y => (ψ y : ℂ)) n) * hI
 
-/-- **Decay of the lift coefficients of a test function.** For a smooth compactly supported `ψ`,
-`(1 + |p_n|²)² |liftCoeff ψ (n)|` is bounded, so the lift coefficients are absolutely
-summable. -/
+/-- **Decay of the Fourier coefficients of a test function.** For a smooth compactly supported
+`ψ`, `(1 + |p_n|²)² |liftCoeff ψ (n)|` is bounded, so the coefficients are absolutely summable. -/
 private theorem summable_liftCoeff_test (L : Lattice) {ψ : Phys → ℝ} (hψ : ContDiff ℝ ∞ ψ)
     (hc : HasCompactSupport ψ) :
     Summable fun n => ‖liftCoeff L (fun y => (ψ y : ℂ)) n‖ := by
@@ -496,7 +453,7 @@ private theorem summable_liftCoeff_test (L : Lattice) {ψ : Phys → ℝ} (hψ :
     _ ≤ (C0 + 1) ^ 2 * K := by gcongr
     _ = K * (C0 + 1) ^ 2 := by ring
 
-/-- Lift coefficients of a translate. -/
+/-- Fourier coefficients of a translate. -/
 private theorem liftCoeff_shift_eq (L : Lattice) (c : Phys) (ψ : Phys → ℝ) (n : Fin 3 → ℤ) :
     liftCoeff L (fun y => (ψ (y - c) : ℂ)) n =
       Complex.exp (-Complex.I * (⟪modeMomentum L n, c⟫_ℝ : ℂ)) *
@@ -522,13 +479,6 @@ private theorem liftCoeff_shift_dir (L : Lattice) (c : Phys) {ψ : Phys → ℝ}
       Complex.I * (L.momentum 0 n i : ℂ) * liftCoeff L (fun y => (ψ (y - c) : ℂ)) n := by
   rw [liftCoeff_shift_eq L c (dir i ψ), liftCoeff_shift_eq L c ψ, liftCoeff_dir L hψ hc]
   ring
-
-private theorem norm_coeff_le (f : Cell → ℂ) (m : Fin 3 → ℤ) :
-    ‖coeff f m‖ ≤ ∫ θ, ‖f θ‖ ∂μcell := by
-  unfold coeff
-  refine (norm_integral_le_integral_norm _).trans (le_of_eq ?_)
-  refine integral_congr_ae (ae_of_all _ fun θ => ?_)
-  simp only [norm_mul, norm_mFourier_apply, one_mul]
 
 private theorem summable_lift_mul (L : Lattice) (c : Phys) {ψ : Phys → ℝ}
     (hψ : ContDiff ℝ ∞ ψ) (hc : HasCompactSupport ψ) (h : Cell → ℝ) :
@@ -591,7 +541,7 @@ private theorem test_lift (L : Lattice) (c : Phys) {ψ : Phys → ℝ} (hψ : Co
 
 end TestFunctions
 
-/-! ## (MB) against test fields -/
+/-! ## The momentum balance against test fields -/
 
 section TestFields
 
@@ -646,19 +596,18 @@ private theorem tensor_test_eq (E : GroundCell M l hl) (c : Phys) {φ : Phys →
 
 private theorem integrable_U (E : GroundCell M l hl) :
     Integrable (fun θ => E.rellichKinetic θ / 2 + E.rellichStress θ) μcell :=
-  (E.momentumBalance_integrable_kinetic.div_const 2).add E.momentumBalance_integrable_stress
+  (E.integrable_rellichKinetic_μcell.div_const 2).add E.integrable_rellichStress_μcell
 
-/-- The force integrand `x ↦ φ(x)·g(c + x)` of the test-field form is integrable. -/
-theorem GroundCell.momentumBalance_integrable_forceTest (E : GroundCell M l hl) (c : Phys)
+/-- The integrand `x ↦ φ(x)·g(c + x)` is integrable. -/
+theorem GroundCell.integrable_forceTest (E : GroundCell M l hl) (c : Phys)
     {φ : Phys → Phys} (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) :
     Integrable fun x => E.forceDensity (φ x) (greenProjection (Λ.supercell l hl) (c + x)) :=
   (integrable_finsetSum _ fun a _ => (test_lift (Λ.supercell l hl) c (component_smooth hφ a)
-    (component_support hc a) (E.momentumBalance_integrable_force a)).1).congr
+    (component_support hc a) (E.integrable_force a)).1).congr
     ((ae_force_sum E c φ).mono fun _ hx => hx.symm)
 
-/-- The divergence integrand `x ↦ (div φ)(x) (T/2 + S)(c + x)` of the test-field form is
-integrable. -/
-theorem GroundCell.momentumBalance_integrable_divTest (E : GroundCell M l hl) (c : Phys)
+/-- The integrand `x ↦ (div φ)(x) (T/2 + S)(c + x)` is integrable. -/
+theorem GroundCell.integrable_divTest (E : GroundCell M l hl) (c : Phys)
     {φ : Phys → Phys} (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) :
     Integrable fun x => (∑ a, fderiv ℝ φ x (EuclideanSpace.single a (1 : ℝ)) a) *
       (E.rellichKinetic (greenProjection (Λ.supercell l hl) (c + x)) / 2 +
@@ -668,20 +617,20 @@ theorem GroundCell.momentumBalance_integrable_divTest (E : GroundCell M l hl) (c
     (dir_smooth (component_smooth hφ a) a) (dir_support (component_support hc a) a)
     (integrable_U E)).1
 
-/-- The stress integrand `x ↦ ∂_b φ_a(x) τ_ab(c + x)` of the test-field form is integrable. -/
-theorem GroundCell.momentumBalance_integrable_tensorTest (E : GroundCell M l hl) (c : Phys)
+/-- The integrand `x ↦ ∑ ∂_b φ_a(x) τ_ab(c + x)` is integrable. -/
+theorem GroundCell.integrable_tensorTest (E : GroundCell M l hl) (c : Phys)
     {φ : Phys → Phys} (hφ : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) :
     Integrable fun x => ∑ a, ∑ b, fderiv ℝ φ x (EuclideanSpace.single b (1 : ℝ)) a *
       E.rellichTensor a b (greenProjection (Λ.supercell l hl) (c + x)) := by
   rw [tensor_test_eq E c hφ]
   exact integrable_finsetSum _ fun a _ => integrable_finsetSum _ fun b _ =>
     (test_lift (Λ.supercell l hl) c (dir_smooth (component_smooth hφ a) b)
-      (dir_support (component_support hc a) b) (E.momentumBalance_integrable_tensor a b)).1
+      (dir_support (component_support hc a) b) (E.integrable_tensor a b)).1
 
 end TestFields
 
-/-- **(MB) against test fields.** For a smooth compactly supported vector field `φ` on
-the lift about any centre `c`, `∫ φ·g = -∫ (div φ)(T/2 + S) + ∫ ∂_b φ_a τ_ab`. -/
+/-- **The momentum balance against a vector field.** For a smooth compactly supported vector field
+`φ` about any centre `c`, `∫ φ·g = -∫ (div φ)(T/2 + S) + ∫ ∑ ∂_b φ_a τ_ab`. -/
 theorem momentum_balance :
   ∀ {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl)
     (c : Phys) (φ : Phys → Phys), ContDiff ℝ ∞ φ → HasCompactSupport φ →
@@ -698,11 +647,11 @@ theorem momentum_balance :
   have hψ (a : Fin 3) := component_smooth hφ a
   have hψc (a : Fin 3) := component_support hc a
   have Tg (a : Fin 3) := test_lift (Λ.supercell l hl) c (hψ a) (hψc a)
-    (E.momentumBalance_integrable_force a)
+    (E.integrable_force a)
   have TU (a : Fin 3) := test_lift (Λ.supercell l hl) c (dir_smooth (hψ a) a)
     (dir_support (hψc a) a) (integrable_U E)
   have Tτ (a b : Fin 3) := test_lift (Λ.supercell l hl) c (dir_smooth (hψ a) b)
-    (dir_support (hψc a) b) (E.momentumBalance_integrable_tensor a b)
+    (dir_support (hψc a) b) (E.integrable_tensor a b)
   beta_reduce at Tg TU Tτ
   rw [integral_congr_ae (ae_force_sum E c φ), integral_finsetSum _ fun a _ => (Tg a).1,
     div_test_eq E c hφ, integral_finsetSum _ fun a _ => (TU a).1, tensor_test_eq E c hφ,

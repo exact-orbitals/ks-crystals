@@ -1,14 +1,16 @@
-import ThermalCrystals.Ground.TwoHoleMultiplierIMS
-import ThermalCrystals.Ground.TwoHoleColumnSum
+module
 
-/-! # The H¹ localization formula for the two-tag frozen form -/
+public import ThermalCrystals.Ground.TwoHoleMultiplierIMS
+public import ThermalCrystals.Ground.TwoHoleColumnSum
 
-noncomputable section
+/-! # The H¹ localization formula for the two-tag held form -/
+
+@[expose] public noncomputable section
 open MeasureTheory
 open scoped InnerProductSpace
 
 namespace ThermalCrystals.Ground
-open PhysicalBoundary GateKinetic
+open Interacting SmoothMultiplier
 
 variable {S : Lattice} {n : ℕ} {c R : Cell} {δ : ℝ}
 
@@ -17,7 +19,7 @@ def twoHoleColumnMult (S : Lattice) (g : Rep n) : ColumnSpace' S n →L[ℂ] Col
   spectatorMul' S n (fun p => g p.2.2.2)
 
 theorem twoHoleColumnMult_ae (g : Rep n) (v : ColumnSpace' S n) :
-    ⇑(twoHoleColumnMult S g v) =ᵐ[columnMeasure' S n] fun p => (g p.2.2.2 : ℂ) * v p :=
+    ⇑(twoHoleColumnMult S g v) =ᵐ[twoTagColumnMeasure S n] fun p => (g p.2.2.2 : ℂ) * v p :=
   spectatorMul'_coe (g.continuous.measurable.comp (measurable_snd.comp (measurable_snd.comp measurable_snd)))
     (fun p => g.norm_coe_le_norm p.2.2.2) v
 
@@ -58,18 +60,18 @@ theorem TwoHoleFormDomain.mult {v : ColumnSpace' S n} (hv : TwoHoleFormDomain c 
   memH1 k s t := by rw [twoHoleSlice_mult]; exact (G.mult_H1 _ (hv.memH1 k s t)).1
   kin_summable := by
     simp only [twoHoleSlice_mult]
-    have h := ((hasSum_gradient_cost G v).summable).add (hv.kin_summable.mul_left (2 * ‖GateKinetic.mult S g‖^2))
+    have h := ((hasSum_gradient_cost G v).summable).add (hv.kin_summable.mul_left (2 * ‖SmoothMultiplier.mult S g‖^2))
     refine Summable.of_nonneg_of_le (fun k => Finset.sum_nonneg fun s _ => Finset.sum_nonneg fun t _ =>
-      (sectorKin_self_nonneg S _ (G.mult_H1 _ (hv.memH1 k s t)).1).2) (fun k => ?_) h
-    change _ ≤ (∑ s : Fin 2, ∑ t : Fin 2, ∑ i, ∑ j, ‖GateKinetic.mult S (G.d i j) (twoHoleSlice v k s t)‖^2) +
-      (2 * ‖GateKinetic.mult S g‖^2) * (∑ s : Fin 2, ∑ t : Fin 2, (sectorKin S (twoHoleSlice v k s t) (twoHoleSlice v k s t)).re)
+      (sectorKin_self_nonneg S _).2) (fun k => ?_) h
+    change _ ≤ (∑ s : Fin 2, ∑ t : Fin 2, ∑ i, ∑ j, ‖SmoothMultiplier.mult S (G.d i j) (twoHoleSlice v k s t)‖^2) +
+      (2 * ‖SmoothMultiplier.mult S g‖^2) * (∑ s : Fin 2, ∑ t : Fin 2, (sectorKin S (twoHoleSlice v k s t) (twoHoleSlice v k s t)).re)
     simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
     exact Finset.sum_le_sum fun s _ => Finset.sum_le_sum fun t _ => G.kinetic_le _ (hv.memH1 k s t)
   exterior := by
     filter_upwards [twoHoleColumnMult_ae g v, hv.exterior] with p he hz hp
     rw [he, hz hp, mul_zero]
 
-private theorem kinetic_pair_summable {u v : ColumnSpace' S n} (hu : TwoHoleFormDomain c R δ u)
+theorem kinetic_pair_summable {u v : ColumnSpace' S n} (hu : TwoHoleFormDomain c R δ u)
     (hv : TwoHoleFormDomain c R δ v) : Summable (fun k => ∑ s : Fin 2, ∑ t : Fin 2,
       sectorKin S (twoHoleSlice u k s t) (twoHoleSlice v k s t)) := by
   apply Summable.of_norm_bounded (hu.kin_summable.add hv.kin_summable)
@@ -85,8 +87,8 @@ private theorem hasSum_re_kinetic {u v : ColumnSpace' S n} (hu : TwoHoleFormDoma
   simpa only [twoHoleKineticPair, Complex.reCLM_apply, Complex.re_sum] using
     Complex.reCLM.hasSum (kinetic_pair_summable hu hv).hasSum
 
-/-- Localizing one vector in the fixed exterior domain pays exactly the physical
-spectator-gradient cost summed over the full column, including both tag spins. -/
+/-- The cost of localizing a vector of the exterior domain is the spectator gradient term summed
+over the full column, including both tag spins. -/
 theorem twoHoleKineticForm_ims {v : ColumnSpace' S n} (hv : TwoHoleFormDomain c R δ v)
     {g : Rep n} (G : FirstDerivatives S g) (hsym : ∀ (π : Equiv.Perm (Fin n)) q, g (q ∘ π) = g q) :
     twoHoleKineticForm (twoHoleColumnMult S g v) =
@@ -100,7 +102,7 @@ theorem twoHoleKineticForm_ims {v : ColumnSpace' S n} (hv : TwoHoleFormDomain c 
   exact Finset.sum_congr rfl fun s _ => Finset.sum_congr rfl fun t _ => by
     simpa only [Finset.mul_sum] using G.ims _ (hv.memH1 k s t)
 
-/-- Single real C¹ multiplier IMS for the actual regular frozen Coulomb form, including
+/-- The localization formula of the held regular form for one real `C¹` multiplier, including
 at either regularized centre. The mixed term uses exactly the same Coulomb representative. -/
 theorem GroundCell.twoHoleRegularForm_ims {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ}
     {hl : 1 ≤ l} (E : GroundCell M l hl) (hN : M.q*l^3=n+2)
@@ -114,8 +116,8 @@ theorem GroundCell.twoHoleRegularForm_ims {Λ : Lattice} {M : NeutralMotif Λ} {
         (1/2 : ℝ) * ∑ i, ∑ j, ‖twoHoleColumnMult (Λ.supercell l hl) (G.d i j) v‖^2 := by
   let L := Λ.supercell l hl
   let mul := twoHoleColumnMult L g
-  let V (p : ColumnIndex' n) := E.twoHoleRegularPotential hN green c R Z ζ x y p.2.2.2
-  have pot : (fun p : ColumnIndex' n => (V p : ℂ) * (starRingEnd ℂ (v p) * mul (mul v) p)) =ᵐ[columnMeasure' L n]
+  let V (p : TwoColumnIndex n) := E.twoHoleRegularPotential hN green c R Z ζ x y p.2.2.2
+  have pot : (fun p : TwoColumnIndex n => (V p : ℂ) * (starRingEnd ℂ (v p) * mul (mul v) p)) =ᵐ[twoTagColumnMeasure L n]
       fun p => ((V p * ‖mul v p‖^2 : ℝ) : ℂ) := by
     filter_upwards [twoHoleColumnMult_ae g v, twoHoleColumnMult_ae g (mul v)] with p h1 h2
     change mul v p = _ at h1
@@ -125,9 +127,9 @@ theorem GroundCell.twoHoleRegularForm_ims {Λ : Lattice} {M : NeutralMotif Λ} {
     rw [← Complex.conj_mul']
     ring
   have kin := twoHoleKineticForm_ims hv G hsym
-  change twoHoleKineticForm (mul v) + (∫ p, V p * ‖mul v p‖^2 ∂columnMeasure' L n) =
+  change twoHoleKineticForm (mul v) + (∫ p, V p * ‖mul v p‖^2 ∂twoTagColumnMeasure L n) =
     (twoHoleKineticPair v (mul (mul v)) +
-      ∫ p, (V p : ℂ) * (starRingEnd ℂ (v p) * mul (mul v) p) ∂columnMeasure' L n).re + _
+      ∫ p, (V p : ℂ) * (starRingEnd ℂ (v p) * mul (mul v) p) ∂twoTagColumnMeasure L n).re + _
   rw [integral_congr_ae pot, integral_complex_ofReal, Complex.add_re, Complex.ofReal_re]
   linarith
 

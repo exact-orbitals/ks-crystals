@@ -1,36 +1,24 @@
-import ThermalCrystals.Ground.OneHoleJetResidualBridge
+module
 
-/-! # The smooth increment multiplier of the one-hole residual
+public import ThermalCrystals.Ground.OneHoleJetResidualIncrementIdentity
 
-On the clear chart of the receiver the regular increment `oneHoleResidualIncrement` is the
-smeared one-tag potential `normingRegularTag` minus its value at the centre. The smeared
-potential is continuous in the spectators and smooth in the displacement, so for each
-displacement it is a continuous spectator multiplier.
+/-! On the clear one-hole chart the regular residual increment is multiplication by the smeared tag
+potential minus its value at the centre. -/
 
-* `oneHoleIncrementRep`: the multiplier `q ↦ P_q(x) − P_q(0)` as a `Rep`.
-* `continuous_oneHoleIncrementRep`: the multiplier depends continuously on `x`, in the sup
-  norm of `Rep`.
-* `oneHoleResidualIncrementColumn_eq_columnMult`: on the clear chart and for large cells, the
-  increment column at every displacement is the masked chart column multiplied by this rep.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric Filter
 open scoped ContDiff Topology
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary SpectatorSymbol Transport GateKinetic
-open private greenProjection_openQuotient greenProjection_add
-  from ThermalCrystals.GreenLocalRepresentative
-open private smear_lift_smooth from ThermalCrystals.Ground.NormingPhysicalTaylorSymbol
+open Interacting SpectatorSymbol Transport SmoothMultiplier
 
 section
 variable {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l)
 local notation "S" => Λ.supercell l hl
 
-/-- The smeared one-tag potential, pulled back to physical spectator coordinates, is jointly
+/-- The smeared one-tag potential, pulled back to spectator coordinates, is jointly
 smooth in the spectators and the displacement. -/
 theorem normingRegularTag_lift_smooth {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile) (c : Phys) (n : ℕ) :
@@ -105,7 +93,7 @@ theorem continuous_oneHoleIncrementFun (η : NeutralSmear) {ρ : ℝ} (hη : Gre
   exact (h.comp h1).sub (h.comp h2)
 
 /-- The smeared increment at displacement `x` as a continuous spectator multiplier:
-`q ↦ P_q(x) − P_q(0)`, with `P_q = normingRegularTag` at the receiver. -/
+`q ↦ P_q(x) − P_q(0)`, with `P_q = normingRegularTag` at the centre. -/
 def oneHoleIncrementRep (η : NeutralSmear) {ρ : ℝ} (hη : GreenSmear ρ η.profile) (c x : Phys) :
     Rep (spectators M l) :=
   ⟨fun q => E.oneHoleIncrementFun η c (x, q),
@@ -153,17 +141,17 @@ theorem oneHoleResidualIncrementColumn_eq_columnMult {Λ : Lattice} (M : Neutral
       ‖x‖ < r_obs + ρ →
       oneHoleResidualIncrementColumn E g c δ x =
         columnMult (Λ.supercell l hl) (E.oneHoleIncrementRep η hη c x)
-          (oneHoleSmoothMask (Λ.supercell l hl) (spectators M l) (cellPoint (Λ.supercell l hl) c)
+          (oneHoleSmoothMask (Λ.supercell l hl) (spectators M l) (reducePosition (Λ.supercell l hl) c)
             (δ / (l : ℝ)) (E.chartColumn c x)) := by
   have hρ0 : 0 < ρ := hη.radius_pos
   obtain ⟨Li, chart⟩ := oneHoleJet_clear_chart M c hδ sep hfit hclear
   refine ⟨Li, fun l hl hL E g x hx => ?_⟩
   let S := Λ.supercell l hl
   let n := spectators M l
-  let v := oneHoleSmoothMask S n (cellPoint S c) (δ / (l : ℝ)) (E.chartColumn c x)
+  let v := oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ)) (E.chartColumn c x)
   let rep := E.oneHoleIncrementRep η hη c x
   -- pointwise identification on the support of the mask
-  have key : ∀ q : SectorConfig n, oneHoleSmoothRep (cellPoint S c) (δ / (l : ℝ)) n q ≠ 0 →
+  have key : ∀ q : SectorConfig n, oneHoleSmoothRep (reducePosition S c) (δ / (l : ℝ)) n q ≠ 0 →
       oneHoleResidualIncrement E g c x q = rep q := by
     intro q hq
     obtain ⟨hinj, clearE, clearN⟩ := chart l hl hL q hq
@@ -174,13 +162,13 @@ theorem oneHoleResidualIncrementColumn_eq_columnMult {Λ : Lattice} (M : Neutral
       (greenProjection S c) q hi (by linarith) clearE clearN x hx
   have hae : (fun p : ColumnIndex n => (oneHoleResidualIncrement E g c x p.2.2 : ℂ) * v p) =ᵐ[columnMeasure S n]
       fun p => (rep p.2.2 : ℂ) * v p := by
-    filter_upwards [oneHoleSmoothMask_coe S n (cellPoint S c) (δ / (l : ℝ)) (E.chartColumn c x)]
+    filter_upwards [oneHoleSmoothMask_coe S n (reducePosition S c) (δ / (l : ℝ)) (E.chartColumn c x)]
       with p hp
-    by_cases h0 : oneHoleSmoothRep (cellPoint S c) (δ / (l : ℝ)) n p.2.2 = 0
+    by_cases h0 : oneHoleSmoothRep (reducePosition S c) (δ / (l : ℝ)) n p.2.2 = 0
     · have hv : v p = 0 := by
-        change oneHoleSmoothMask S n (cellPoint S c) (δ / (l : ℝ)) (E.chartColumn c x) p = 0
+        change oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ)) (E.chartColumn c x) p = 0
         rw [hp]
-        have : oneHoleSmoothSymbol (cellPoint S c) (δ / (l : ℝ)) n p = 0 := h0
+        have : oneHoleSmoothSymbol (reducePosition S c) (δ / (l : ℝ)) n p = 0 := h0
         rw [this, Complex.ofReal_zero, zero_mul]
       rw [hv, mul_zero, mul_zero]
     · rw [key p.2.2 h0]
@@ -189,7 +177,7 @@ theorem oneHoleResidualIncrementColumn_eq_columnMult {Λ : Lattice} (M : Neutral
     (Lp.memLp (columnMult S rep v)).ae_eq ((columnMult_ae rep v).trans hae.symm)
   change curryL2 (columnMeasure S n) (fun x p =>
     (oneHoleResidualIncrement E g c x p.2.2 : ℂ) *
-      oneHoleSmoothMask S n (cellPoint S c) (δ / (l : ℝ)) (E.chartColumn c x) p) x =
+      oneHoleSmoothMask S n (reducePosition S c) (δ / (l : ℝ)) (E.chartColumn c x) p) x =
     columnMult S rep v
   rw [curryL2_of_memLp hmem]
   apply Lp.ext

@@ -1,16 +1,18 @@
-import ThermalCrystals.OrientedWardIncrement
-import ThermalCrystals.Uniqueness.Fourier
-import ThermalCrystals.GibbsTrialPartition
+module
 
-/-! # Finite-volume Coulomb graph domain for bounded trial functions -/
-noncomputable section
+public import ThermalCrystals.OrientedWardIncrement
+public import ThermalCrystals.Uniqueness.Fourier
+public import ThermalCrystals.GibbsTrialPartition
+
+/-! The Coulomb energy is square integrable on the configurations of a fixed supercell, so a
+bounded trial function in `H²` bounds the partition function from below. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ENNReal
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-/-- The weak Green law supplies square integrability for the actual
-representative. The oriented-Ward continuous-test comparison and
-accepted L¹ uniqueness transfer it from the Riesz–Fischer witness. -/
+/-- The periodic Green function is square integrable on the cell. -/
 theorem periodicGreen_memLp_two {S : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen S G) :
     MemLp G 2 μcell := by
   obtain ⟨H,hH,h₂,_⟩ := periodicGreen_exists S
@@ -85,9 +87,7 @@ theorem green_pair_pullback_memLp_two (S : Lattice) {N : ℕ} (i j : Fin N) (hne
     have h' := (memLp_map_measure_iff h.aestronglyMeasurable (by fun_prop)).mp h
     exact h'.comp_measurePreserving (measurePreserving_piFinSuccAbove (fun _ : Fin (n+1) => spaceSpinMeasure S) i)
 
-/-- Every distinct bare electron pair and every electron–nucleus term
-belongs to physical configuration L² at fixed volume. No size-uniform
-bound on this norm is used. -/
+/-- The Coulomb energy is square integrable over the configurations of a fixed supercell. -/
 theorem coulomb_memLp_two {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l)
     {G : Cell → ℝ} (hG : IsPeriodicGreen (Λ.supercell l hl) G) :
     MemLp (coulomb M l hl G) 2 (fermionConfigMeasure (Λ.supercell l hl) (M.q*l^3)) := by
@@ -114,27 +114,23 @@ theorem coulomb_memLp_two {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1
     memLp_finsetSum Finset.univ (fun i _ => hcell i)
   exact he.sub hn
 
-/-- Every normalized bounded H² trial in the selected physical sector
-gives a lower partition bound in terms of its kinetic form and the
-bare Coulomb expectation. Its graph action is constructed in ambient L². -/
-theorem GibbsCell.partition_lower_of_bounded_trial {Λ : Lattice} {M : NeutralMotif Λ}
-    {l : ℕ} {hl : 1 ≤ l} {β : ℝ} (B : GibbsCell M β l hl)
-    (u : SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3)) (hu : sectorMemH2 _ u)
-    (hsector : u ∈ B.trace.space _) (hnorm : ‖u‖ = 1)
-    (hb : MemLp (⇑u) ∞ (fermionConfigMeasure (Λ.supercell l hl) (M.q*l^3))) (c : ℝ) :
+/-- For a bounded trial function `u` in `H²` the function `(T + V) u` is square integrable, and
+`⟨u, (T + V) u⟩` is the expected energy. -/
+theorem exists_trial_graph {Λ : Lattice} (M : NeutralMotif Λ) (l : ℕ) (hl : 1 ≤ l) {G : Cell → ℝ}
+    (hG : IsPeriodicGreen (Λ.supercell l hl) G) (u : SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3))
+    (hu : sectorMemH2 _ u) (hb : MemLp (⇑u) ∞ (fermionConfigMeasure (Λ.supercell l hl) (M.q*l^3))) :
     let S := Λ.supercell l hl
     let μ := fermionConfigMeasure S (M.q*l^3)
-    let V := coulomb M l hl B.green
-    Real.exp (-β*(c + ((sectorKin S u u).re + ∫ x, V x * ‖u x‖^2 ∂μ))) ≤
-      canonicalPartition (B.levels.shift c) := by
+    let V := coulomb M l hl G
+    ∃ H : SpaceSpinL2 S (M.q*l^3), (∀ᵐ x ∂μ, H x = sectorKinOp S u hu x + (V x : ℂ)*u x) ∧
+      (inner ℂ u H).re = (sectorKin S u u).re + ∫ x, V x * ‖u x‖^2 ∂μ := by
   intro S μ V
   let F (x : SectorConfig (M.q*l^3)) := (V x : ℂ)*u x
-  have hF : MemLp F 2 μ := (coulomb_memLp_two M l hl B.green_eq).ofReal.mul hb
+  have hF : MemLp F 2 μ := (coulomb_memLp_two M l hl hG).ofReal.mul hb
   let v := hF.toLp F
   let T := sectorKinOp S u hu
-  let H := T+v
-  have graph : ∀ᵐ x ∂μ, H x = T x + F x := by
-    filter_upwards [Lp.coeFn_add T v, hF.coeFn_toLp] with x h₁ h₂
+  refine ⟨T+v, ?_, ?_⟩
+  · filter_upwards [Lp.coeFn_add T v, hF.coeFn_toLp] with x h₁ h₂
     exact h₁.trans (congrArg (T x + ·) h₂)
   have energy : (inner ℂ u v).re = ∫ x, V x * ‖u x‖^2 ∂μ := by
     calc
@@ -145,9 +141,20 @@ theorem GibbsCell.partition_lower_of_bounded_trial {Λ : Lattice} {M : NeutralMo
         change v x = (V x : ℂ) • u x at hx
         rw [hx, inner_smul_right, Complex.re_ofReal_mul]
         exact congrArg (V x * ·) (inner_self_eq_norm_sq (𝕜 := ℂ) (u x))
-  have hh := B.partition_lower_of_graph_trial u H hu hsector hnorm graph c
-  rw [show inner ℂ u H = inner ℂ u T + inner ℂ u v from inner_add_right ..,
-    Complex.add_re, energy, ← sectorKin_eq_inner_kinOp S u u hu.memH1 hu] at hh
-  exact hh
+  rw [inner_add_right, Complex.add_re, energy, ← sectorKin_eq_inner_kinOp S u u hu.memH1 hu]
 
-end ThermalCrystals.PhysicalBoundary
+/-- For a normalized bounded trial function in `H²` in the spin sector, the partition function is
+at least `exp(-β E)`, where `E` is its expected energy. -/
+theorem GibbsCell.partition_lower_of_bounded_trial {Λ : Lattice} {M : NeutralMotif Λ}
+    {l : ℕ} {hl : 1 ≤ l} {β : ℝ} (B : GibbsCell M β l hl)
+    (u : SpaceSpinL2 (Λ.supercell l hl) (M.q*l^3)) (hu : sectorMemH2 _ u)
+    (hsector : u ∈ B.trace.space _) (hnorm : ‖u‖ = 1)
+    (hb : MemLp (⇑u) ∞ (fermionConfigMeasure (Λ.supercell l hl) (M.q*l^3))) :
+    let S := Λ.supercell l hl
+    let μ := fermionConfigMeasure S (M.q*l^3)
+    let V := coulomb M l hl B.green
+    Real.exp (-β*((sectorKin S u u).re + ∫ x, V x * ‖u x‖^2 ∂μ)) ≤ canonicalPartition B.levels := by
+  obtain ⟨H, graph, energy⟩ := exists_trial_graph M l hl B.green_eq u hu hb
+  simpa only [energy] using B.partition_lower_of_graph_trial u H hu hsector hnorm graph
+
+end ThermalCrystals.Interacting

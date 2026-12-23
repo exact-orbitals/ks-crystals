@@ -1,26 +1,35 @@
-import ThermalCrystals.Ground.OneHoleJetLiftLocalTailCoordCommutator
-import ThermalCrystals.Ground.OneHoleJetLiftRegularRadial
+module
 
-/-! # Separating the coordinate derivative from the radial collar
+public import ThermalCrystals.Ground.OneHoleJetLiftLocalTailCoordCut
+public import ThermalCrystals.Ground.TwoHoleShellRatesRadialCutoff
 
-On the support of χ the outer pad τ is identically one. Write the
-commutator of xᵢχ as that of χ acting on xᵢτV, plus χ∂ᵢV. Thus the
-whole collar uses the already available coordinate column.
--/
+/-! # The commutator with a cutoff coordinate
 
-noncomputable section
+Where the radial cutoff `τ` is one, the commutator of `½Δ` with `xᵢ τ` acts on a column as the
+derivative `∂ᵢ`. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 open scoped Topology InnerProductSpace
 namespace ThermalCrystals.Ground.LiftRegularity
-open ColumnEngine
-open private free_test_ext from ThermalCrystals.Ground.OneHoleJetLiftLocalTailCommutator
-open private raw_id from ThermalCrystals.Ground.OneHoleJetLiftModeTrace
-open private gradient_rowsOf from ThermalCrystals.Ground.LiftChartEnergy
+open ColumnRegularity
 attribute [local instance] InnerProductSpace.complexToReal
 
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
     [TopologicalSpace.SeparableSpace H]
 
+/-- A radial pad, supported strictly inside the tested ball. -/
+theorem oneHole_regular_pad (n : ℕ) {a b R : ℝ} (ha : 0 < a) (hab : a < b) (hb : b < R) :
+    ∃ ψ : Cutoff n, tsupport (⇑ψ) ⊆ ball 0 R ∧
+      (∀ x ∈ ball (0 : Euclid n) a, ⇑ψ =ᶠ[𝓝 x] fun _ => 1) ∧
+      ∃ p : ℝ → ℝ, ∀ x, ψ x = p ‖x‖ := by
+  let ψ : Cutoff n := ⟨ShellRates.radialCutoff ha hab,ShellRates.radialCutoff_contDiff ha hab,
+    ShellRates.radialCutoff_hasCompactSupport ha hab,fun _ _ => trivial⟩
+  refine ⟨ψ,(ShellRates.radialCutoff_tsupport (n := n) ha hab).trans (closedBall_subset_ball hb),?_,
+    (fun r => ShellRates.radialBump ha hab (r^2)),fun _ => rfl⟩
+  exact fun x hx => ShellRates.radialCutoff_eventually_one ha hab (mem_ball_zero_iff.mp hx)
+
+/-- The first order error of the kinetic operator with a cutoff. -/
 def oneHoleCutError (χ : Cutoff 3) (V : Column 3 H) (g : Fin 3 → Column 3 H) :=
   ∑ j, (cutColumn (cutDeriv j χ) (g j) +
     (1/2 : ℝ) • cutColumn (cutDeriv j (cutDeriv j χ)) V)
@@ -47,7 +56,9 @@ private theorem plateau_deriv (i j : Fin 3) (τ : Cutoff 3) (x : Phys)
   rw [d.fderiv_eq]
   simp
 
-private theorem plateau_error (i : Fin 3) (χ τ : Cutoff 3)
+omit [TopologicalSpace.SeparableSpace H] in
+omit [CompleteSpace H] in
+theorem plateau_error (i : Fin 3) (χ τ : Cutoff 3)
     (flat : ∀ x ∈ tsupport (⇑χ), ⇑τ =ᶠ[𝓝 x] fun _ => 1)
     (V : Column 3 H) (g : Fin 3 → Column 3 H) :
     cutColumn χ (oneHoleCutError (oneHoleCoordCut τ i) V g) = cutColumn χ (g i) := by
@@ -74,53 +85,5 @@ private theorem plateau_error (i : Fin 3) (χ τ : Cutoff 3)
   by_cases hx : x ∈ tsupport (⇑χ)
   · simp [fun j => d j hx,EuclideanSpace.single,PiLp.single_apply,ite_smul]
   · rw [image_eq_zero_of_notMem_tsupport hx,zero_smul,zero_smul]
-
-/-- Exact splitting, requiring only the original weak gradient. -/
-theorem oneHole_plateau_split (i : Fin 3) (χ τ : Cutoff 3)
-    (flat : ∀ x ∈ tsupport (⇑χ), ⇑τ =ᶠ[𝓝 x] fun _ => 1)
-    (V : Column 3 H) (g : Fin 3 → Column 3 H)
-    (weak : HasHilbertWeakGradientN V (fun j => g j)) :
-    let θ := oneHoleCoordCut τ i
-    let d := fun j => cutColumn (cutDeriv j θ) V + cutColumn θ (g j)
-    oneHoleCutError (oneHoleCoordCut χ i) V g =
-      oneHoleCutError χ (cutColumn θ V) d + cutColumn χ (g i) := by
-  intro θ d
-  let φ := oneHoleCoordCut χ i
-  let I := (ContinuousLinearMap.id ℂ H).restrictScalars ℝ
-  let w := energyOf I V g (by rw [show I.compLpL 2 volume V = V from raw_id V]; exact weak)
-  have wv : energyValue I w = V := raw_id V
-  have wg (j) : energyGradient I j w = g j := gradient_rowsOf V g j
-  have eq (a : Column 3 H) : cutColumn χ (cutColumn θ a) = cutColumn φ a := by
-    apply Lp.ext
-    filter_upwards [cutColumn_ae χ (cutColumn θ a),cutColumn_ae θ a,cutColumn_ae φ a]
-      with x e f r
-    rw [e,f,r]
-    change χ x • ((τ x * x i) • a x) = (χ x * x i) • a x
-    by_cases hx : x ∈ tsupport (⇑χ)
-    · rw [(flat x hx).eq_of_nhds,one_mul,smul_smul]
-    · rw [image_eq_zero_of_notMem_tsupport hx,zero_smul,zero_mul,zero_smul]
-  have rev (a : Column 3 H) : cutColumn θ (cutColumn χ a) = cutColumn φ a := by
-    rw [← eq]
-    apply Lp.ext
-    filter_upwards [cutColumn_ae χ (cutColumn θ a),cutColumn_ae θ (cutColumn χ a),
-      cutColumn_ae θ a,cutColumn_ae χ a] with x e f r s
-    rw [e,f,r,s,smul_comm]
-  have join (ψ ρ : Cutoff 3) (he : ∀ a : Column 3 H, cutColumn ψ (cutColumn ρ a) = cutColumn φ a)
-      (v : energyGraph 3 I) : cutEnergy I ψ (cutEnergy I ρ v) = cutEnergy I φ v := by
-    apply energyValue_injective I (fun _ _ h => h)
-    rw [cutEnergy_value,cutEnergy_value,cutEnergy_value,he]
-  have law : chartError I φ w = chartError I χ (cutEnergy I θ w) +
-      cutColumn χ (chartError I θ w) := by
-    apply free_test_ext
-    intro z
-    have a := chart_energy_commutator I χ (cutEnergy I θ w) z
-    have b := chart_energy_commutator I θ w (cutEnergy I χ z)
-    rw [join χ θ eq] at a
-    rw [join θ χ rev,cutEnergy_value] at b
-    -- The tested pairing is the L² real inner product.
-    rw [@inner_add_left ℝ _ _ _ MeasureTheory.L2.innerProductSpace,cutColumn_symmetric]
-    linarith only [a,b,chart_energy_commutator I φ w z]
-  rw [← plateau_error i χ τ flat V g]
-  simpa only [chartError,oneHoleCutError,cutEnergy_gradient,cutEnergy_value,wv,wg,φ,θ,d] using law
 
 end ThermalCrystals.Ground.LiftRegularity

@@ -1,41 +1,24 @@
-import ThermalCrystals.Ground.OneHoleJetIncrementSplitAngular
+module
 
-/-! # The lower-degree coupling of the residual increment
+public import ThermalCrystals.Ground.OneHoleJetIncrementSplitAngular
+public import ThermalCrystals.Ground.OneHoleJetSphereCoupling
 
-For `d < k`, the sphere coupling `β(q) = ∫ Y_{k,a} Y_{d,i} B̃(r θ, q) dθ` of the smooth
-increment rep is at most `K r^{k−d} 𝔐(q)` on the support of the smooth mask, by Prop G's jets
-at order `k − d` and the scalar sphere-coupling Taylor bound. The scalar bound is the input
-`SphereCouplingTaylorBound` (the statement of `sphere_coupling_taylor_le`). It is
-taken as a hypothesis here and is not proved in this file.
+/-! For degrees d < k, the coupling of the smooth residual increment on a sphere of radius r is
+bounded by r^(k-d) times the field amplitude on the mask support. -/
 
-* `oneHoleIncrement_coupling_le`: the coupled masked column is at most `K r^{k−d}` times the
-  field-weighted masked column.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ContDiff
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary GateKinetic
+open Interacting SmoothMultiplier
 
-/-- The scalar sphere-coupling Taylor bound: for `d < k` and a scalar `C^{k−d}` function
-on a ball whose `(k−d)`-th derivative is at most `C`, the sphere coupling of `Y_{k,a} Y_{d,i}`
-at radius `r` is at most `C r^{k−d}`. -/
-def SphereCouplingTaylorBound : Prop :=
-  ∀ {f : Phys → ℝ} {ρ C : ℝ} {d k : ℕ}, d < k →
-    ContDiffOn ℝ ((k - d : ℕ) : WithTop ℕ∞) f (ball 0 ρ) →
-    (∀ x ∈ ball (0 : Phys) ρ, ‖iteratedFDeriv ℝ (k - d) f x‖ ≤ C) →
-    ∀ (a : Fin (2 * k + 1)) (i : Fin (2 * d + 1)) {r : ℝ}, 0 < r → r < ρ →
-      |∫ θ : sphere (0 : Phys) 1, Yk ⟨k, a⟩ θ * Yk ⟨d, i⟩ θ * f (r • (θ : Phys)) ∂sphMeasure| ≤
-        C * r ^ (k - d)
-
-/-- **The lower-degree coupling bound.** Under the hypotheses of Prop G and the scalar
-coupling bound, for `d < k` and `0 < r < r_obs / 2`, the coupling of the smooth increment rep
-acting on any masked column is at most `K r^{k−d}` times the field-weighted masked column. -/
-theorem oneHoleIncrement_coupling_le (hcpl : SphereCouplingTaylorBound)
+/-- **The lower-degree coupling bound.** Under the hypotheses of `oneHoleJet_increment_jets`, for
+`d < k` and `0 < r < r_obs / 2`, the coupling of the smooth increment rep acting on any masked
+column is at most `K r^{k−d}` times the field-weighted masked column. -/
+theorem oneHoleIncrement_coupling_le
     {Λ : Lattice} (M : NeutralMotif Λ) (c : Phys) {δ : ℝ} (hδ : 0 < δ) {d_c : ℝ}
     (sep : ∀ p, crystalNucleus M p = c ∨ d_c ≤ ‖c - crystalNucleus M p‖)
     (η : NeutralSmear) {ρ r_obs : ℝ} (hη : GreenSmear ρ η.profile) (hr : 0 < r_obs)
@@ -44,7 +27,7 @@ theorem oneHoleIncrement_coupling_le (hcpl : SphereCouplingTaylorBound)
       ∀ (E : GroundCell M l hl) (_g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green)
         (a : Fin (2 * k + 1)) (i : Fin (2 * d + 1)) {r : ℝ}, 0 < r → r < r_obs / 2 →
         ∀ v : ColumnSpace (Λ.supercell l hl) (spectators M l),
-          let s := oneHoleSmoothRep (Transport.cellPoint (Λ.supercell l hl) c) (δ / (l : ℝ)) (spectators M l)
+          let s := oneHoleSmoothRep (reducePosition (Λ.supercell l hl) c) (δ / (l : ℝ)) (spectators M l)
           ‖columnMult (Λ.supercell l hl)
               (∫ θ : sphere (0 : Phys) 1, (Yk ⟨k, a⟩ θ * Yk ⟨d, i⟩ θ) •
                 E.oneHoleIncrementRep η hη c (r • (θ : Phys)) ∂sphMeasure)
@@ -74,7 +57,7 @@ theorem oneHoleIncrement_coupling_le (hcpl : SphereCouplingTaylorBound)
   have hρi : ρ < greenInjectivityRadius S := by linarith
   let f : Phys → ℝ := fun x => E.oneHoleIncrementRep η hη c x q
   have hfeq : ∀ x : Phys, ‖x‖ < r_obs + ρ →
-      Filter.EventuallyEq (nhds x) f fun y => twoHoleOneTagIncrement M l hl g (Transport.cellPoint S c) y q := by
+      Filter.EventuallyEq (nhds x) f fun y => twoHoleOneTagIncrement M l hl g (reducePosition S c) y q := by
     intro x hx
     filter_upwards [isOpen_ball.mem_nhds (mem_ball_zero_iff.mpr hx)] with y hy
     exact (oneHoleJet_increment_eq_regularTag M l hl E.cell.green_eq g η hη hρi
@@ -88,7 +71,7 @@ theorem oneHoleIncrement_coupling_le (hcpl : SphereCouplingTaylorBound)
   have hf : ContDiffOn ℝ ((k - d : ℕ) : WithTop ℕ∞) f (ball 0 (r_obs / 2)) :=
     ((E.contDiff_oneHoleIncrementRep η hη c q).of_le
       (WithTop.coe_le_coe.mpr le_top)).contDiffOn
-  have hc := hcpl hdk hf hb a i hr0 hrr
+  have hc := sphere_coupling_taylor_le hdk hf hb a i hr0 hrr
   -- evaluate the rep integral at q
   have hev : (∫ θ : sphere (0 : Phys) 1, (Yk ⟨k, a⟩ θ * Yk ⟨d, i⟩ θ) •
       E.oneHoleIncrementRep η hη c (r • (θ : Phys)) ∂sphMeasure) q =

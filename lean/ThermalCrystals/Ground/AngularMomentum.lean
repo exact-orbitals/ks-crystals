@@ -1,4 +1,6 @@
-import ThermalCrystals.Ground.AngularProjection
+module
+
+public import ThermalCrystals.Ground.AngularProjection
 
 /-!
 # Angular momentum on solid harmonics
@@ -12,7 +14,7 @@ With the three components `angL j` (`L₀₁`, `L₀₂`, `L₁₂`):
   of degree `d` and `q` homogeneous.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Metric Set Filter Module MvPolynomial
 open scoped ENNReal InnerProductSpace
@@ -233,7 +235,7 @@ theorem inner_polyTensor_toLp (p : Poly3) (a : H) {f : sphere (0 : Phys) 1 → H
   refine integral_congr_ae ?_
   filter_upwards [(memLp_peval_smul p a).coeFn_toLp, hf.coeFn_toLp] with ω h1 h2
   simp only [polyTensor, h1, h2]
-  exact inner_real_smul_left' _ _ _
+  exact inner_ofReal_smul_left _ _ _
 
 omit [CompleteSpace H] in
 theorem inner_polyTensor (p q : Poly3) (a b : H) :

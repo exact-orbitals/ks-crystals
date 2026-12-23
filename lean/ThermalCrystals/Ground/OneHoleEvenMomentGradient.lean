@@ -1,22 +1,22 @@
-import ThermalCrystals.Ground.OneHoleEvenMomentGate
-import ThermalCrystals.Ground.OneHoleP4GradientBudget
+module
 
-/-! # Uniform summed gate loss at each even signed-receiver power -/
+public import ThermalCrystals.Ground.OneHoleEvenMomentMultiplier
+public import ThermalCrystals.Ground.OneHoleEvenMomentGradientBound
 
-noncomputable section
+/-! The summed squared gradients of the two signed multipliers have a uniform count-weighted
+estimate at every even field power. -/
+
+@[expose] public noncomputable section
 open Set
 open scoped ContDiff
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary GateKinetic SpectatorSymbol
-open private greenProjection_surjective_aux from ThermalCrystals.Ground.GreenRepSmear
-open private p4_cutoff_direction_sq from ThermalCrystals.Ground.OneHoleP4GradientBudget
+open Interacting SmoothMultiplier SpectatorSymbol
 
-/-- The all-particle Cartesian loss of the two signed powered gates.
-The cutoff factor is the same one already paid at (p=4). For
-(p=2a+4), the powers on the right are exactly (p-1,p-3). -/
-theorem evenMoment_gate_grad_sq_count (a : ℕ) {S : Lattice} {N : ℕ}
+/-- The Cartesian gradient loss at even degree p = 2a + 4 is controlled by the field powers p - 1
+and p - 3. -/
+theorem evenMoment_multiplier_grad_sq_count (a : ℕ) {S : Lattice} {N : ℕ}
     {χ : Cell → ℝ} {Y : (Fin N → Cell) → ℝ}
     (hχ : ContDiff ℝ 1 (fun x : Phys => χ (greenProjection S x)))
     (hY : ContDiff ℝ 1 (lift S Y)) (U : Set Cell) (K : ℝ) (hK : 0 ≤ K)
@@ -25,16 +25,16 @@ theorem evenMoment_gate_grad_sq_count (a : ℕ) {S : Lattice} {N : ℕ}
         (EuclideanSpace.single j (1 : ℝ)))^2) ≤
       K * U.indicator (fun _ => (1 : ℝ)) (greenProjection S x))
     (q : SectorConfig N) :
-    let m := 1 + taggedCount U q;
+    let m := 1 + electronCount U q;
     let F := Y (fun k => (q k).1);
     let D := ∑ k, ∑ j : Fin 3, ((first hY).d k j q)^2;
     (∑ k : Fin N, ∑ j : Fin 3, ∑ i : Fin N,
-      (((evenMomentGateFirst a hχ hY i 1).d k j q)^2 +
-       ((evenMomentGateFirst a hχ hY i (-1)).d k j q)^2)) ≤
+      (((evenMomentMultiplierFirst a hχ hY i 1).d k j q)^2 +
+       ((evenMomentMultiplierFirst a hχ hY i (-1)).d k j q)^2)) ≤
       (8*K) * m^2 * |F|^(2*a+3) + (2*((a:ℝ)+3/2)^2) * m^2 * D * |F|^(2*a+1) := by
   classical
   intro m F D
-  choose x hx using fun k : Fin N => greenProjection_surjective_aux S (q k).1
+  choose x hx using fun k : Fin N => greenProjection_surjective S (q k).1
   let c (k : Fin N) := χ (q k).1
   let A := ∑ k, c k^2
   let B := 1 + A
@@ -57,16 +57,16 @@ theorem evenMoment_gate_grad_sq_count (a : ℕ) {S : Lattice} {N : ℕ}
   have hb : ∑ i, (b i)^2 = A*B := by
     simp only [b, mul_pow, Real.sq_sqrt hB, ← Finset.sum_mul]
     rfl
-  have hrow (k j i σ) : (evenMomentGateFirst a hχ hY i σ).d k j q =
+  have hrow (k j i σ) : (evenMomentMultiplierFirst a hχ hY i σ).d k j q =
       p k j i * evenMomentSelector a (σ*F) +
         b i * ((((a:ℝ)+3/2) * ((σ*F)^a * Real.sqrt (σ*F))) * (σ*v k j)) := by
-    have h := first_eq_slot hY k j q x hx
+    have h := first_eq_index hY k j q x hx
     change v k j = _ at h
     rw [h]
-    exact evenMomentGate_first_eq_slot a hχ hY i k j σ q x hx
+    exact evenMomentMultiplier_first_eq_index a hχ hY i k j σ q x hx
   let G (k : Fin N) (j : Fin 3) (i : Fin N) :=
-    ((evenMomentGateFirst a hχ hY i 1).d k j q)^2 +
-    ((evenMomentGateFirst a hχ hY i (-1)).d k j q)^2
+    ((evenMomentMultiplierFirst a hχ hY i 1).d k j q)^2 +
+    ((evenMomentMultiplierFirst a hχ hY i (-1)).d k j q)^2
   have hdir (k j) : (∑ i, G k j i) ≤ 8*B*(u k j)^2*P + C*A*B*(v k j)^2*Q := by
     calc
       _ ≤ ∑ i, (2*(p k j i)^2*P + C*((b i)^2*(v k j)^2)*Q) := by
@@ -81,7 +81,7 @@ theorem evenMoment_gate_grad_sq_count (a : ℕ) {S : Lattice} {N : ℕ}
         simp_rw [Finset.sum_add_distrib, h₁, h₂, ← Finset.mul_sum, hb]
         ring
       _ ≤ _ := by
-        have h := p4_cutoff_direction_sq c hc k (u k j)
+        have h := evenMoment_cutoff_direction_sq c hc k (u k j)
         have h' := mul_le_mul_of_nonneg_left h (mul_nonneg (by norm_num : 0 ≤ (2:ℝ)) hP)
         change (2*P) * (∑ i, (p k j i)^2) ≤ (2*P)*(4*B*(u k j)^2) at h'
         nlinarith only [h']
@@ -91,15 +91,15 @@ theorem evenMoment_gate_grad_sq_count (a : ℕ) {S : Lattice} {N : ℕ}
       _ ≤ ∑ k, ∑ j, (8*B*(u k j)^2*P + C*A*B*(v k j)^2*Q) :=
         Finset.sum_le_sum fun k _ => Finset.sum_le_sum fun j _ => hdir k j
       _ = _ := by simp only [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum]; rfl
-  have hAc : A ≤ taggedCount U q := by
-    rw [taggedCount_eq_sum]
+  have hAc : A ≤ electronCount U q := by
+    rw [electronCount_eq_sum]
     exact Finset.sum_le_sum fun i _ => hcut (q i).1
   have hBm : B ≤ m := add_le_add le_rfl hAc
   have hAm : A ≤ m := (le_add_of_nonneg_left zero_le_one).trans hBm
   have hm : 0 ≤ m := hB.trans hBm
   have hJ : J ≤ K*m := by
-    have h : J ≤ K*taggedCount U q := by
-      rw [taggedCount_eq_sum, Finset.mul_sum]
+    have h : J ≤ K*electronCount U q := by
+      rw [electronCount_eq_sum, Finset.mul_sum]
       exact Finset.sum_le_sum fun k _ => by simpa only [hx k] using hgrad (x k)
     exact h.trans (mul_le_mul_of_nonneg_left (le_add_of_nonneg_left zero_le_one) hK)
   have hJ0 : 0 ≤ J := Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _

@@ -1,4 +1,6 @@
-import ThermalCrystals.Ground.OneHoleResidualAnnularColumn
+module
+
+public import ThermalCrystals.Ground.OneHoleResidualAnnularColumn
 
 /-! # Integrable spectator action on a tested one-hole column
 
@@ -6,14 +8,13 @@ The perturbation is applied to the shifted free operator on each slice.
 Its lift to the whole column is bounded for each fixed cell.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Filter
 
 namespace ThermalCrystals.Ground.AnnularResidual
 
-open PhysicalBoundary Transport GibbsNonvacuity
-open private oneHole_ext_slices exists_oneHoleColumn_of_slices from ThermalCrystals.Ground.OneHoleFrozenForm
+open Interacting Transport GibbsNonvacuity
 
 variable {S : Lattice} {n : ℕ}
 
@@ -53,7 +54,7 @@ theorem lift_slices (T : SpaceSpinL2 S n →L[ℂ] SpaceSpinL2 S n) :
         change P (c • u) = c • P u
         apply oneHole_ext_slices
         intro a σ
-        rw [hp, oneHoleSlice_smul, map_smul, oneHoleSlice_smul, hp] }
+        rw [hp, columnSlice_smul_complex, map_smul, columnSlice_smul_complex, hp] }
   exact ⟨L.mkContinuous ‖T‖ hn, hp⟩
 
 private theorem action_formula {V : ConfigPot n} (K : KatoQuarter S n V) (e : ℝ)
@@ -74,8 +75,8 @@ private theorem action_formula {V : ConfigPot n} (K : KatoQuarter S n V) (e : �
   have sub (p q : ColumnSpace S n) :
       columnSlice (p-q) a σ = columnSlice p a σ - columnSlice q a σ :=
     (oneHoleSliceCLM S n a σ).map_sub p q
-  rw [eq, sub, oneHoleSlice_add, hp, oneHoleSlice_add, oneHoleSlice_smul,
-    oneHoleSlice_smul, hv, K.pert_apply, potMul_congr hy _ (K.memLp _ hu)]
+  rw [eq, sub, oneHoleSlice_add, hp, oneHoleSlice_add, columnSlice_smul_complex,
+    columnSlice_smul_complex, hv, K.pert_apply, potMul_congr hy _ (K.memLp _ hu)]
 
 /-- The kinetic action and the column itself suffice on the support of the test. -/
 theorem integrable_action {V : ConfigPot n} (K : KatoQuarter S n V) (e : ℝ)

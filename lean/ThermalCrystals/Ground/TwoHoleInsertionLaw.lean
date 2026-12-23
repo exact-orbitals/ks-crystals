@@ -1,12 +1,14 @@
-import ThermalCrystals.Ground.TwoHoleInsertionKinetic
+module
 
-/-! # Symmetric potential readout after insertion into a vacant hole -/
+public import ThermalCrystals.Ground.TwoHoleInsertionKinetic
 
-noncomputable section
+/-! # The expectation of a symmetric potential after insertion into a vacant hole -/
+
+@[expose] public noncomputable section
 open MeasureTheory Filter Set
 open scoped InnerProductSpace ENNReal
 namespace ThermalCrystals.Ground
-open PhysicalBoundary PhysicalSpectator
+open Interacting Spectator
 
 variable {S : Lattice} {n : ℕ}
 
@@ -56,7 +58,7 @@ private theorem creator_event_mass {C : Set (Cell × Fin 2)} (f : OneMode S) (u 
     (h.trans (inner_indicator_eq w Y hA hY))
   exact Complex.ofReal_injective he
 
-/-- Physical configuration measure weighted by the squared modulus of a sector vector. Its
+/-- Configuration measure weighted by the squared modulus of a sector vector. Its
 total mass is the squared norm, including for unnormalized or zero spectator slices. -/
 def twoHoleKetLaw (S : Lattice) {n : ℕ} (u : SpaceSpinL2 S n) : Measure (Fin n → Cell × Fin 2) :=
   (fermionConfigMeasure S n).withDensity (fun q => ENNReal.ofReal (‖u q‖^2))
@@ -67,7 +69,7 @@ theorem twoHoleKetLaw_apply (u : SpaceSpinL2 S n) {A : Set (Fin n → Cell × Fi
   rw [twoHoleKetLaw, withDensity_apply _ hA,
     ofReal_integral_eq_lintegral_ofReal hi.integrableOn (ae_of_all _ fun q => sq_nonneg _)]
 
-/-- Every measurable permutation-invariant observable has the same law under the physical
+/-- Every measurable permutation-invariant observable has the same law under the
 creator as under labelled tensor insertion. This includes signed unbounded potentials. The
 symmetry may hold almost everywhere independently for each permutation. -/
 theorem map_twoHoleKetLaw_create {α : Type*} [MeasurableSpace α]
@@ -85,7 +87,7 @@ theorem map_twoHoleKetLaw_create {α : Type*} [MeasurableSpace α]
     change T (q ∘ σ) ∈ B ↔ T q ∈ B
     rw [he])
 
-/-- The normalized physical one-orbital measure, with its actual spin retained. -/
+/-- The normalized one-orbital measure, with its spin retained. -/
 def twoHoleOrbitalLaw (S : Lattice) (f : OneMode S) : Measure (Cell × Fin 2) :=
   (spaceSpinMeasure S).withDensity (fun p => ENNReal.ofReal (‖f p‖^2))
 
@@ -117,7 +119,7 @@ theorem measurePreserving_twoHoleInsert (f : OneMode S) (u : SpaceSpinL2 S n) :
     ← (hJ.restrict_preimage hA).lintegral_comp hw]
   apply lintegral_congr_ae
   filter_upwards [ae_restrict_of_ae (hJ.quasiMeasurePreserving.ae (insertMode_ae S f u))] with p he
-  have head : J p 0 = p.1 := tagJoin_tagSlot rfl p
+  have head : J p 0 = p.1 := tagJoin_tagIndex rfl p
   have tail : J p ∘ Fin.succ = p.2 := by
     funext i
     change tagJoin (n := n) rfl p i.succ = p.2 i
@@ -127,7 +129,7 @@ theorem measurePreserving_twoHoleInsert (f : OneMode S) (u : SpaceSpinL2 S n) :
   change _ = ENNReal.ofReal (‖w (J p)‖^2)
   rw [he, norm_mul, mul_pow, ENNReal.ofReal_mul (sq_nonneg _)]
 
-/-- One physical creator against a symmetric observable, expressed directly as the pushforward
+/-- One creator against a symmetric observable, expressed directly as the pushforward
 of independently sampled orbital and spectator variables. -/
 theorem map_twoHoleKetLaw_create_prod {α : Type*} [MeasurableSpace α]
     {C : Set (Cell × Fin 2)} (f : OneMode S) (u : FermionSpace S n) (vac : VacantSpinHole C u)
@@ -147,7 +149,7 @@ private theorem tagJoin_perm (z : Cell × Fin 2) (q : Fin n → Cell × Fin 2) (
   | zero => simp [Function.comp_apply,tagJoin_apply]
   | succ j => simp [Function.comp_apply,tagJoin_apply]
 
-/-- The two actual creators have exactly the labelled product distribution for every
+/-- The two creators have exactly the labelled product distribution for every
 measurable symmetric observable. Both inserted spins, the entire spectator state, and
 both normalization factors are retained. -/
 theorem map_twoHoleKetLaw_doubleCreate {α : Type*} [MeasurableSpace α]

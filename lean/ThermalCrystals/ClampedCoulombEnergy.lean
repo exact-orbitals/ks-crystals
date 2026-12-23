@@ -1,11 +1,14 @@
-import ThermalCrystals.ClampedChargePeriodicity
-import ThermalCrystals.GibbsPoissonEnergy
+module
 
-/-! # Extensive smooth Coulomb energy of the actual clamped nuclear motif -/
-noncomputable section
+public import ThermalCrystals.ClampedChargePeriodicity
+public import ThermalCrystals.GibbsPoissonEnergy
+
+/-! # The smeared nuclear Coulomb energy is proportional to the number of cells -/
+
+@[expose] public noncomputable section
 open MeasureTheory
 open scoped Laplacian ENNReal
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
 private theorem mean_zero (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X : List (ℝ × Cell)) :
@@ -15,9 +18,8 @@ private theorem mean_zero (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen
     smul_eq_mul] at h
   exact (mul_eq_zero.mp h).resolve_left (abs_ne_zero.mpr S.det_ne_zero)
 
-/-- The mean-zero Coulomb potential of the smeared clamped nuclei is the
-primitive potential pulled back to the supercell. Both kernels may be
-any representatives satisfying the physical periodic Green law. -/
+/-- The mean-zero potential of the smeared nuclei of the supercell is the primitive one, for all
+periodic Green functions of the two lattices. -/
 theorem clamped_potential_fold {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSmear)
     (l : ℕ) (hl : 1 ≤ l) {G G₁ : Cell → ℝ} (hG : IsPeriodicGreen (Λ.supercell l hl) G)
     (h₁ : IsPeriodicGreen Λ G₁) :
@@ -38,8 +40,8 @@ theorem clamped_potential_fold {Λ : Lattice} (M : NeutralMotif Λ) (η : Neutra
     rw [primitive_lift_fold Λ l hl p, smearedPoisson_centered hG η X, smearedPoisson_centered h₁ η x,
       hr, primitive_lift_fold Λ l hl ρ, integral_fold l hl hc]
 
-/-- The smooth clamped pairing, including its nuclear self terms, is
-exactly the number of primitive cells times the primitive pairing. -/
+/-- The Coulomb energy of the smeared nuclei, self-energies included, is `l³` times that of the
+primitive cell. -/
 theorem clamped_coulomb_extensive {Λ : Lattice} (M : NeutralMotif Λ) (η : NeutralSmear)
     (l : ℕ) (hl : 1 ≤ l) {G G₁ : Cell → ℝ} (hG : IsPeriodicGreen (Λ.supercell l hl) G)
     (h₁ : IsPeriodicGreen Λ G₁) :
@@ -62,16 +64,16 @@ theorem clamped_coulomb_extensive {Λ : Lattice} (M : NeutralMotif Λ) (η : Neu
   rw [supercell_volume]
   ring
 
-/-- The three smooth terms that contain at least one electronic source. The
-electronic diagonal is still present. -/
+/-- The part of the smeared Coulomb energy that contains at least one electron, with the
+self-energies of the smeared electrons. -/
 def electronicPairing (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear)
     (n e : List (ℝ × Cell)) : ℝ :=
   ∫ θ, smearedCharge S η e θ * smearedPotential S G η n θ +
     smearedCharge S η n θ * smearedPotential S G η e θ +
     smearedCharge S η e θ * smearedPotential S G η e θ ∂cellMeasure S
 
-/-- Configuration by configuration, removing the same extensive clamped term
-from the actual Gibbs field leaves exactly the electronic pairing. -/
+/-- For every configuration, the energy of the smeared field is the nuclear energy, which is `l³`
+times a constant, plus the electronic part. -/
 theorem GibbsCell.field_energy_split {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ} {l : ℕ}
     {hl : 1 ≤ l} (B : GibbsCell M β l hl) (η : NeutralSmear) {G₁ : Cell → ℝ}
     (h₁ : IsPeriodicGreen Λ G₁) (x : SectorConfig (M.q * l^3)) :
@@ -100,4 +102,4 @@ theorem GibbsCell.field_energy_split {Λ : Lattice} {M : NeutralMotif Λ} {β : 
     ρ n θ * p n θ + (ρ e θ * p n θ + ρ n θ * p e θ + ρ e θ * p e θ)
   ring
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

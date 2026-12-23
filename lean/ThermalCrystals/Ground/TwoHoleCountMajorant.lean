@@ -1,4 +1,6 @@
-import ThermalCrystals.Ground.TwoHoleMask
+module
+
+public import ThermalCrystals.Ground.TwoHoleMask
 
 /-!
 # A smooth periodic count for the two-hole chart
@@ -8,7 +10,7 @@ supercell coordinates. The logarithmic derivative of its inverse-quadratic
 weight is bounded independently of the supercell period.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Real
 open scoped BigOperators ContDiff
@@ -58,6 +60,7 @@ theorem twoHoleCountMajorant_perm (l : ℕ) (c R : Cell) {n : ℕ} (q : Fin n �
     (σ : Equiv.Perm (Fin n)) : twoHoleCountMajorant l c R (q ∘ σ) = twoHoleCountMajorant l c R q := by
   exact congrArg (1 + ·) (Equiv.sum_comp σ (fun i => twoHoleCountKernel l c (q i) + twoHoleCountKernel l R (q i)))
 
+/-- A periodic inverse-quadratic coordinate weight. -/
 private def coordWeight (l : ℕ) (s : ℝ) : ℝ := (1 + ((l:ℝ) * sin (π*s))^2)⁻¹
 
 private theorem coordWeight_smooth (l : ℕ) : ContDiff ℝ ∞ (coordWeight l) := by
@@ -91,8 +94,10 @@ private theorem coordWeight_deriv_bound (l : ℕ) (s : ℝ) :
     _ ≤ (1+u^2) * ((l:ℝ)*π) := by simpa only [mul_one] using mul_le_mul_of_nonneg_right ht (by positivity : 0 ≤ (l:ℝ)*π)
     _ = _ := by field_simp
 
+/-- A reduced representative of the center. -/
 private def centerRep (c : Cell) (i : Fin 3) : ℝ := AddCircle.equivIoc 1 (-(1/2:ℝ)) (c i)
 
+/-- The periodic weight for a lifted spectator coordinate. -/
 private def weightCoord (S : Lattice) (i : Fin 3) : Phys →L[ℝ] ℝ :=
   (ContinuousLinearMap.proj i).comp (toCoordCLM S)
 
@@ -159,7 +164,7 @@ theorem twoHoleCountKernel_gradient (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) (c :
         _ = _ := by rw [← Finset.mul_prod_erase Finset.univ (fun j => w j x) (Finset.mem_univ i)]; ring
     _ = _ := by simp; ring
 
-/-- Smoothness as a single function of the physical spectator configuration. -/
+/-- Smoothness as a single function of the spectator configuration. -/
 theorem twoHoleCountMajorant_smooth (S : Lattice) (l : ℕ) (c R : Cell) (n : ℕ) :
     ContDiff ℝ ∞ (fun q : Fin n → Phys => twoHoleCountMajorant l c R (fun i => S.lift id (q i))) := by
   apply ContDiff.add contDiff_const
@@ -168,7 +173,7 @@ theorem twoHoleCountMajorant_smooth (S : Lattice) (l : ℕ) (c R : Cell) (n : �
   exact ((twoHoleCountKernel_smooth S l c).comp (contDiff_apply ℝ _ i)).add
     ((twoHoleCountKernel_smooth S l R).comp (contDiff_apply ℝ _ i))
 
-/-- The sum of the squared physical spectator derivatives is bounded by the majorant
+/-- The sum of the squared spectator derivatives is bounded by the majorant
 itself with a constant depending only on the primitive lattice. -/
 theorem twoHoleCountMajorant_gradient (Λ : Lattice) (l : ℕ) (hl : 1 ≤ l) (c R : Cell)
     {n : ℕ} (q : Fin n → Phys) :

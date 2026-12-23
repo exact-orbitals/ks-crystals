@@ -1,14 +1,16 @@
-import ThermalCrystals.Ground.TwoHolePositiveChart
+module
 
-/-! # Uniform equivalence of physical two-hole forms on the joint chart -/
+public import ThermalCrystals.Ground.TwoHolePositiveChart
 
-noncomputable section
+/-! # Uniform equivalence of two-hole forms on the joint chart -/
+
+@[expose] public noncomputable section
 open Set Metric MeasureTheory
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
+open Interacting
 namespace GroundCell
 
-/-- The exact physical positive forms at any two allowed tag positions are uniformly
+/-- The exact positive forms at any two allowed tag positions are uniformly
 equivalent on the same exterior domain. The constants precede the supercell, ensemble,
 its spectral decomposition, and the exterior form vector. -/
 theorem exists_twoHole_form_comparison {Λ : Lattice} (M : NeutralMotif Λ) {c R : Phys} (hne : c ≠ R) :

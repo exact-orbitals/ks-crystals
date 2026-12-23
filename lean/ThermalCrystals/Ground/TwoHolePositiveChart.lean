@@ -1,21 +1,19 @@
-import ThermalCrystals.Ground.TwoHoleFormMean
-import ThermalCrystals.Ground.TwoHoleRadialHarnack
+module
+
+public import ThermalCrystals.Ground.TwoHoleFormMean
+public import ThermalCrystals.Ground.TwoHoleRadialHarnack
 
 /-! # Positive radial reproduction on a common two-hole physical chart -/
 
-noncomputable section
+@[expose] public noncomputable section
 open Set Metric MeasureTheory
 open scoped InnerProductSpace
 namespace ThermalCrystals.Ground
-open PhysicalBoundary
-open private radial_integrable radial_reflect from ThermalCrystals.Ground.TwoHoleRadialMean
-open private greenProjection_add from ThermalCrystals.GreenLocalRepresentative
-open private packet_pair_clearance from ThermalCrystals.Ground.TwoHoleFormLower
-open private torusDist_of_notMem_packet from ThermalCrystals.Ground.TwoHoleExteriorEnergy
+open Interacting
 
 private theorem radial_continuous_integrable {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) {F : Phys → ℝ}
     (hF : Continuous F) : Integrable F (twoHoleRadialLaw ρ) := (radial_integrable hρ _).2
-  ((hρ.smooth.continuous.mul hF).integrable_of_hasCompactSupport hρ.hasCompactSupport'.mul_right)
+  ((hρ.smooth.continuous.mul hF).integrable_of_hasCompactSupport hρ.hasCompactSupport.mul_right)
 
 private theorem mean_norm_sq_add {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (x : Phys) :
     Integrable (fun t => ‖x+t‖^2) (twoHoleRadialLaw ρ) ∧
@@ -36,7 +34,7 @@ private theorem mean_norm_sq_add {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear
   rw [integral_add iA it, integral_add (integrable_const _) (hi.const_mul 2), integral_const_mul, iz,
     integral_const, probReal_univ, one_smul, mul_zero, add_zero,integral_twoHoleRadialLaw hρ]
 
-private theorem corrected_mean {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (S : Lattice) (x : Phys)
+theorem corrected_mean {r : ℝ} {ρ : Phys → ℝ} (hρ : GreenSmear r ρ) (S : Lattice) (x : Phys)
     {F : Phys → ℝ} (K m q : ℝ) (hi : Integrable F (twoHoleRadialLaw ρ))
     (h : (∫ t, F t ∂twoHoleRadialLaw ρ) = q-(pointShortMass ρ/S.vol)*m) :
     let coeff := (2*Real.pi/(3*S.vol))*m
@@ -58,7 +56,7 @@ namespace GroundCell
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l} (E : GroundCell M l hl)
 local notation "S" => Λ.supercell l hl
 
-/-- Shifted physical form with its exactly known periodic quadratic background removed
+/-- Shifted form with its exactly known periodic quadratic background removed
 from the Poisson equation in both tag variables. -/
 def twoHoleHarmonicForm {n : ℕ} (hN : M.q*l^3=n+2) (g : GreenLocalRepresentative S E.cell.green)
     (c R : Cell) (C : ℝ) (x y : Phys) (v : ColumnSpace' S n) : ℝ :=
@@ -68,8 +66,8 @@ def twoHoleHarmonicForm {n : ℕ} (hN : M.q*l^3=n+2) (g : GreenLocalRepresentati
 private theorem harmonic_reproduction {n : ℕ} (hN : M.q*l^3=n+2) (g : GreenLocalRepresentative S E.cell.green)
     (c R : Cell) (C a : ℝ) (v : ColumnSpace' S n)
     (hbase : ∀ x y : Phys, ‖x‖<a → ‖y‖<a →
-      Integrable (fun p : ColumnIndex' n => E.twoHoleRegularPotential hN g c R
-        (twoHoleSiteCharge M l hl c) (twoHoleSiteCharge M l hl R) x y p.2.2.2 * ‖v p‖^2) (columnMeasure' S n) ∧
+      Integrable (fun p : TwoColumnIndex n => E.twoHoleRegularPotential hN g c R
+        (twoHoleSiteCharge M l hl c) (twoHoleSiteCharge M l hl R) x y p.2.2.2 * ‖v p‖^2) (twoTagColumnMeasure S n) ∧
         ‖v‖^2 ≤ E.twoHoleRegularForm hN g c R (twoHoleSiteCharge M l hl c) (twoHoleSiteCharge M l hl R) x y v + C*‖v‖^2)
     (hi : 2*a < greenInjectivityRadius S)
     (he : ∀ x y : Phys, ‖x‖<a → ‖y‖<a → ∀ᵐ p ∂twoHoleColumnMeasure v, ∀ i,
@@ -123,7 +121,7 @@ private theorem harmonic_reproduction {n : ℕ} (hN : M.q*l^3=n+2) (g : GreenLoc
     simpa only [eq] using corr
 
 /-- On sufficiently large supercells the same chart and the same positive shift work for
-all physical ensembles, Green representatives and two-hole exterior form vectors. -/
+all ensembles, Green representatives and two-hole exterior form vectors. -/
 theorem exists_twoHole_positive_chart {Λ : Lattice} (M : NeutralMotif Λ) {c R : Phys} (hne : c ≠ R) :
     ∃ δ₀ > (0:ℝ), ∀ δ, 0 < δ → δ ≤ δ₀ →
     ∃ a > (0:ℝ), ∃ C ≥ (0:ℝ), ∃ L₀ : ℕ, ∀ l (hl : 1 ≤ l), L₀ ≤ l →
@@ -168,9 +166,9 @@ theorem exists_twoHole_positive_chart {Λ : Lattice} (M : NeutralMotif Λ) {c R 
     have ex : dist (c+x) c ≤ a := by simpa [dist_eq_norm] using hx.le
     have ey : dist (R+y) R ≤ a := by simpa [dist_eq_norm] using hy.le
     filter_upwards [hv.ae_column_exterior] with p hp i
-    have no := twoHoleSupport_excludes_packets hl ex ey fit fit hp i
-    have h₁ := torusDist_of_notMem_packet (p := p.2.2.2 i) no.1
-    have h₂ := torusDist_of_notMem_packet (p := p.2.2.2 i) no.2
+    have no := twoHoleSupport_excludes_orbitals hl ex ey fit fit hp i
+    have h₁ := torusDist_of_notMem_orbital (p := p.2.2.2 i) no.1
+    have h₂ := torusDist_of_notMem_orbital (p := p.2.2.2 i) no.2
     simpa only [greenProjection_add] using And.intro h₁ h₂
   · intro x y hx hy j t
     have h₁ := twoHole_nuclear_clearance M l hl (c := c) (x := x) (r := a) sc (by linarith) j t
@@ -185,7 +183,7 @@ theorem exists_twoHole_positive_chart {Λ : Lattice} (M : NeutralMotif Λ) {c R 
            _ ≤ dist X Y := gap l hl ((le_max_left ..).trans large₁)
     have ex : dist (c+x) c ≤ a := by simpa [dist_eq_norm] using hx.le
     have ey : dist (R+y) R ≤ a := by simpa [dist_eq_norm] using hy.le
-    have hd := packet_pair_clearance (disjoint_twoHolePacketSet ex ey fit fit sep)
+    have hd := orbital_pair_clearance (disjoint_twoHoleOrbitalSupport ex ey fit fit sep)
     rw [greenProjection_add,greenProjection_add] at hd
     exact fun t ht => (le_add_of_nonneg_right ha.le).trans (hd t ht)
 

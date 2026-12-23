@@ -1,17 +1,19 @@
-import ThermalCrystals.GibbsNonvacuity.KineticHeat
+module
 
-/-! # The tagged three-dimensional estimate
+public import ThermalCrystals.GibbsNonvacuity.KineticHeat
+public import ThermalCrystals.FourierCoefficients
+public import ThermalCrystals.H2Cont
 
-For one tagged electron `i`, a kernel `g ∈ L²(cell)` evaluated at the displacement of
-the tag from a point `τ x` that does not move with the tag satisfies
-`‖g((x i) - τ x) u‖ ≤ ‖g‖ √A ‖u + 2 T u‖` on the physical H² domain, where
-`A = ∑ₘ (1 + 2 kin m)⁻²` is a convergent three-dimensional lattice sum.
-Fubini over the tag coordinate and the absolutely convergent Fourier series in that
-coordinate give the estimate. It is not a Sobolev embedding of the whole
-configuration space.
--/
+/-!
+# Multiplication by a square-integrable function of one electron's position
 
-noncomputable section
+Let `g ∈ L²(cell)` be evaluated at the displacement of electron `i` from a point `τ x` that does
+not depend on the position of electron `i`. On the H² domain `‖g((x i) - τ x) u‖ ≤ ‖g‖ √A (‖u‖ + 2
+‖T u‖)`, where `A = ∑ₘ (1 + 2 kin m)⁻²` is a convergent sum over the reciprocal lattice. The proof
+integrates over the position of electron `i` and uses the absolutely convergent Fourier series in
+that position. -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory Filter Topology
 open scoped ComplexConjugate ENNReal
@@ -51,9 +53,7 @@ theorem shiftTag_eq_update (i : Fin N) (a : Cell) (x : Fin N → Cell × Fin 2) 
   funext j
   by_cases h : j = i
   · subst h; simp [shiftTag]
-  · simp [shiftTag, h, Function.update_of_ne h]
-
-instance : IsProbabilityMeasure μcell := by unfold μcell; infer_instance
+  · simp [shiftTag, h]
 
 /-- Fubini over the tag: a kernel of the tag displacement factors out of any weight
 that does not move with the tag. -/
@@ -101,15 +101,6 @@ theorem tag_lintegral (S : Lattice) (i : Fin N) (τ : (Fin N → Cell × Fin 2) 
 
 /-! ## Characters along the tag -/
 
-theorem fourier_add_arg (n : ℤ) (x y : UnitAddCircle) :
-    fourier n (x + y) = fourier n x * fourier n y := by
-  simp only [fourier_apply, smul_add, AddCircle.toCircle_add, Circle.coe_mul]
-
-theorem mFourier_add_arg (n : Fin 3 → ℤ) (x y : Cell) :
-    UnitAddTorus.mFourier n (x + y) = UnitAddTorus.mFourier n x * UnitAddTorus.mFourier n y := by
-  simp only [UnitAddTorus.mFourier, ContinuousMap.coe_mk, Pi.add_apply, fourier_add_arg,
-    Finset.prod_mul_distrib]
-
 /-- Moving the tag multiplies a plane wave by the character of its tag frequency. -/
 theorem modeValue_update (S : Lattice) (s : SectorSpin N) (n : SectorFreq N)
     (x : Fin N → Cell × Fin 2) (i : Fin N) (θ : Cell) :
@@ -128,8 +119,7 @@ theorem modeValue_update (S : Lattice) (s : SectorSpin N) (n : SectorFreq N)
     rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
   rw [hrest, Function.update_self]
   have hθ : θ = (θ - (x i).1) + (x i).1 := by abel
-  conv_lhs => rw [hθ, mFourier_add_arg]
-  simp only [add_sub_cancel_right]
+  conv_lhs => rw [hθ, mFourier_add]
   ring
 
 end ThermalCrystals.GibbsNonvacuity
@@ -144,22 +134,7 @@ variable {N : ℕ}
 def tagWeight (S : Lattice) (m : Fin 3 → ℤ) : ℝ := 1 + 2 * S.kin 0 m
 
 theorem tagWeight_pos (S : Lattice) (m : Fin 3 → ℤ) : 0 < tagWeight S m := by
-  have := kin_nonneg S m; unfold tagWeight; linarith
-
-private theorem one_dim_summable :
-    Summable fun k : ℤ => (1 + (k : ℝ) ^ 2) ^ (-(2/3 : ℝ)) := by
-  have hb := Real.summable_abs_int_rpow (b := 4/3) (by norm_num)
-  have hz : Summable fun k : ℤ => if k = 0 then (1 : ℝ) else 0 :=
-    summable_of_ne_finset_zero (s := {0}) (fun k hk => by simp at hk; simp [hk])
-  refine Summable.of_nonneg_of_le (fun k => by positivity) (fun k => ?_) (hb.add hz)
-  by_cases hk : k = 0
-  · subst hk; simp
-  · have hk' : (0 : ℝ) < |(k : ℝ)| := abs_pos.mpr (by exact_mod_cast hk)
-    simp only [hk, if_false, add_zero]
-    have h1 : (|(k : ℝ)| ^ 2) ^ (-(2/3 : ℝ)) = |(k : ℝ)| ^ (-(4/3 : ℝ)) := by
-      rw [← Real.rpow_natCast_mul hk'.le]; norm_num
-    rw [← h1, sq_abs]
-    exact Real.rpow_le_rpow_of_nonpos (by positivity) (by linarith) (by norm_num)
+  have := kin_zero_nonneg S m; unfold tagWeight; linarith
 
 theorem tagWeight_summable (S : Lattice) :
     Summable fun m : Fin 3 → ℤ => (tagWeight S m ^ 2)⁻¹ := by
@@ -167,14 +142,15 @@ theorem tagWeight_summable (S : Lattice) :
   have hc : 0 < c := kinCoercConst_pos S
   set d := min 1 (2 * c) / (1 + 12 * c)
   have hd : 0 < d := div_pos (lt_min one_pos (by linarith)) (by linarith)
-  have hprod := product_summable (fun k : ℤ => (1 + (k : ℝ) ^ 2) ^ (-(2/3 : ℝ)))
-    (fun k => by positivity) one_dim_summable 3
+  have hprod := (Interacting.ordered_product_bound
+    (fun k : ℤ => (1 + (k : ℝ) ^ 2) ^ (-(2/3 : ℝ)))
+    (fun k => by positivity) summable_int_weight_neg_two_thirds 3).1
   refine Summable.of_nonneg_of_le (fun m => by have := tagWeight_pos S m; positivity)
     (fun m => ?_) (hprod.mul_left (d ^ 2)⁻¹)
   set s : ℝ := ∑ j, ((m j : ℝ)) ^ 2
   have hs : 0 ≤ s := Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hlow := kin_ge_of_mem_BZ S zero_mem_BZ m
-  have hK := kin_nonneg S m
+  have hK := kin_zero_nonneg S m
   -- linear comparison `1 + 2 kin ≥ d (1 + s)`
   have hw : d * (1 + s) ≤ tagWeight S m := by
     unfold tagWeight
@@ -227,10 +203,10 @@ theorem eLpNorm_tag_mul (S : Lattice) (i : Fin N) (τ : (Fin N → Cell × Fin 2
     eLpNorm_eq_lintegral_rpow_eNorm_toReal two_ne_zero ENNReal.ofNat_ne_top hU.aestronglyMeasurable,
     ← ENNReal.mul_rpow_of_nonneg _ _ (by norm_num)]
   congr 1
-  simp only [enorm_mul, ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ (2 : ℝ≥0∞).toReal)]
-  apply tag_lintegral S i τ hτm hτ _ ((hU.enorm).pow_const _) _ _ ((hg.enorm).pow_const _)
+  simp only [eNorm_mul, ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ (2 : ℝ≥0∞).toReal)]
+  apply tag_lintegral S i τ hτm hτ _ ((hU.eNorm).pow_const _) _ _ ((hg.eNorm).pow_const _)
   intro x θ
-  rw [← ofReal_norm_eq_enorm, ← ofReal_norm_eq_enorm, hUi]
+  rw [← ofReal_norm, ← ofReal_norm, hUi]
 
 end ThermalCrystals.GibbsNonvacuity
 
@@ -241,17 +217,17 @@ variable {N : ℕ}
 /-! ## Finite plane-wave sums -/
 
 /-- A finite plane-wave sum as an explicit continuous function. -/
-def modeSum (S : Lattice) (F : Finset (ModeIdx N)) (c : ModeIdx N → ℂ)
+def modeSum (S : Lattice) (F : Finset (SectorIndex N)) (c : SectorIndex N → ℂ)
     (x : Fin N → Cell × Fin 2) : ℂ :=
   ∑ p ∈ F, c p * sectorModeValue S p.1 p.2 x
 
-theorem modeSum_measurable (S : Lattice) (F : Finset (ModeIdx N)) (c : ModeIdx N → ℂ) :
+theorem modeSum_measurable (S : Lattice) (F : Finset (SectorIndex N)) (c : SectorIndex N → ℂ) :
     Measurable (modeSum S F c) := by
   unfold modeSum
   exact Finset.measurable_sum _ fun p _ =>
     measurable_const.mul (sectorModeContinuous S p.1 p.2).continuous.measurable
 
-theorem modeSum_ae (S : Lattice) (F : Finset (ModeIdx N)) (c : ModeIdx N → ℂ) :
+theorem modeSum_ae (S : Lattice) (F : Finset (SectorIndex N)) (c : SectorIndex N → ℂ) :
     ⇑(∑ p ∈ F, c p • sectorMode S p.1 p.2) =ᵐ[fermionConfigMeasure S N] modeSum S F c := by
   classical
   induction F using Finset.induction_on with
@@ -267,7 +243,7 @@ theorem modeSum_ae (S : Lattice) (F : Finset (ModeIdx N)) (c : ModeIdx N → ℂ
     rw [h₁, Pi.add_apply, h₂, Pi.smul_apply, h₃, h₄, modeSum, modeSum, Finset.sum_insert hp,
       smul_eq_mul]
 
-theorem norm_modeSum_lp (S : Lattice) (F : Finset (ModeIdx N)) (c : ModeIdx N → ℂ) :
+theorem norm_modeSum_lp (S : Lattice) (F : Finset (SectorIndex N)) (c : SectorIndex N → ℂ) :
     ‖∑ p ∈ F, c p • sectorMode S p.1 p.2‖ ^ 2 = ∑ p ∈ F, ‖c p‖ ^ 2 := by
   have h := (modes_orthonormal (N := N) S).inner_sum c c F
   rw [inner_self_eq_norm_sq_to_K] at h
@@ -275,17 +251,13 @@ theorem norm_modeSum_lp (S : Lattice) (F : Finset (ModeIdx N)) (c : ModeIdx N �
   simp only [Complex.conj_mul', Complex.re_sum] at h'
   norm_cast at h'
 
-theorem eLpNorm_modeSum (S : Lattice) (F : Finset (ModeIdx N)) (c : ModeIdx N → ℂ) :
+theorem eLpNorm_modeSum (S : Lattice) (F : Finset (SectorIndex N)) (c : SectorIndex N → ℂ) :
     eLpNorm (modeSum S F c) 2 (fermionConfigMeasure S N) =
       ENNReal.ofReal (Real.sqrt (∑ p ∈ F, ‖c p‖ ^ 2)) := by
   rw [← eLpNorm_congr_ae (modeSum_ae S F c), ← norm_modeSum_lp,
     Real.sqrt_sq (norm_nonneg _), Lp.norm_def, ENNReal.ofReal_toReal (Lp.eLpNorm_ne_top _)]
 
-theorem norm_mFourier_apply (n : Fin 3 → ℤ) (x : Cell) : ‖UnitAddTorus.mFourier n x‖ = 1 := by
-  simp only [UnitAddTorus.mFourier, ContinuousMap.coe_mk, norm_prod, fourier_apply,
-    Circle.norm_coe, Finset.prod_const_one]
-
-theorem modeSum_fiber_update (S : Lattice) (F : Finset (ModeIdx N)) (c : ModeIdx N → ℂ)
+theorem modeSum_fiber_update (S : Lattice) (F : Finset (SectorIndex N)) (c : SectorIndex N → ℂ)
     (i : Fin N) (m : Fin 3 → ℤ) (x : Fin N → Cell × Fin 2) (θ : Cell) :
     ‖modeSum S (F.filter fun p => p.2 i = m) c (Function.update x i (θ, (x i).2))‖ =
       ‖modeSum S (F.filter fun p => p.2 i = m) c x‖ := by
@@ -302,7 +274,7 @@ theorem modeSum_fiber_update (S : Lattice) (F : Finset (ModeIdx N)) (c : ModeIdx
 /-- The tagged estimate for finite plane-wave sums. -/
 theorem tag_bound_finite (S : Lattice) (i : Fin N) (τ : (Fin N → Cell × Fin 2) → Cell)
     (hτm : Measurable τ) (hτ : ∀ x θ, τ (Function.update x i (θ, (x i).2)) = τ x)
-    (g : Cell → ℂ) (hg : Measurable g) (F : Finset (ModeIdx N)) (c : ModeIdx N → ℂ) :
+    (g : Cell → ℂ) (hg : Measurable g) (F : Finset (SectorIndex N)) (c : SectorIndex N → ℂ) :
     eLpNorm (fun x => g ((x i).1 - τ x) * modeSum S F c x) 2 (fermionConfigMeasure S N) ≤
       eLpNorm g 2 μcell * ENNReal.ofReal
         (Real.sqrt (tagConst S * ∑ p ∈ F, tagWeight S (p.2 i) ^ 2 * ‖c p‖ ^ 2)) := by
@@ -372,7 +344,7 @@ variable {N : ℕ}
 /-! ## Passage from finite plane-wave sums to the H² domain -/
 
 theorem truncate_eq_sum (S : Lattice) (M : ℕ) (u : SpaceSpinL2 S N) :
-    sectorTruncate S M u = ∑ p ∈ (Finset.univ ×ˢ sectorCutoff N M : Finset (ModeIdx N)),
+    sectorTruncate S M u = ∑ p ∈ (Finset.univ ×ˢ sectorCutoff N M : Finset (SectorIndex N)),
       sectorCoeff S u p.1 p.2 • sectorMode S p.1 p.2 := by
   rw [sectorTruncate, Finset.sum_product]
 
@@ -380,15 +352,15 @@ theorem tagWeight_le_symbol (S : Lattice) (n : SectorFreq N) (i : Fin N) :
     tagWeight S (n i) ≤ 1 + 2 * sectorSymbol S n := by
   unfold tagWeight sectorSymbol
   have : S.kin 0 (n i) ≤ ∑ j, S.kin 0 (n j) :=
-    Finset.single_le_sum (fun j _ => kin_nonneg S (n j)) (Finset.mem_univ i)
+    Finset.single_le_sum (fun j _ => kin_zero_nonneg S (n j)) (Finset.mem_univ i)
   linarith
 
 theorem weighted_mass_le (S : Lattice) (u : SpaceSpinL2 S N) (hu : sectorMemH2 S u) (i : Fin N)
-    (F : Finset (ModeIdx N)) :
+    (F : Finset (SectorIndex N)) :
     ∑ p ∈ F, tagWeight S (p.2 i) ^ 2 * ‖sectorCoeff S u p.1 p.2‖ ^ 2 ≤
       (‖u‖ + 2 * ‖sectorKinOp S u hu‖) ^ 2 := by
   set w := u + (2 : ℂ) • sectorKinOp S u hu
-  have hw (p : ModeIdx N) : ‖sectorCoeff S w p.1 p.2‖ ^ 2 =
+  have hw (p : SectorIndex N) : ‖sectorCoeff S w p.1 p.2‖ ^ 2 =
       (1 + 2 * sectorSymbol S p.2) ^ 2 * ‖sectorCoeff S u p.1 p.2‖ ^ 2 := by
     simp only [w, sectorCoeff_add, sectorCoeff_smul, sectorCoeff_kinOp]
     rw [show sectorCoeff S u p.1 p.2 + 2 * ((sectorSymbol S p.2 : ℂ) * sectorCoeff S u p.1 p.2) =
@@ -402,7 +374,7 @@ theorem weighted_mass_le (S : Lattice) (u : SpaceSpinL2 S N) (hu : sectorMemH2 S
         rw [hw]
         exact mul_le_mul_of_nonneg_right
           (pow_le_pow_left₀ (tagWeight_pos S _).le (tagWeight_le_symbol S p.2 i) 2) (sq_nonneg _)
-    _ ≤ ‖w‖ ^ 2 := sum_le_hasSum F (fun _ _ => sq_nonneg _) (modes_mass S w)
+    _ ≤ ‖w‖ ^ 2 := sum_le_hasSum F (fun _ _ => sq_nonneg _) (hasSum_norm_sectorCoeff_sq S w)
     _ ≤ (‖u‖ + 2 * ‖sectorKinOp S u hu‖) ^ 2 := by
         have h : ‖w‖ ≤ ‖u‖ + 2 * ‖sectorKinOp S u hu‖ := by
           calc ‖w‖ ≤ ‖u‖ + ‖(2 : ℂ) • sectorKinOp S u hu‖ := norm_add_le _ _
@@ -419,8 +391,8 @@ theorem tag_bound (S : Lattice) (i : Fin N) (τ : (Fin N → Cell × Fin 2) → 
         (Real.sqrt (tagConst S) * (‖u‖ + 2 * ‖sectorKinOp S u hu‖)) := by
   classical
   set μ := fermionConfigMeasure S N
-  let c : ModeIdx N → ℂ := fun p => sectorCoeff S u p.1 p.2
-  let F (M : ℕ) : Finset (ModeIdx N) := Finset.univ ×ˢ sectorCutoff N M
+  let c : SectorIndex N → ℂ := fun p => sectorCoeff S u p.1 p.2
+  let F (M : ℕ) : Finset (SectorIndex N) := Finset.univ ×ˢ sectorCutoff N M
   let f (M : ℕ) := modeSum S (F M) c
   have hgm : Measurable fun x : Fin N → Cell × Fin 2 => g ((x i).1 - τ x) :=
     hg.comp ((measurable_fst.comp (measurable_pi_apply i)).sub hτm)

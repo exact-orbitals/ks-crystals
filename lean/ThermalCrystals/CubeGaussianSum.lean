@@ -1,16 +1,20 @@
-import Mathlib.Analysis.SpecialFunctions.Exp
-import Mathlib.Analysis.SpecificLimits.Basic
-import Mathlib.Topology.Algebra.InfiniteSum.ENNReal
-import Mathlib.Topology.Algebra.InfiniteSum.NatInt
-import Mathlib.Data.Set.Finite.Basic
-import Mathlib.Data.Fintype.Pi
+module
 
-noncomputable section
+public import Mathlib.Analysis.SpecialFunctions.Exp
+public import Mathlib.Analysis.SpecificLimits.Basic
+public import Mathlib.Topology.Algebra.InfiniteSum.ENNReal
+public import Mathlib.Topology.Algebra.InfiniteSum.NatInt
+public import Mathlib.Data.Set.Finite.Basic
+public import Mathlib.Data.Fintype.Pi
+
+/-! Gaussian sums over the Fourier modes and spins of `n` particles in a cubic cell. -/
+
+@[expose] public noncomputable section
 open scoped ENNReal
 
 namespace ThermalCrystals.Compression
 
-private lemma summable_gauss_int_kb3e {c : ℝ} (hc : 0 < c) :
+private lemma summable_gauss_int {c : ℝ} (hc : 0 < c) :
     Summable fun m : ℤ => Real.exp (-c * (m : ℝ) ^ 2) := by
   have hnat : Summable fun n : ℕ => Real.exp (-c) ^ n :=
     summable_geometric_of_lt_one (Real.exp_pos _).le (Real.exp_lt_one_iff.mpr (by linarith))
@@ -28,11 +32,11 @@ private lemma summable_gauss_int_kb3e {c : ℝ} (hc : 0 < c) :
     exact_mod_cast h1
   nlinarith
 
-private lemma gauss_int_real_tsum_le_kb3e {c : ℝ} (hc : 0 < c) :
+private lemma gauss_int_real_tsum_le {c : ℝ} (hc : 0 < c) :
     (∑' m : ℤ, Real.exp (-c * (m : ℝ) ^ 2)) ≤ 1 + 2 / c := by
   let f : ℤ → ℝ := fun m => Real.exp (-c * (m : ℝ) ^ 2)
   let r : ℝ := Real.exp (-c)
-  have hf : Summable f := summable_gauss_int_kb3e hc
+  have hf : Summable f := summable_gauss_int hc
   have hr0 : 0 < r := Real.exp_pos _
   have hr1 : r < 1 := Real.exp_lt_one_iff.mpr (by linarith)
   have hsum : (∑' m : ℤ, f m) = 1 + 2 * ∑' n : ℕ, f (n + 1) := by
@@ -82,14 +86,14 @@ private lemma gauss_int_real_tsum_le_kb3e {c : ℝ} (hc : 0 < c) :
       simpa [div_eq_mul_inv] using
         add_le_add_left (mul_le_mul_of_nonneg_left hratio (by norm_num : (0 : ℝ) ≤ 2)) 1
 
-/-- One-dimensional Gaussian lattice sum. -/
+/-- The Gaussian sum over the integers is at most `1 + 2/c`. -/
 theorem gauss_int_tsum_le {c : ℝ} (hc : 0 < c) :
     (∑' m : ℤ, ENNReal.ofReal (Real.exp (-c * (m:ℝ)^2))) ≤ ENNReal.ofReal (1 + 2/c) := by
   rw [← ENNReal.ofReal_tsum_of_nonneg (fun m => (Real.exp_pos _).le)
-    (summable_gauss_int_kb3e hc)]
-  exact ENNReal.ofReal_le_ofReal (gauss_int_real_tsum_le_kb3e hc)
+    (summable_gauss_int hc)]
+  exact ENNReal.ofReal_le_ofReal (gauss_int_real_tsum_le hc)
 
-private lemma ennreal_tsum_fin_prod_kb3e {α : Type*} (f : α → ℝ≥0∞) (n : ℕ) :
+private lemma ennreal_tsum_fin_prod {α : Type*} (f : α → ℝ≥0∞) (n : ℕ) :
     (∑' p : Fin n → α, ∏ i, f (p i)) = (∑' a, f a) ^ n := by
   induction n with
   | zero => simp
@@ -101,7 +105,7 @@ private lemma ennreal_tsum_fin_prod_kb3e {α : Type*} (f : α → ℝ≥0∞) (n
       rw [ENNReal.tsum_mul_right, pow_succ]
       ac_rfl
 
-/-- **Spin–space Gaussian partition sum of `n` particles in a cubic box.** -/
+/-- The Gaussian sum over the spins and modes of `n` particles is at most `(2 (1 + 2/c)³)ⁿ`. -/
 theorem gauss_config_tsum_le {c : ℝ} (hc : 0 < c) (n : ℕ) :
     (∑' p : (Fin n → Fin 2) × (Fin n → Fin 3 → ℤ),
         ENNReal.ofReal (Real.exp (-c * ∑ i, ∑ j, ((p.2 i j : ℤ) : ℝ)^2))) ≤
@@ -125,8 +129,8 @@ theorem gauss_config_tsum_le {c : ℝ} (hc : 0 < c) (n : ℕ) :
     calc
       (∑' q : Fin n → Fin 3 → ℤ, ∏ i, ∏ j, w (q i j)) =
           (∑' v : Fin 3 → ℤ, ∏ j, w (v j)) ^ n :=
-        ennreal_tsum_fin_prod_kb3e (fun v : Fin 3 → ℤ => ∏ j, w (v j)) n
-      _ = ((∑' m, w m) ^ 3) ^ n := by rw [ennreal_tsum_fin_prod_kb3e]
+        ennreal_tsum_fin_prod (fun v : Fin 3 → ℤ => ∏ j, w (v j)) n
+      _ = ((∑' m, w m) ^ 3) ^ n := by rw [ennreal_tsum_fin_prod]
   have hsum : (∑' p : (Fin n → Fin 2) × (Fin n → Fin 3 → ℤ),
         ENNReal.ofReal (Real.exp (-c * ∑ i, ∑ j, ((p.2 i j : ℤ) : ℝ)^2))) =
       (2 : ℝ≥0∞) ^ n * ((∑' m, w m) ^ 3) ^ n := by
@@ -150,7 +154,7 @@ theorem gauss_config_tsum_le {c : ℝ} (hc : 0 < c) (n : ℕ) :
         ENNReal.ofReal_pow hA]
       norm_num
 
-/-- Finite sublevel sets of the squared lattice norm. -/
+/-- Only finitely many spin and mode configurations have squared length at most `C`. -/
 theorem config_sublevel_finite (n : ℕ) (C : ℝ) :
     {p : (Fin n → Fin 2) × (Fin n → Fin 3 → ℤ) |
       (∑ i, ∑ j, ((p.2 i j : ℤ) : ℝ)^2) ≤ C}.Finite := by

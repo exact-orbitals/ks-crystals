@@ -1,31 +1,20 @@
-import ThermalCrystals.Ground.OneHoleJetIncrementSplitRep
-import ThermalCrystals.Ground.OneHoleJetRowMask
+module
 
-/-! # The angular split of a multiplied column at one radius
+public import ThermalCrystals.Ground.OneHoleJetIncrementSplitRep
+public import ThermalCrystals.Ground.OneHoleJetRowMask
 
-For a continuous spectator multiplier `rep x` that depends on the displacement and a column
-function `w`, the degree-`k` angular coefficient of `x ↦ rep x · w x` at radius `r` splits into
-the coefficient of `rep · τ`, with `τ = w − ∑_{d<k} P_d w` the pointwise tail, plus, for each
-lower degree `d < k`, the sphere coupling `∫ Y_k Y_d rep(r ω) dω` acting on the coefficient
-`angCoeff_d w r`.
+/-! The degree-k angular coefficient of a column multiplied by a spectator-dependent function splits
+into its lower-degree harmonic couplings and the angular tail. -/
 
-* `columnMultRepCLM`: `g ↦ columnMult S g v` as a real continuous linear map on `Rep n`.
-* `integral_columnMult`: the column multiplier commutes with integrals of reps.
-* `integral_rep_apply`: evaluation at a configuration commutes with integrals of reps.
-* `angCoeff_columnMult_split`: the split.
-* `norm_columnMult_dominated`: a coupling dominated by a weight on the mask's support gives
-  the weighted column bound.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary GateKinetic
+open Interacting SmoothMultiplier
 
-/-- The continuous spectator multipliers form a Banach space. -/
+/-- Continuous spectator multipliers form a Banach space. -/
 instance rep_completeSpace (n : ℕ) : CompleteSpace (Rep n) :=
   (ContinuousMap.isometryEquivBoundedOfCompact (SectorConfig n) ℝ).completeSpace_iff.mpr
     inferInstance
@@ -49,13 +38,6 @@ theorem columnMult_smul_rep (a : ℝ) (g : Rep n) (v : ColumnSpace S n) :
   rw [h1, h3, Pi.smul_apply, h2, ContinuousMap.smul_apply, smul_eq_mul, Complex.ofReal_mul,
     Complex.real_smul, mul_assoc]
 
-theorem norm_columnMult_le_rep (g : Rep n) (v : ColumnSpace S n) :
-    ‖columnMult S g v‖ ≤ ‖g‖ * ‖v‖ := by
-  apply Lp.norm_le_mul_norm_of_ae_le_mul
-  filter_upwards [columnMult_ae g v] with p hp
-  rw [hp, norm_mul, Complex.norm_real]
-  exact mul_le_mul_of_nonneg_right (g.norm_coe_le_norm p.2.2) (norm_nonneg _)
-
 variable (S) in
 /-- The column multiplier as a real continuous linear map in the rep. -/
 def columnMultRepCLM (v : ColumnSpace S n) : Rep n →L[ℝ] ColumnSpace S n :=
@@ -66,7 +48,7 @@ def columnMultRepCLM (v : ColumnSpace S n) : Rep n →L[ℝ] ColumnSpace S n :=
     ‖v‖ fun g => by
       simp only [LinearMap.coe_mk, AddHom.coe_mk]
       rw [mul_comm]
-      exact norm_columnMult_le_rep g v
+      exact norm_columnMult_le g v
 
 theorem columnMultRepCLM_apply (v : ColumnSpace S n) (g : Rep n) :
     columnMultRepCLM S v g = columnMult S g v := rfl
@@ -87,7 +69,7 @@ theorem integral_rep_apply {α : Type*} [MeasurableSpace α] {μ : Measure α} {
 
 theorem columnMult_sub_col (g : Rep n) (v w : ColumnSpace S n) :
     columnMult S g (v - w) = columnMult S g v - columnMult S g w := by
-  rw [← gateCLM_apply, map_sub, gateCLM_apply, gateCLM_apply]
+  rw [← columnMultCLM_apply, map_sub, columnMultCLM_apply, columnMultCLM_apply]
 
 /-- **Domination by a weight on the mask's support.** If the coupling `β` is at most `K` times
 the weight `W` wherever the mask symbol `s` is nonzero, then the coupled masked column is at
@@ -133,28 +115,28 @@ theorem integrable_columnMult_sphere {G : sphere (0 : Phys) 1 → Rep n}
   let L : Rep n →L[ℝ] ColumnSpace S n →L[ℝ] ColumnSpace S n :=
     LinearMap.mkContinuous₂
       { toFun := fun g =>
-          ((gateCLM S n g).restrictScalars ℝ : ColumnSpace S n →L[ℝ] ColumnSpace S n)
+          ((columnMultCLM S n g).restrictScalars ℝ : ColumnSpace S n →L[ℝ] ColumnSpace S n)
         map_add' := fun g h => by
           ext v : 1
-          show gateCLM S n (g + h) v = gateCLM S n g v + gateCLM S n h v
-          rw [gateCLM_apply, gateCLM_apply, gateCLM_apply]
+          show columnMultCLM S n (g + h) v = columnMultCLM S n g v + columnMultCLM S n h v
+          rw [columnMultCLM_apply, columnMultCLM_apply, columnMultCLM_apply]
           exact columnMult_add_rep g h v
         map_smul' := fun a g => by
           ext v : 1
-          show gateCLM S n (a • g) v = a • gateCLM S n g v
-          rw [gateCLM_apply, gateCLM_apply]
+          show columnMultCLM S n (a • g) v = a • columnMultCLM S n g v
+          rw [columnMultCLM_apply, columnMultCLM_apply]
           exact columnMult_smul_rep a g v }
       1 fun g v => by
-        show ‖gateCLM S n g v‖ ≤ 1 * ‖g‖ * ‖v‖
-        rw [gateCLM_apply, one_mul]
-        exact norm_columnMult_le_rep g v
+        show ‖columnMultCLM S n g v‖ ≤ 1 * ‖g‖ * ‖v‖
+        rw [columnMultCLM_apply, one_mul]
+        exact norm_columnMult_le g v
   have hL : ∀ g v, L g v = columnMult S g v := fun g v => by
-    simp [L, gateCLM_apply]
+    simp [L, columnMultCLM_apply]
   have hm : AEStronglyMeasurable (fun ω => columnMult S (G ω) (f ω)) sphMeasure := by
     have := L.aestronglyMeasurable_comp₂ hG.aestronglyMeasurable hf.aestronglyMeasurable
     simpa only [hL] using this
   refine Integrable.mono' (hf.norm.const_mul C) hm (ae_of_all _ fun ω => ?_)
-  exact (norm_columnMult_le_rep _ _).trans
+  exact (norm_columnMult_le _ _).trans
     (mul_le_mul_of_nonneg_right (hC ω) (norm_nonneg _))
 
 /-- **The angular split at one radius.** -/
@@ -187,11 +169,11 @@ theorem angCoeff_columnMult_split (k : ℕ) (a : Fin (2 * k + 1)) (rep : Phys �
         (∑ d ∈ Finset.range k, partialWave d w (r • (ω : Phys))) =
         ∑ d ∈ Finset.range k, ∑ i : Fin (2 * d + 1),
           columnMult S ((Yk ⟨k, a⟩ ω * Yk ⟨d, i⟩ ω) • G ω) (angCoeff ⟨d, i⟩ w r) := by
-      rw [← gateCLM_apply, map_sum, Finset.smul_sum]
+      rw [← columnMultCLM_apply, map_sum, Finset.smul_sum]
       refine Finset.sum_congr rfl fun d _ => ?_
       rw [hpw ω d, map_sum, Finset.smul_sum]
       refine Finset.sum_congr rfl fun i _ => ?_
-      rw [ContinuousLinearMap.map_smul_of_tower, gateCLM_apply, columnMult_smul_rep, smul_smul]
+      rw [ContinuousLinearMap.map_smul_of_tower, columnMultCLM_apply, columnMult_smul_rep, smul_smul]
     rw [hsum, sub_add_cancel]
   -- integrability of every piece
   have hGc : Continuous G := hrep

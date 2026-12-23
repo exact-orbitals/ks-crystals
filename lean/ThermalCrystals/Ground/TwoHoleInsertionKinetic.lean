@@ -1,16 +1,15 @@
-import ThermalCrystals.Ground.TwoHoleOrbitalInsertion
-import ThermalCrystals.PhysicalSpectatorTransferGraph
+module
+
+public import ThermalCrystals.Ground.TwoHoleOrbitalInsertion
+public import ThermalCrystals.SpectatorTransferGraph
 
 /-! # Kinetic testing of a fermionic creator on a vacant hole -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped InnerProductSpace
 namespace ThermalCrystals.Ground
-open PhysicalBoundary PhysicalSpectator
-
-private instance (S : Lattice) (n : ℕ) : CompleteSpace (FermionSpace S n) :=
-  (fermionSpace_isClosed S n).completeSpace_coe
+open Interacting Spectator
 
 variable {S : Lattice} {n : ℕ} {C : Set (Cell × Fin 2)}
 
@@ -50,16 +49,16 @@ the kinetic graph; its Fourier truncations need not vanish on the hole. -/
 theorem inner_creator_kinOp_of_vacancy (f : OneMode S) (hf : sectorMemH2 S (oneElectron S f))
     (u : FermionSpace S n) (hu : VacantSpinHole C u)
     (supp : ∀ᵐ p ∂spaceSpinMeasure S, p ∉ C → f p = 0)
-    (ksupp : ∀ᵐ p ∂spaceSpinMeasure S, p ∉ C → probeKinOp S f hf p = 0)
+    (ksupp : ∀ᵐ p ∂spaceSpinMeasure S, p ∉ C → kineticOrbital S f hf p = 0)
     (z : FermionSpace S n) (hz : sectorMemH2 S z.val) :
     ∃ H : sectorMemH2 S (createMode f z).val,
     inner ℂ (createMode f u).val (sectorKinOp S (createMode f z).val H) =
-      inner ℂ f (probeKinOp S f hf) * inner ℂ u.val z.val +
+      inner ℂ f (kineticOrbital S f hf) * inner ℂ u.val z.val +
       (‖f‖^2 : ℝ) * inner ℂ u.val (sectorKinOp S z.val hz) := by
   obtain ⟨H,he⟩ := createMode_graph S f hf z hz
   refine ⟨H, ?_⟩
   rw [he]
-  let X := insertMode S n (probeKinOp S f hf) z.val
+  let X := insertMode S n (kineticOrbital S f hf) z.val
   let Y := insertMode S n f (sectorKinOp S z.val hz)
   have suppSum : ∀ᵐ q ∂fermionConfigMeasure S (n+1), q 0 ∉ C → (X+Y) q = 0 := by
     filter_upwards [Lp.coeFn_add X Y, inserted_head_support _ z.val ksupp,

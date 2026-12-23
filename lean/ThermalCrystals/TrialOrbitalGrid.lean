@@ -1,12 +1,21 @@
-import ThermalCrystals.ClampedChargePeriodicity
+module
 
-/-! # Localized one-electron trial orbitals on a physical supercell -/
-noncomputable section
+public import ThermalCrystals.ClampedChargePeriodicity
+public import ThermalCrystals.CellCoordinates
+
+/-!
+# Localized orbitals for a trial state
+
+Each primitive cell is divided along one axis into `q` parts, and each part holds one copy of a
+smooth orbital with small support. The orbitals have disjoint supports. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Topology
 open scoped ContDiff
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-/-- A single normalized physical orbital. Its square gives the actual unit charge cloud. -/
+/-- A smooth radial nonnegative function `wave` with integral of the square one and support so
+small that its copies on the grid are disjoint. -/
 structure TrialBump (Λ : Lattice) (q : ℕ) where
   wave : Phys → ℝ
   smooth : ContDiff ℝ ∞ wave
@@ -16,6 +25,7 @@ structure TrialBump (Λ : Lattice) (q : ℕ) where
   unit : (∫ x, wave x ^ 2) = 1
   narrow : ∀ x, wave x ≠ 0 → ∀ i, |toCoord Λ x i| < 1 / (4 * (q : ℝ))
 
+/-- The square of the orbital as a charge density. -/
 def TrialBump.cloud {Λ q} (b : TrialBump Λ q) : NeutralSmear where
   profile x := b.wave x ^ 2
   smooth := b.smooth.pow 2
@@ -56,8 +66,10 @@ theorem trialBump_exists (Λ : Lattice) {q : ℕ} (hq : 0 < q) : Nonempty (Trial
     have hf : f x ≠ 0 := fun h => hx (by simp [w,h])
     exact (norm_le_pi_norm (toCoord Λ x) i).trans_lt (hin (hball x hf))
 
-/-- The first axis has q sites per primitive period. The other two have one. -/
+/-- The number of orbitals per primitive cell along each axis: `q` along the first and one along
+the others. -/
 def trialAxis (q : ℕ) (i : Fin 3) := if i = 0 then q else 1
+/-- The grid points in the supercell of side `l`. -/
 abbrev TrialSites (q l : ℕ) := (i : Fin 3) → Fin (trialAxis q i * l)
 
 theorem trialSites_card (q l : ℕ) : Fintype.card (TrialSites q l) = q*l^3 := by
@@ -65,13 +77,16 @@ theorem trialSites_card (q l : ℕ) : Fintype.card (TrialSites q l) = q*l^3 := b
   simp [trialAxis, Fin.prod_univ_succ]
   ring
 
+/-- The reduced coordinates of a grid point in the supercell. -/
 def trialCenter {q l : ℕ} (a : TrialSites q l) (i : Fin 3) : ℝ :=
   (a i : ℕ) / ((trialAxis q i * l : ℕ) : ℝ)
 
+/-- The orbital about a grid point, as a periodic function on the supercell. -/
 def TrialBump.orbital {Λ q} (b : TrialBump Λ q) (l : ℕ) (hl : 1 ≤ l)
     (a : TrialSites q l) (θ : Cell) : ℝ :=
   periodizedSmear (Λ.supercell l hl) b.wave (θ - toCell (trialCenter a))
 
+/-- The displacement of the point `u` from the periodic image `m` of the grid point `a`. -/
 private def imagePoint {q l : ℕ} (Λ : Lattice) (hl : 1 ≤ l) (u : Fin 3 → ℝ)
     (a : TrialSites q l) (m : Fin 3 → ℤ) : Phys :=
   fromCoord (Λ.supercell l hl) ((u-trialCenter a) + fun i => (m i : ℝ))
@@ -82,8 +97,7 @@ private theorem axis_pos {q : ℕ} (hq : 0 < q) (i : Fin 3) : 0 < trialAxis q i 
 private theorem axis_le {q : ℕ} (hq : 0 < q) (i : Fin 3) : trialAxis q i ≤ q := by
   simp [trialAxis]; split <;> omega
 
-/-- At most one pair of site and periodic image contributes at any point of the
-cover, simultaneously across all occupied cells, including seam points. -/
+/-- At every point at most one periodic image of one orbital is nonzero. -/
 private theorem active_unique {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (hl : 1 ≤ l)
     (u : Fin 3 → ℝ) {a a' : TrialSites q l} {m m' : Fin 3 → ℤ}
     (h : b.wave (imagePoint Λ hl u a m) ≠ 0) (h' : b.wave (imagePoint Λ hl u a' m') ≠ 0) :
@@ -140,22 +154,18 @@ private theorem periodized_on_cover {Λ q l} (hl : 1 ≤ l) (f : Phys → ℝ) (
       ∑' m, f (imagePoint Λ hl u a m) := by
   exact periodizedSmear_toCell _ _ (u-trialCenter a)
 
-private theorem cell_onto : Function.Surjective toCell := (IsOpenQuotientMap.piMap
-  (fun _ : Fin 3 => QuotientAddGroup.isOpenQuotientMap_mk :
-    ∀ _ : Fin 3, IsOpenQuotientMap (fun x : ℝ => (x : UnitAddCircle)))).surjective
-
 theorem TrialBump.orbital_smooth {Λ q} (b : TrialBump Λ q) (l : ℕ) (hl : 1 ≤ l)
     (a : TrialSites q l) : IsSmoothCell (b.orbital l hl a) :=
   (periodizedSmear_smooth (Λ.supercell l hl) b.smooth b.compact).comp
     (show ContDiff ℝ ∞ (fun x : Fin 3 → ℝ => x-trialCenter a) from contDiff_id.sub contDiff_const)
 
-/-- Squaring a periodized orbital yields exactly the periodization of its physical
-squared wave. All cross-image products vanish, even on a supercell face. -/
+/-- The square of the periodic orbital is the sum of the images of the squared orbital, because
+the images are disjoint. -/
 theorem TrialBump.orbital_sq {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (hl : 1 ≤ l)
     (a : TrialSites q l) (θ : Cell) :
     (b.orbital l hl a θ)^2 = periodizedSmear (Λ.supercell l hl) b.cloud.profile
       (θ - toCell (trialCenter a)) := by
-  obtain ⟨u,rfl⟩ := cell_onto θ
+  obtain ⟨u,rfl⟩ := toCell_surjective θ
   unfold orbital
   rw [periodized_on_cover, periodized_on_cover]
   change (∑' m, b.wave (imagePoint Λ hl u a m))^2 =
@@ -168,11 +178,11 @@ theorem TrialBump.orbital_sq {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (hl : 1 
   · push Not at h
     simp [h]
 
-/-- Different occupied sites have pointwise disjoint nonzero sets. -/
+/-- Orbitals about different grid points have disjoint supports. -/
 theorem TrialBump.orbital_mul_of_ne {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (hl : 1 ≤ l)
     {a a' : TrialSites q l} (ha : a ≠ a') (θ : Cell) :
     b.orbital l hl a θ * b.orbital l hl a' θ = 0 := by
-  obtain ⟨u,rfl⟩ := cell_onto θ
+  obtain ⟨u,rfl⟩ := toCell_surjective θ
   unfold orbital
   rw [periodized_on_cover, periodized_on_cover]
   by_cases h : ∃ k, b.wave (imagePoint Λ hl u a k) ≠ 0
@@ -199,15 +209,15 @@ theorem TrialBump.orbital_orthonormal {Λ q l} (b : TrialBump Λ q) (hq : 0 < q)
     exact tr.trans ((periodizedSmear_mass S b.cloud.smooth b.cloud.compact).trans b.unit)
   · simp [ha,b.orbital_mul_of_ne hq hl ha]
 
-private def slot {q : ℕ} (a : Fin q) (i : Fin 3) : ℝ :=
+/-- The reduced coordinates of the grid point `a` in a primitive cell. -/
+def gridSite {q : ℕ} (a : Fin q) (i : Fin 3) : ℝ :=
   if i = 0 then (a:ℕ) / (q:ℝ) else 0
 
-/-- The occupied sites considered as a periodic array of positive unit clouds.
-This is auxiliary charge data for the electronic density. -/
+/-- Unit charges at the grid points of one primitive cell, as a motif. -/
 def occupiedMotif (Λ : Lattice) (q : ℕ) (hq : 0 < q) : NeutralMotif Λ where
   Site := Fin q
   nonemptySite := ⟨⟨0,hq⟩⟩
-  site a := fromCoord Λ (slot a)
+  site a := fromCoord Λ (gridSite a)
   charge _ := 1
   charge_pos _ := zero_lt_one
   q := q
@@ -216,14 +226,14 @@ def occupiedMotif (Λ : Lattice) (q : ℕ) (hq : 0 < q) : NeutralMotif Λ where
   site_distinct := by
     intro a b ne
     rintro ⟨n,h⟩
-    have e : fromCoord Λ (slot b) = fromCoord Λ (slot a) + fromCoord Λ (fun i => (n i:ℝ)) :=
+    have e : fromCoord Λ (gridSite b) = fromCoord Λ (gridSite a) + fromCoord Λ (fun i => (n i:ℝ)) :=
       congrArg (WithLp.toLp 2) h
     have h₀ := congrArg (toCoord Λ) e
-    rw [toCoord_fromCoord, show toCoord Λ (fromCoord Λ (slot a) + fromCoord Λ (fun i => (n i : ℝ))) =
-      toCoord Λ (fromCoord Λ (slot a)) + toCoord Λ (fromCoord Λ (fun i => (n i:ℝ))) from Matrix.mulVec_add ..,
+    rw [toCoord_fromCoord, show toCoord Λ (fromCoord Λ (gridSite a) + fromCoord Λ (fun i => (n i : ℝ))) =
+      toCoord Λ (fromCoord Λ (gridSite a)) + toCoord Λ (fromCoord Λ (fun i => (n i:ℝ))) from Matrix.mulVec_add ..,
       toCoord_fromCoord,toCoord_fromCoord] at h₀
     have ha := congrFun h₀ (0 : Fin 3)
-    simp only [slot, ite_true, Pi.add_apply] at ha
+    simp only [gridSite, ite_true, Pi.add_apply] at ha
     have qpos : 0 < (q:ℝ) := by exact_mod_cast hq
     have al : ((a:ℕ):ℝ)/(q:ℝ) < 1 := (div_lt_one qpos).mpr (by exact_mod_cast a.isLt)
     have bl : ((b:ℕ):ℝ)/(q:ℝ) < 1 := (div_lt_one qpos).mpr (by exact_mod_cast b.isLt)
@@ -236,10 +246,12 @@ def occupiedMotif (Λ : Lattice) (q : ℕ) (hq : 0 < q) : NeutralMotif Λ where
     rw [nz,Int.cast_zero,add_zero] at ha
     exact ne (Fin.ext (by exact_mod_cast (div_left_inj₀ qpos.ne').mp ha.symm))
 
+/-- The grid point given by a primitive cell of the supercell and a grid point in it. -/
 private def copySite {q l : ℕ} (ja : (Fin 3 → Fin l) × Fin q) : TrialSites q l :=
   fun i => if h : i = 0 then (finProdFinEquiv (ja.1 i,ja.2)).cast (by simp [trialAxis,h,mul_comm])
     else (ja.1 i).cast (by simp [trialAxis,h])
 
+/-- Every grid point has this form for exactly one pair. -/
 private def copySiteEquiv (q l : ℕ) : ((Fin 3 → Fin l) × Fin q) ≃ TrialSites q l :=
   Equiv.ofBijective copySite ((Fintype.bijective_iff_injective_and_card _).mpr ⟨by
     rintro ⟨j,a⟩ ⟨k,b⟩ h
@@ -266,26 +278,25 @@ private theorem center_copy (Λ : Lattice) {q l : ℕ} (hq : 0 < q) (hl : 1 ≤ 
     apply Function.LeftInverse.injective (g := fromCoord Λ) (fromCoord_toCoord Λ)
     rw [toCoord_supercell_fromCoord]
     change (l:ℝ) • trialCenter (copySite (j,a)) =
-      toCoord Λ (fromCoord Λ (slot a) + fromCoord Λ (fun i => ((j i:ℕ):ℝ)))
-    rw [show toCoord Λ (fromCoord Λ (slot a) + fromCoord Λ (fun i => ((j i:ℕ):ℝ))) =
-      toCoord Λ (fromCoord Λ (slot a)) + toCoord Λ (fromCoord Λ (fun i => ((j i:ℕ):ℝ))) from Matrix.mulVec_add ..,
+      toCoord Λ (fromCoord Λ (gridSite a) + fromCoord Λ (fun i => ((j i:ℕ):ℝ)))
+    rw [show toCoord Λ (fromCoord Λ (gridSite a) + fromCoord Λ (fun i => ((j i:ℕ):ℝ))) =
+      toCoord Λ (fromCoord Λ (gridSite a)) + toCoord Λ (fromCoord Λ (fun i => ((j i:ℕ):ℝ))) from Matrix.mulVec_add ..,
       toCoord_fromCoord,toCoord_fromCoord]
     funext i
     have lpos : (l:ℝ) ≠ 0 := by exact_mod_cast (show l ≠ 0 by omega)
     have qpos : (q:ℝ) ≠ 0 := by exact_mod_cast hq.ne'
     by_cases hi : i = 0
     · subst i
-      simp [slot,trialCenter,copySite,trialAxis,finProdFinEquiv,Pi.smul_apply,smul_eq_mul]
+      simp [gridSite,trialCenter,copySite,trialAxis,finProdFinEquiv,Pi.smul_apply,smul_eq_mul]
       change (l:ℝ) * ((((a:ℕ) + q*(j 0:ℕ) : ℕ):ℝ) / ((q:ℝ)*l)) = _
       push_cast
       field_simp
-    · simp [slot,trialCenter,copySite,trialAxis,hi,Pi.smul_apply,smul_eq_mul]
+    · simp [gridSite,trialCenter,copySite,trialAxis,hi,Pi.smul_apply,smul_eq_mul]
       change (l:ℝ) * (((j i:ℕ):ℝ) / l) = _
       field_simp
   exact (toCoord_fromCoord S _).symm.trans (congrArg (toCoord S) h)
 
-/-- The sum of the occupied orbital densities is exactly the repeated cloud density.
-No factor of two is introduced by subsequent spin assignment. -/
+/-- The sum of the squares of the orbitals is the periodic density of the smeared unit charges. -/
 theorem TrialBump.density_eq_occupied {Λ q l} (b : TrialBump Λ q) (hq : 0 < q) (hl : 1 ≤ l)
     (θ : Cell) : (∑ a : TrialSites q l, (b.orbital l hl a θ)^2) =
       smearedCharge (Λ.supercell l hl) b.cloud (clampedCharges (occupiedMotif Λ q hq) l hl) θ := by
@@ -299,4 +310,4 @@ theorem TrialBump.density_eq_occupied {Λ q l} (b : TrialBump Λ q) (hq : 0 < q)
   rw [center_copy Λ hq hl]
   exact (one_mul _).symm
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

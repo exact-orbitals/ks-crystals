@@ -1,48 +1,46 @@
-import ThermalCrystals.Ground.LiftKernelTests
-import ThermalCrystals.Ground.LiftInteriorEquation
+module
+
+public import ThermalCrystals.Ground.LiftKernelTests
+public import ThermalCrystals.Ground.LiftInteriorEquation
 
 /-! # Mixed-energy weak equations from localized scalar tensor tests -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Filter Set Metric ContinuousLinearMap
 open scoped Topology Convolution InnerProductSpace ContDiff
 namespace ThermalCrystals.Ground.LiftRegularity
 
-open private bumps from ThermalCrystals.Ground.HilbertHardyWeak
-open private kernel_value outer_integrable smooth compact from ThermalCrystals.Ground.LiftKernelTests
 
 variable {n : ℕ} {F H : Type*} [NormedAddCommGroup F] [InnerProductSpace ℝ F] [CompleteSpace F]
     [NormedAddCommGroup H] [InnerProductSpace ℝ H] [CompleteSpace H]
 
-private theorem test_support {C U : Set (Space n)} (c : IsCompact C) (o : IsOpen U) (s : C⊆U) :
+private theorem test_support {C U : Set (Euclid n)} (c : IsCompact C) (o : IsOpen U) (s : C⊆U) :
     ∀ᶠ k : ℕ in atTop, ∀ y∈C, tsupport (translatedKernel k y) ⊆ U := by
   obtain ⟨δ,pos,inside⟩ := c.exists_cthickening_subset_open o s
-  have lim : Tendsto (fun k => (bumps n k).rOut) atTop (𝓝 0) := by
-    simpa only [bumps,div_eq_mul_inv,one_mul,mul_zero] using
+  have lim : Tendsto (fun k => (shrinkingBump n k).rOut) atTop (𝓝 0) := by
+    simpa only [shrinkingBump,div_eq_mul_inv,one_mul,mul_zero] using
       (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)).const_mul 2
   filter_upwards [lim.eventually_lt_const pos] with k hk
   intro y hy
   apply Subset.trans _ inside
   apply closure_minimal _ isClosed_cthickening
   intro x hx
-  have nz : y-x ∈ Function.support ((bumps n k).normed volume) := hx
-  rw [(bumps n k).support_normed_eq] at nz
+  have nz : y-x ∈ Function.support ((shrinkingBump n k).normed volume) := hx
+  rw [(shrinkingBump n k).support_normed_eq] at nz
   exact mem_cthickening_of_dist_le x y δ C hy (by simpa only [dist_comm x y,dist_eq_norm,sub_zero] using
-    (lt_trans (show ‖y-x‖<(bumps n k).rOut by simpa only [mem_ball,dist_zero_right] using nz) hk).le)
+    (lt_trans (show ‖y-x‖<(shrinkingBump n k).rOut by simpa only [mem_ball,dist_zero_right] using nz) hk).le)
 
+/-- The pointwise pairing of a smoothed column with an energy test. -/
 private def testAt {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] (k : ℕ)
-    (u v : Column n E) (y : Space n) : ℝ := inner ℝ (∫ x, translatedKernel k y x • u x) (v y)
+    (u v : Column n E) (y : Euclid n) : ℝ := inner ℝ (∫ x, translatedKernel k y x • u x) (v y)
 
 private theorem value_int {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E] (k : ℕ)
     (u v : Column n E) : Integrable (testAt k u v) ∧ (∫ y, testAt k u v y)=inner ℝ (jetColumn (smoothRow k u)) v :=
-  ⟨outer_integrable (smooth k).continuous (compact k) u v,kernel_value k u v⟩
+  ⟨integrable_inner_kernel (energyKernel_smooth k).continuous (energyKernel_compact k) u v,integral_inner_smoothRow k u v⟩
 
-private def kineticAt (k : ℕ) (i : Fin n) (g v : Column n H) (y : Space n) :=
+/-- The pairing of the first derivative of the kernel with the specified kinetic row. -/
+private def kineticAt (k : ℕ) (i : Fin n) (g v : Column n H) (y : Euclid n) :=
   inner ℝ (∫ x, fderiv ℝ (translatedKernel k y) x (EuclideanSpace.single i (1:ℝ)) • g x) (v y)
-
-/-- The real mixed-energy pairing with ambient and form-valued source columns. -/
-def EnergyEquationAt (I : F →L[ℝ] H) (w θ : energyGraph n I) (G : Column n H) (S : Column n F) : Prop :=
-  inner ℝ w θ = inner ℝ G (energyValue I θ) + inner ℝ S (energyTransverse I θ)
 
 private theorem smoothed_inner_tendsto {n : ℕ} {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [CompleteSpace E] (a b : Column n E) :
       Tendsto (fun k => inner ℝ (jetColumn (smoothRow k a)) b) atTop (𝓝 (inner ℝ a b)) :=
@@ -52,8 +50,8 @@ private theorem smoothed_inner_tendsto {n : ℕ} {E : Type*} [NormedAddCommGroup
 It extends to any energy test with compact physical support in the open set
 whose transverse values belong almost everywhere to that same family. -/
 theorem energy_equation_of_tensor_tests (I : F →L[ℝ] H) (injective : Function.Injective I)
-    (D : F → Prop) (w : energyGraph n I) (G : Column n H) (S : Column n F) (U : Set (Space n)) (hU : IsOpen U)
-    (law : ∀ (φ : Space n → ℝ), ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ⊆U → ∀ v, D v →
+    (D : F → Prop) (w : energyGraph n I) (G : Column n H) (S : Column n F) (U : Set (Euclid n)) (hU : IsOpen U)
+    (law : ∀ (φ : Euclid n → ℝ), ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ⊆U → ∀ v, D v →
       inner ℝ (∫ x, φ x • energyTransverse I w x) v +
         (1/2:ℝ)*(∑ i, inner ℝ (∫ x, fderiv ℝ φ x (EuclideanSpace.single i (1:ℝ)) • energyGradient I i w x) (I v)) =
       inner ℝ (∫ x, φ x • G x) (I v) + inner ℝ (∫ x, φ x • S x) v)

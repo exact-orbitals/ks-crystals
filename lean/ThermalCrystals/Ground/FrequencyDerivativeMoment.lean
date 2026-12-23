@@ -1,26 +1,21 @@
-import ThermalCrystals.Ground.FrequencyCauchySchwarz
-import ThermalCrystals.Ground.FrequencyTails
+module
+
+public import ThermalCrystals.Ground.FrequencyCauchySchwarz
+public import ThermalCrystals.Ground.GaussianTailBounds
 
 /-!
-# The whole-space moment identity of `frequency_derivative_lower`
+# The Gaussian moments of the kinetic density and the stress
 
-For the actual tagged column of a ground cell, a physical centre `c` and a radius `r > 0`, with
-`u = |x|²/r²`, `k_r = gaussKernel r`, the Gaussian mass `M`, the moments `μ_k`
-(`GroundCell.gaussMoment`), the tag kinetic density `T` and the stress density `S`:
+With `M` the Gaussian mass, `μ_k` the Gaussian moments of the density, `T` the kinetic density of
+the held electron, `S` the stress density and `k_r` the Gaussian of width `r`,
 
-  `∫ (u - 1) k_r (T/2 + S)(c + x) dx = (9 M - 8 μ₂/r² + μ₄/r⁴)/(4 r²)`
-  (`GroundCell.freqLower_moment`).
+  `∫ (|x|²/r² - 1) k_r(x) (T/2 + S)(c + x) dx = (9 M - 8 μ₂/r² + μ₄/r⁴)/(4 r²)`.
 
-The right side is the moment part of `𝔉(r)` in `GroundCell.frequency_derivative_split`. Proof:
-the Gaussian Rellich identity `∫ k_s (T + 2S) = M N/s² = μ₂/(2 s⁴) - 3 M/(2 s²)` holds for every
-`s > 0` (`GroundCell.gauss_rellich`, `GroundCell.frequency_mul_gaussMass_eq_moment`). Both sides
-are differentiated in `s` at `r`: the left under the integral sign
-(`freqLower_hasDerivAt_gauss_lift`, `∂_s k_s = (|x|²/s³) k_s`), the right through the derivatives
-of `M` and of `μ₂/s³` (`GroundCell.hasDerivAt_gaussMass`, `GroundCell.hasDerivAt_gaussMoment_two`).
-Then `(u - 1) k_r = r ∂_r k_r - k_r`.
+This is the derivative in `s` at `s = r` of the Gaussian Rellich identity `∫ k_s (T + 2S) = μ₂/(2
+s⁴) - 3 M/(2 s²)`, because `(|x|²/r² - 1) k_r = r ∂_r k_r - k_r`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Filter Topology
 
@@ -29,7 +24,7 @@ namespace ThermalCrystals.Ground
 /-- **Differentiation in the radius** of the Gaussian average of an integrable periodic function:
 `d/ds ∫ k_s(x) j(c + x) dx = ∫ (|x|²/r³) k_r(x) j(c + x) dx` at `s = r > 0`, and the integrand
 of the derivative is integrable. -/
-theorem freqLower_hasDerivAt_gauss_lift (L : Lattice) (c : Phys) {j : Cell → ℝ}
+theorem hasDerivAt_gauss_lift (L : Lattice) (c : Phys) {j : Cell → ℝ}
     (hj : Integrable j μcell) {r : ℝ} (hr : 0 < r) :
     Integrable (fun x : Phys => ‖x‖ ^ 2 / r ^ 3 * gaussKernel r x * L.lift j (c + x)) ∧
       HasDerivAt (fun s => ∫ x : Phys, gaussKernel s x * L.lift j (c + x))
@@ -86,13 +81,13 @@ namespace GroundCell
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
 /-- The cell function `T + 2S` is integrable. -/
-private theorem freqLower_integrable_kineticStress (E : GroundCell M l hl) :
+private theorem integrable_kineticStress (E : GroundCell M l hl) :
     Integrable (fun y => E.rellichKinetic y + 2 * E.rellichStress y) μcell :=
   (E.rellich_isLaplacian.2.1.const_mul (1 / 2)).congr (ae_of_all _ fun y => by ring)
 
 /-- The Gaussian Rellich identity in moment form, at every radius `s > 0`:
 `∫ k_s (T + 2S) = μ₂/(2 s⁴) - 3 M/(2 s²)`. -/
-theorem freqLower_gauss_rellich_moment (E : GroundCell M l hl) (c : Phys) {s : ℝ} (hs : 0 < s) :
+theorem gauss_rellich_moment (E : GroundCell M l hl) (c : Phys) {s : ℝ} (hs : 0 < s) :
     ∫ x : Phys, gaussKernel s x *
         (Λ.supercell l hl).lift (fun y => E.rellichKinetic y + 2 * E.rellichStress y) (c + x) =
       E.gaussMoment c 2 s / (2 * s ^ 4) - 3 * (E.gaussMass c s).toReal / (2 * s ^ 2) := by
@@ -101,10 +96,9 @@ theorem freqLower_gauss_rellich_moment (E : GroundCell M l hl) (c : Phys) {s : �
   have hs0 : s ≠ 0 := hs.ne'
   field_simp
 
-/-- **The whole-space moment identity.** For the actual tagged column, any physical centre `c`
-and radius `r > 0`, the weight `(|x|²/r² - 1) k_r` against `T/2 + S` is integrable and
-`∫ (|x|²/r² - 1) k_r(x) (T/2 + S)(c + x) dx = (9 M - 8 μ₂/r² + μ₄/r⁴)/(4 r²)`. -/
-theorem freqLower_moment (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < r) :
+/-- The function `(|x|²/r² - 1) k_r (T/2 + S)` is integrable and `∫ (|x|²/r² - 1) k_r(x) (T/2 +
+S)(c + x) dx = (9 M - 8 μ₂/r² + μ₄/r⁴)/(4 r²)`. -/
+theorem gauss_second_moment (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < r) :
     Integrable (fun x : Phys => (‖x‖ ^ 2 / r ^ 2 - 1) * gaussKernel r x *
         (E.rellichKinetic (greenProjection (Λ.supercell l hl) (c + x)) / 2 +
           E.rellichStress (greenProjection (Λ.supercell l hl) (c + x)))) ∧
@@ -113,8 +107,8 @@ theorem freqLower_moment (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < 
             E.rellichStress (greenProjection (Λ.supercell l hl) (c + x))) =
         (9 * (E.gaussMass c r).toReal - 8 * E.gaussMoment c 2 r / r ^ 2
           + E.gaussMoment c 4 r / r ^ 4) / (4 * r ^ 2) := by
-  have hj := E.freqLower_integrable_kineticStress
-  obtain ⟨hF', hG⟩ := freqLower_hasDerivAt_gauss_lift (Λ.supercell l hl) c hj hr
+  have hj := E.integrable_kineticStress
+  obtain ⟨hF', hG⟩ := hasDerivAt_gauss_lift (Λ.supercell l hl) c hj hr
   have hk : Integrable (fun x : Phys => gaussKernel r x *
       (Λ.supercell l hl).lift (fun y => E.rellichKinetic y + 2 * E.rellichStress y) (c + x)) :=
     integrable_gauss_mul_lift _ c hr zero_le_one (by unfold gaussKernel; fun_prop)
@@ -123,7 +117,7 @@ theorem freqLower_moment (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < 
   have hpos (s : ℝ) (hs : 0 < s) : 0 < (E.gaussMass c s).toReal :=
     ENNReal.toReal_pos (E.gaussMass_pos c s).ne' (E.gaussMass_lt_top c hs).ne
   have hM := E.hasDerivAt_gaussMass c hr
-  rw [E.gaussMoment_two_div_eq c hr] at hM
+  rw [E.gaussMoment_two_div_eq c] at hM
   have hA := E.hasDerivAt_gaussMoment_two c hr
   have hr0 : r ≠ 0 := hr.ne'
   have hK := (hA.div ((hasDerivAt_id' r).const_mul 2) (by positivity)).sub
@@ -133,12 +127,12 @@ theorem freqLower_moment (E : GroundCell M l hl) (c : Phys) {r : ℝ} (hr : 0 < 
       fun s => E.gaussMoment c 2 s / s ^ 3 / (2 * s) -
         3 * (E.gaussMass c s).toReal / (2 * s ^ 2) := by
     filter_upwards [lt_mem_nhds hr] with s hs
-    rw [E.freqLower_gauss_rellich_moment c hs]
+    rw [E.gauss_rellich_moment c hs]
     have hs0 : s ≠ 0 := hs.ne'
     field_simp
   have hu := (hG.congr_of_eventuallyEq hev.symm).unique hK
-  have hG0 := E.freqLower_gauss_rellich_moment c hr
-  simp only [freqTail_lift_eq] at hF' hk hu hG0
+  have hG0 := E.gauss_rellich_moment c hr
+  simp only [lift_eq_greenProjection] at hF' hk hu hG0
   -- `(u - 1) k_r (T/2 + S) = ½ (r (|x|²/r³) k_r (T + 2S) - k_r (T + 2S))`
   have hpt : ∀ x : Phys, (‖x‖ ^ 2 / r ^ 2 - 1) * gaussKernel r x *
       (E.rellichKinetic (greenProjection (Λ.supercell l hl) (c + x)) / 2 +

@@ -1,21 +1,25 @@
-import ThermalCrystals.LocalBlobWindowMeasurable
-import ThermalCrystals.LocalMeasurableGramBasis
+module
 
-/-! # Measurable orthogonalization of the actual supercell window columns -/
-noncomputable section
+public import ThermalCrystals.LocalBumpWindowMeasurable
+public import ThermalCrystals.LocalMeasurableGramBasis
+
+/-! Measurable diagonalization of the Gram matrix of a finite family of functions on the supercell
+that depends measurably on a parameter. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Finset Matrix
-namespace ThermalCrystals.BlobBudget
+namespace ThermalCrystals.Crowding
 variable {X : Type*} [MeasurableSpace X] {n : ℕ}
 
+/-- The Gram matrix of the functions `wᵢ` at the parameter `t`. -/
 def windowGram (S : Lattice) (w : Fin n → X → Cell → ℝ) (t : X) : Matrix (Fin n) (Fin n) ℝ :=
   fun i j => ∫ θ, w i t θ * w j t θ ∂cellMeasure S
 
-/-- Rotate one finite block of jointly measurable real supercell columns.
-The columns and diagonal occupations share a measurable witness on every
-old configuration, including those with repeated or zero eigenvalues. -/
+/-- There is an orthogonal matrix `Q(t)` that diagonalizes the Gram matrix and for which the
+rotated functions are jointly measurable. -/
 theorem measurable_window_rotation (S : Lattice) (w : Fin n → X → Cell → ℝ)
     (hw : ∀ i, Measurable (Function.uncurry (w i))) :
-    ∃ Q : X → Matrix (Fin n) (Fin n) ℝ, (∀ i j, Measurable (fun t => Q t i j)) ∧
+    ∃ Q : X → Matrix (Fin n) (Fin n) ℝ,
       (∀ j, Measurable (fun v : X × Cell => ∑ i, Q v.1 i j * w i v.1 v.2)) ∧
       ∀ t, (Q t)ᵀ * Q t = 1 ∧ Q t * (Q t)ᵀ = 1 ∧
         ∀ i j, i ≠ j → ((Q t)ᵀ * windowGram S w t * Q t) i j = 0 := by
@@ -28,11 +32,12 @@ theorem measurable_window_rotation (S : Lattice) (w : Fin n → X → Cell → �
   let g := fun t => (⟨G t,sym t⟩ : {M : Matrix (Fin n) (Fin n) ℝ // M.IsHermitian})
   have mg : Measurable g := (Measurable.of_eval_matrix G (measurable_window_gram S hw)).subtype_mk
   obtain ⟨Q,mQ,diag⟩ := measurable_gram_basis n
-  refine ⟨Q ∘ g,fun i j => (mQ i j).comp mg,?_,fun t => diag (g t)⟩
+  refine ⟨Q ∘ g,?_,fun t => diag (g t)⟩
   intro j
   exact Finset.measurable_sum _ fun i _ => (((mQ i j).comp mg).comp measurable_fst).mul (hw i)
 
-/-- The integral of a rotated pair is exactly its Gram matrix entry. -/
+omit [MeasurableSpace X] in
+/-- The Gram matrix of the rotated functions is `Qᵀ G Q`. -/
 theorem rotated_window_inner (S : Lattice) (w : Fin n → X → Cell → ℝ) (t : X)
     (hw : ∀ i, MemLp (w i t) 2 (cellMeasure S)) (Q : Matrix (Fin n) (Fin n) ℝ) (j k : Fin n) :
     (∫ θ, (∑ i, Q i j * w i t θ) * (∑ l, Q l k * w l t θ) ∂cellMeasure S) =
@@ -52,4 +57,4 @@ theorem rotated_window_inner (S : Lattice) (w : Fin n → X → Cell → ℝ) (t
   simp only [Matrix.mul_apply,Matrix.transpose_apply,windowGram,sum_mul,f,integral_const_mul]
   exact sum_congr rfl fun l _ => sum_congr rfl fun i _ => by ring
 
-end ThermalCrystals.BlobBudget
+end ThermalCrystals.Crowding

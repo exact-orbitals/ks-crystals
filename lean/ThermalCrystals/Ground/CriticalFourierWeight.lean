@@ -1,18 +1,27 @@
-import ThermalCrystals.Ground.CriticalFourierKernel
-import Mathlib.Analysis.Distribution.Sobolev
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
+module
 
-/-! # Bessel weight at the critical even Fourier exponent -/
+public import ThermalCrystals.Ground.EvenFourierKernel
+public import Mathlib.Analysis.Distribution.Sobolev
+public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
-noncomputable section
+/-!
+# The weight of the Sobolev space of order `n/2 + 2` on `ℝ^(n+1)`
+
+The weight `(1 + ‖ξ‖²)^(-s/2)` with `s = (n+1)/2 + 3/2` is square integrable on `ℝ^(n+1)`. For an
+even function the difference of the values at `X` and at the origin contains the factor
+`cos(2π ξ·X) - 1`, which is of second order in `X`. The square of its product with the weight is
+at most a constant times `kernelSq n ‖X‖ ξ`.
+-/
+
+@[expose] public noncomputable section
 open MeasureTheory Real Set
 open scoped Topology FourierTransform
-namespace ThermalCrystals.Ground.CriticalFourier
+namespace ThermalCrystals.Ground.EvenFourier
 
-/-- Order n/2+2 in dimension n+1 is precisely three halves above half the dimension. -/
+/-- The order `s = n/2 + 2`, which is `3/2` more than half the dimension `n + 1`. -/
 def order (n : ℕ) : ℝ := (n+4:ℝ)/2
 
-/-- The inverse Bessel weight used by the native inhomogeneous Sobolev space. -/
+/-- The weight `(1 + ‖ξ‖²)^(-s/2)` for the order `s` of `order n`. -/
 def weight (n : ℕ) (ξ : Space n) : ℝ := (1+‖ξ‖^2)^(-(order n)/2)
 
 theorem weight_nonneg (n : ℕ) (ξ : Space n) : 0≤weight n ξ := Real.rpow_nonneg (by positivity) _
@@ -20,6 +29,7 @@ theorem weight_nonneg (n : ℕ) (ξ : Space n) : 0≤weight n ξ := Real.rpow_no
 theorem weight_le_one (n : ℕ) (ξ : Space n) : weight n ξ ≤ 1 :=
   Real.rpow_le_one_of_one_le_of_nonpos (by linarith [sq_nonneg ‖ξ‖]) (by dsimp [order]; linarith [Nat.cast_nonneg (α := ℝ) n])
 
+/-- The weight is square integrable. -/
 theorem weight_memLp (n : ℕ) : MemLp (weight n) 2 volume := by
   have hm : AEStronglyMeasurable (weight n) volume := (measurable_const.add (measurable_norm.pow_const (2:ℕ)) |>.pow_const (-(order n)/2)).aestronglyMeasurable
   apply (memLp_two_iff_integrable_sq hm).2
@@ -47,7 +57,7 @@ private theorem weight_sq_le (n : ℕ) {ξ : Space n} (hξ : 0<‖ξ‖) :
          congr 1
          dsimp only [order];push_cast;ring
 
-/-- The symmetrized Fourier phase cancels the full linear term. -/
+/-- The factor `cos(2π ξ·X) - 1`, which has no linear term in `X`. -/
 def phase {n : ℕ} (X ξ : Space n) : ℝ := Real.cos (2*Real.pi*inner ℝ ξ X)-1
 
 theorem phase_quadratic {n : ℕ} (X ξ : Space n) : |phase X ξ| ≤ (2*Real.pi^2)*(‖X‖*‖ξ‖)^2 := by
@@ -60,10 +70,12 @@ theorem phase_quadratic {n : ℕ} (X ξ : Space n) : |phase X ξ| ≤ (2*Real.pi
   calc 2*Real.sin t^2 ≤ 2*t^2 := by linarith [Real.sin_sq_le_sq (x := t)]
        _ ≤ _ := by dsimp only [t];nlinarith [mul_le_mul_of_nonneg_left hb' (sq_nonneg Real.pi)]
 
+/-- The constant `max(2π², 2)` in the bound of the factor `phase`. -/
 def phaseConstant : ℝ := max (2*Real.pi^2) 2
 
 theorem phaseConstant_pos : 0<phaseConstant := lt_of_lt_of_le (by norm_num : (0:ℝ)<2) (le_max_right ..)
 
+/-- The factor `phase` is at most a constant times `min((‖X‖‖ξ‖)², 1)`. -/
 theorem phase_bound {n : ℕ} (X ξ : Space n) :
     |phase X ξ| ≤ phaseConstant*min ((‖X‖*‖ξ‖)^2) 1 := by
   rw [mul_min_of_nonneg _ _ phaseConstant_pos.le]
@@ -74,6 +86,8 @@ theorem phase_bound {n : ℕ} (X ξ : Space n) :
     unfold phase
     exact abs_le.mpr ⟨by linarith [Real.neg_one_le_cos (2*Real.pi*inner ℝ ξ X)],by linarith [Real.cos_le_one (2*Real.pi*inner ℝ ξ X)]⟩
 
+/-- The square of `phase X ξ * weight n ξ` is at most a constant times the kernel
+`kernelSq n ‖X‖ ξ`. -/
 theorem phase_weight_sq {n : ℕ} (X ξ : Space n) :
     (phase X ξ*weight n ξ)^2 ≤ phaseConstant^2*kernelSq n ‖X‖ ξ := by
   by_cases hξ : ξ=0
@@ -97,4 +111,4 @@ theorem phase_weight_sq {n : ℕ} (X ξ : Space n) :
          mul_le_mul bs (weight_sq_le n hp) (sq_nonneg _) (by positivity)
        _ = _ := by rw [mm];unfold kernelSq;ring
 
-end ThermalCrystals.Ground.CriticalFourier
+end ThermalCrystals.Ground.EvenFourier

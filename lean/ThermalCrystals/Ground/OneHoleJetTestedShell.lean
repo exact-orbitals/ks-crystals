@@ -1,15 +1,11 @@
-import ThermalCrystals.Ground.OneHoleJetAnnularL2
+module
 
-/-!
-# The annular test of a gauged angular coefficient from a physical shell bound
+public import ThermalCrystals.Ground.OneHoleJetAnnularL2
 
-`oneHole_gauged_annular_test_bound` composes the lifted-annulus shell transfer with the `L²`
-bound for the annular test: a physical shell bound `∫_{3ε/5 ≤ ‖x‖ ≤ 4ε/5} ‖F‖² ≤ A² ε^{2k+3}`
-gives a uniform bound on the tested gauged degree-`k` coefficient of `F`. This is the form in
-which the pieces of the one-hole residual increment (J4) are paid.
--/
+/-! A physical shell mass of order ε^(2k+3) gives a uniform annular test bound on the gauged
+degree-k angular coefficient. -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set
 open scoped ENNReal
 namespace ThermalCrystals.Ground
@@ -23,15 +19,15 @@ has mass at most `A² ε^{2k+3}` on the physical shell `3ε/5 ≤ ‖x‖ ≤ 4�
 theorem oneHole_gauged_annular_test_bound (k : ℕ) (a : Fin (2 * k + 1)) (F : Phys → V)
     (sm : StronglyMeasurable F) (κ : ℝ) {ε A : ℝ} (hε : 0 < ε) (hA : 0 < A)
     (hmass : (∫⁻ x in oneHolePhysShell ε, ‖F x‖ₑ ^ 2) ≤ ENNReal.ofReal (A ^ 2 * ε ^ (2 * k + 3))) :
-    let f := fun X : PartialWaveSpace k => oneHoleResidualAnnularTest k ε X •
+    let f := fun X : MixedSobolev.PartialWaveSpace k => oneHoleResidualAnnularTest k ε X •
       ((Real.exp (κ * ‖X‖) * (‖X‖ ^ k)⁻¹) • angCoeff ⟨k, a⟩ F ‖X‖)
     Integrable f volume ∧
       ‖∫ X, f X‖ ≤ Real.sqrt (∫ X, oneHoleResidualAnnularTest k 1 X ^ 2) *
         (Real.sqrt ((partialWaveArea k).toReal * Real.exp (2 * |κ| * ε)) * A) := by
   intro f
-  let g : PartialWaveSpace k → V := fun X =>
+  let g : MixedSobolev.PartialWaveSpace k → V := fun X =>
     (Real.exp (κ * ‖X‖) * (‖X‖ ^ k)⁻¹) • angCoeff ⟨k, a⟩ F ‖X‖
-  have hsc : Measurable fun X : PartialWaveSpace k => Real.exp (κ * ‖X‖) * (‖X‖ ^ k)⁻¹ := by
+  have hsc : Measurable fun X : MixedSobolev.PartialWaveSpace k => Real.exp (κ * ‖X‖) * (‖X‖ ^ k)⁻¹ := by
     fun_prop
   have hgm : StronglyMeasurable g := hsc.stronglyMeasurable.smul
     ((stronglyMeasurable_angCoeff ⟨k, a⟩ sm).comp_measurable measurable_norm)

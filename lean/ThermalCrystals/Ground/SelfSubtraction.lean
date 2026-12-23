@@ -1,11 +1,13 @@
-import ThermalCrystals.Ground.SmearEnergyField
-import ThermalCrystals.NewtonShellLaw
-import ThermalCrystals.NewtonPoint
-import ThermalCrystals.ThermalGreenLocalInput
-import ThermalCrystals.SharedWardShortPairAssembly
+module
+
+public import ThermalCrystals.Ground.SmearEnergyField
+public import ThermalCrystals.NewtonShellLaw
+public import ThermalCrystals.NewtonPoint
+public import ThermalCrystals.GreenOffPole
+public import ThermalCrystals.ForceBalanceShortForceBound
 
 /-!
-# Signed transport: exact self subtraction (P4)
+# Exact self subtraction
 
 For almost every configuration of `n` electrons on a supercell torus the pair energy of the
 periodic Green function is the smear energy plus the pair sum of the short kernel, up to two
@@ -16,23 +18,22 @@ constants that depend only on `n`:
 * `GreenSplit S G η`: the almost everywhere split `G = S_a + w_a - m` of the Green function,
   with `S_a = symmetricSmearPair S G η`, `w_a = positiveShort S η` and
   `m = shortKernelMass η / |Ω|`.
-* `greenSplit_of_greenSmear`: the split holds on every lattice, for every smear, from the
-  library identity `green_smear_split`.
-* `pairDifference_quasiMeasurePreserving`, `pairEnergy_congr_ae`,
+* `greenSplit_of_greenSmear`: the split holds on every lattice, for every smear.
+* `quasiMeasurePreserving_pair_difference`, `pairEnergy_congr_ae`,
   `aestronglyMeasurable_pairEnergy`: a Haar-null set of displacements is a null set of
   configurations of `n` particles, so pair sums of almost everywhere equal kernels agree almost
   everywhere, and the pair sum of an almost everywhere measurable kernel is almost everywhere
   measurable.
-* `selfSubtraction` (E1).
+* `selfSubtraction`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 namespace Transport
 
@@ -46,44 +47,15 @@ def GreenSplit (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) : Prop :=
 /-- The Green split holds on every lattice and for every smear. -/
 theorem greenSplit_of_greenSmear {a : ℝ} {η : NeutralSmear} (hη : GreenSmear a η.profile)
     {S : Lattice} {G : Cell → ℝ} (hG : IsPeriodicGreen S G) : GreenSplit S G η := by
-  filter_upwards [green_smear_split newtonEnclosedMassLaw euclidean_newton_poisson hη hG,
-    positiveShort_eq_ae S η hη newtonEnclosedMassLaw] with θ hx hy
-  simpa only [symmetricSmearPair_eq_greenPhysicalConvolution S hG η hη, hy] using hx
+  filter_upwards [green_smear_split hη hG,
+    positiveShort_eq_ae S η hη] with θ hx hy
+  simpa only [symmetricSmearPair_eq_greenConvolution S hG η hη, hy] using hx
 
 /-! ### Null sets of displacements and null sets of configurations -/
 
 section Transfer
 
 variable {n : ℕ}
-
-private theorem spinShift_quasiMeasurePreserving (S : Lattice) (a : Cell) :
-    QuasiMeasurePreserving (fun x : Cell × Fin 2 => x.1 - a) (spaceSpinMeasure S) μcell := by
-  have h : MeasurePreserving (fun p : Cell => p + -a) μcell μcell := by
-    unfold μcell
-    exact measurePreserving_add_right _ _
-  have hp : QuasiMeasurePreserving Prod.fst (spaceSpinMeasure S) (cellMeasure S) :=
-    Measure.quasiMeasurePreserving_fst
-  have p : QuasiMeasurePreserving Prod.fst (spaceSpinMeasure S) μcell :=
-    ⟨measurable_fst.aemeasurable,
-      hp.absolutelyContinuous.trans Measure.smul_absolutelyContinuous⟩
-  simpa only [sub_eq_add_neg, Function.comp_def] using h.quasiMeasurePreserving.comp p
-
-/-- The displacement of two distinct particles of a configuration is distributed absolutely
-continuously with respect to the Haar measure of the torus. -/
-theorem pairDifference_quasiMeasurePreserving (S : Lattice) (i j : Fin n) (hne : j ≠ i) :
-    QuasiMeasurePreserving (fun x : Fin n → Cell × Fin 2 => (x i).1 - (x j).1)
-      (fermionConfigMeasure S n) μcell := by
-  cases n with
-  | zero => exact i.elim0
-  | succ m =>
-    obtain ⟨k, rfl⟩ := Fin.exists_succAbove_eq hne
-    let f := fun t : (Cell × Fin 2) × (Fin m → Cell × Fin 2) => t.1.1 - (t.2 k).1
-    have hf : QuasiMeasurePreserving f
-        ((spaceSpinMeasure S).prod (fermionConfigMeasure S m)) μcell :=
-      QuasiMeasurePreserving.prod_of_left (by fun_prop)
-        (ae_of_all _ fun y => spinShift_quasiMeasurePreserving S (y k).1)
-    exact hf.comp (measurePreserving_piFinSuccAbove
-      (fun _ : Fin (m + 1) => spaceSpinMeasure S) i).quasiMeasurePreserving
 
 /-- Pair sums of two kernels that agree almost everywhere agree for almost every
 configuration. -/
@@ -92,7 +64,7 @@ theorem pairEnergy_congr_ae (S : Lattice) (n : ℕ) {G H : Cell → ℝ} (h : G 
   have hp (i j : Fin n) : ∀ᵐ x ∂fermionConfigMeasure S n, j < i →
       G ((x i).1 - (x j).1) = H ((x i).1 - (x j).1) := by
     by_cases hij : j < i
-    · exact ((pairDifference_quasiMeasurePreserving S i j hij.ne).ae_eq_comp h).mono
+    · exact ((quasiMeasurePreserving_pair_difference S i j hij.ne).ae_eq_comp h).mono
         fun x hx _ => hx
     · exact ae_of_all _ fun _ h => (hij h).elim
   filter_upwards [ae_all_iff.2 (fun i => ae_all_iff.2 (hp i))] with x hx
@@ -139,7 +111,7 @@ end Transfer
 
 /-! ### Exact self subtraction -/
 
-/-- **(E1) Exact self subtraction (P4).** For almost every configuration,
+/-- **Exact self subtraction.** For almost every configuration,
 `W_ee(X) = E_η(X) + ∑_{j<i} w_a(y_i - y_j) - (n/2) S_a(0) - m n(n-1)/2`, with
 `m = shortKernelMass η / |Ω|`. The two constants depend on the configuration only through the
 number of particles. -/

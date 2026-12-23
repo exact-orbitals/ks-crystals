@@ -1,14 +1,16 @@
-import ThermalCrystals.LocalGatedSlaterMarginals
-import ThermalCrystals.SlaterPotentialTrace
+module
 
-/-! # The exact mass deficit for the signed interior pair interaction -/
-noncomputable section
+public import ThermalCrystals.SlaterMarginals
+public import ThermalCrystals.SlaterPotentialTrace
+
+/-! The interaction energy of a mixture of determinants for a pair potential `V ≥ -C`. It is at
+most that of the product of the densities plus `C q / 2`, where `q` is the number of electrons. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Finset Set
 namespace ThermalCrystals.CanonicalOccupations
 
-/-- The actual ordered pair density is continuous for the finite mixture.
-Its integrated mass is q(q−1), including at configurations of deficient
-Gram rank. -/
+/-- The pair density of the mixture is continuous, and its integral is `q (q - 1)`. -/
 theorem PauliLaw.ordered_pair_mass {ι : Type} [Fintype ι] [DecidableEq ι] {n : ℕ}
     {s : ι → ℝ} (P : PauliLaw s (n+2)) (S : Lattice) (u : ι → Cell → ℝ)
     (hc : ∀ i, Continuous (u i)) (ho : ∀ I, 0<P.prob I → ∀ i j : I,
@@ -31,7 +33,7 @@ theorem PauliLaw.ordered_pair_mass {ι : Type} [Fintype ι] [DecidableEq ι] {n 
     have hf i : MemLp (f i) 2 μ := (hc _).memLp_of_hasCompactSupport (.of_compactSpace _)
     have orth i j : (∫ θ, f i θ*f j θ ∂μ) = if i=j then 1 else 0 := by simpa [f] using ho I pos (E i) (E j)
     let F := fun x y => ∫ z : Fin n → Cell, boxSlater f (Fin.cons x (Fin.cons y z))^2 ∂Measure.pi (fun _ => μ)
-    have eqn x y : occupiedPair μ u n I x y = N*F x y := by rw [occupiedPair,dif_pos size]; rfl
+    have eqn x y : occupiedPair μ u n I x y = N*F x y := by rw [occupiedPair,dite_eq_left size]; rfl
     have density x y := boxSlater_pair_density_identity μ f hf orth x y
     have cf (i) : Continuous (f i) := hc _
     have cv : Continuous (v I) := by
@@ -46,7 +48,7 @@ theorem PauliLaw.ordered_pair_mass {ι : Type} [Fintype ι] [DecidableEq ι] {n 
     rw [integral_prod _ (cv.integrable_of_hasCompactSupport (.of_compactSpace _))]
     change (∫ x, ∫ y, P.prob I*occupiedPair μ u n I x y ∂μ ∂μ) = _
     simp_rw [eqn,integral_const_mul]
-    rw [show (∫ x, ∫ y, F x y ∂μ ∂μ) = 1 from PhysicalBoundary.slater_two_total μ f hf orth,mul_one]
+    rw [show (∫ x, ∫ y, F x y ∂μ ∂μ) = 1 from Interacting.slater_two_total μ f hf orth,mul_one]
   have b : B = fun z => ∑ I, v I z := rfl
   rw [b]
   refine ⟨continuous_finsetSum univ fun I _ => (hi I).1,?_⟩
@@ -55,9 +57,9 @@ theorem PauliLaw.ordered_pair_mass {ι : Type} [Fintype ι] [DecidableEq ι] {n 
   have one : ∑ I, P.prob I=1 := by simpa [moment] using P.mass
   rw [← sum_mul,one,one_mul]
 
-/-- A lower bound −C for a signed pair kernel costs exactly Cq/2 in
-the upper bound for unordered pairs. Both physical marginal masses are
-computed before using the lower bound. -/
+/-- If the pair density is at most the product of the densities and has integral `q (q - 1)`, and
+`V ≥ -C`, then the interaction energy is at most that of the product of the densities plus `C q /
+2`. -/
 theorem signed_pair_energy {q : ℝ} (S : Lattice) (ρ : Cell → ℝ) (B V : Cell × Cell → ℝ)
     (C : ℝ) (hρ : Continuous ρ) (hB : Continuous B) (mass : (∫ θ, ρ θ ∂cellMeasure S) = q)
     (pairs : (∫ z, B z ∂(cellMeasure S).prod (cellMeasure S)) = q*(q-1))

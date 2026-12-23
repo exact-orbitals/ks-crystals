@@ -1,6 +1,11 @@
-import ThermalCrystals.Ground.TheoremJGainLeavesStatements
+module
 
-noncomputable section
+public import ThermalCrystals.Ground.MixedSobolevIterated
+public import ThermalCrystals.Ground.SobolevTraceMixedTrace
+
+@[expose] public noncomputable section
+/-! # Functions of two variables with mixed Sobolev derivatives as weighted Fourier integrals -/
+
 open MeasureTheory Filter Topology FourierTransform TemperedDistribution
 open scoped SchwartzMap FourierTransform ComplexConjugate ContDiff
 
@@ -13,28 +18,28 @@ section Weighted
 variable {V H : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V] [FiniteDimensional ℝ V]
   [MeasurableSpace V] [BorelSpace V] [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
 
-/-- A distribution whose weighted Fourier transform is a given `L²` row is the native Bessel
-distribution of that row. -/
-theorem ofBesselRow_eq_of_smul (s : ℝ) (f : 𝓢'(V,H)) (g : Lp H 2 (volume : Measure V))
+/-- A distribution whose weighted Fourier transform is the `L²` function `g` is the distribution
+with this weighted Fourier transform. -/
+theorem ofBesselPotential_eq_of_smul (s : ℝ) (f : 𝓢'(V,H)) (g : Lp H 2 (volume : Measure V))
     (h : smulLeftCLM H (fun x : V => (((1 + ‖x‖ ^ 2) ^ (s / 2) : ℝ) : ℂ)) (𝓕 f) =
       (g : 𝓢'(V,H))) :
-    ofBesselRow s g = f := by
+    ofBesselPotential s g = f := by
   have h1 : 𝓕 (besselPotential V H s f) = (g : 𝓢'(V,H)) := by
     rw [fourier_besselPotential_eq_smulLeftCLM_fourier_apply]
     exact h
   have h2 : besselPotential V H s f = ((𝓕⁻ g : Lp H 2 (volume : Measure V)) : 𝓢'(V,H)) := by
     rw [← Lp.fourierInv_toTemperedDistribution_eq, ← h1, fourierInv_fourier_eq]
-  rw [ofBesselRow, ← h2, besselPotential_besselPotential_apply]
+  rw [ofBesselPotential, ← h2, besselPotential_besselPotential_apply]
   simp
 
-/-- The native Bessel distribution of the Fourier transform of a Bessel potential class. -/
-theorem ofBesselRow_fourier (s : ℝ) (f : 𝓢'(V,H)) (b : Lp H 2 (volume : Measure V))
-    (hb : besselPotential V H s f = (b : 𝓢'(V,H))) : ofBesselRow s (𝓕 b) = f := by
-  unfold ofBesselRow
+/-- A distribution with Bessel potential `b` in `L²` has the weighted Fourier transform `𝓕 b`. -/
+theorem ofBesselPotential_fourier (s : ℝ) (f : 𝓢'(V,H)) (b : Lp H 2 (volume : Measure V))
+    (hb : besselPotential V H s f = (b : 𝓢'(V,H))) : ofBesselPotential s (𝓕 b) = f := by
+  unfold ofBesselPotential
   rw [fourierInv_fourier_eq, ← hb, besselPotential_besselPotential_apply]
   simp
 
-/-- Multiplication of an `L²` class by a function of temperate growth, on distributions. -/
+/-- Multiplication of an `L²` function by a function of temperate growth, on distributions. -/
 theorem smulLeftCLM_lp_eq (m : V → ℂ) (hm : m.HasTemperateGrowth) (f g : Lp H 2 (volume : Measure V))
     (h : ⇑g =ᵐ[volume] fun x => m x • f x) :
     smulLeftCLM H m (f : 𝓢'(V,H)) = (g : 𝓢'(V,H)) := by
@@ -48,25 +53,24 @@ theorem smulLeftCLM_lp_eq (m : V → ℂ) (hm : m.HasTemperateGrowth) (f g : Lp 
 
 end Weighted
 
-
-/-- The receiver row of a weighted `L²` class: if the row `v = 𝓕 S` is `(1 + ‖η‖²)` times the
-Fourier transform of `u`, then its continuous receiver value is a version of `u`. -/
-theorem receiverValue_ae_eq_of_weighted (u S : Lp ℂ 2 (volume : Measure Receiver))
-    (h : ⇑(𝓕 S : Lp ℂ 2 (volume : Measure Receiver)) =ᵐ[volume] fun η : Receiver => (((1 + ‖η‖ ^ 2 : ℝ)) : ℂ) • (𝓕 u : Lp ℂ 2 (volume : Measure Receiver)) η) :
-    receiverValue (𝓕 S) =ᵐ[volume] ⇑u := by
-  have htg : (fun η : Receiver => (((1 + ‖η‖ ^ 2 : ℝ)) : ℂ)).HasTemperateGrowth := by
+/-- If the Fourier transform of `S` is `(1 + ‖η‖²)` times that of `u`, then the continuous
+function with weighted Fourier transform `𝓕 S` is equal to `u` almost everywhere. -/
+theorem besselValue_ae_eq_of_weighted (u S : Lp ℂ 2 (volume : Measure Phys))
+    (h : ⇑(𝓕 S : Lp ℂ 2 (volume : Measure Phys)) =ᵐ[volume] fun η : Phys => (((1 + ‖η‖ ^ 2 : ℝ)) : ℂ) • (𝓕 u : Lp ℂ 2 (volume : Measure Phys)) η) :
+    besselValue (𝓕 S) =ᵐ[volume] ⇑u := by
+  have htg : (fun η : Phys => (((1 + ‖η‖ ^ 2 : ℝ)) : ℂ)).HasTemperateGrowth := by
     fun_prop
-  have hB : ofBesselRow 2 (𝓕 S) = (u : 𝓢'(Receiver, ℂ)) := by
-    apply ofBesselRow_eq_of_smul
+  have hB : ofBesselPotential 2 (𝓕 S) = (u : 𝓢'(Phys, ℂ)) := by
+    apply ofBesselPotential_eq_of_smul
     rw [Lp.fourier_toTemperedDistribution_eq]
-    have e : (fun x : Receiver => (((1 + ‖x‖ ^ 2) ^ ((2 : ℝ) / 2) : ℝ) : ℂ)) =
-        fun x : Receiver => (((1 + ‖x‖ ^ 2 : ℝ)) : ℂ) := by
+    have e : (fun x : Phys => (((1 + ‖x‖ ^ 2) ^ ((2 : ℝ) / 2) : ℝ) : ℂ)) =
+        fun x : Phys => (((1 + ‖x‖ ^ 2 : ℝ)) : ℂ) := by
       funext x
       norm_num
     rw [e]
     exact smulLeftCLM_lp_eq _ htg _ _ h
-  have hrep := (receiverValue_represents (𝓕 S)).2
-  have hcont := (receiverValue_represents (𝓕 S)).1
+  have hrep := (besselValue_represents (𝓕 S)).2
+  have hcont := (besselValue_represents (𝓕 S)).1
   refine ae_eq_of_integral_contDiff_smul_eq (hcont.locallyIntegrable)
     ((Lp.memLp u).locallyIntegrable (by norm_num)) ?_
   intro φ hφ hcs
@@ -80,17 +84,16 @@ end ThermalCrystals.Ground.MixedSobolev
 
 namespace ThermalCrystals.Ground
 
-
-
-/-- The weighted combination `(1 - (2π)⁻² Δ_y) J`, built from the `y`-levels `[]`, `[k,k]`. -/
-def jetBessel2 {n : ℕ} (J : List (Fin n) → List (Fin 3) → Euc n × Euc 3 → ℂ) :
+/-- The function `(1 - (2π)⁻² Δ_y) J` and its derivatives. -/
+def secondVariableBessel {n : ℕ} (J : List (Fin n) → List (Fin 3) → Euc n × Euc 3 → ℂ) :
     List (Fin n) → List (Fin 3) → Euc n × Euc 3 → ℂ :=
   fun w v z => J w (v ++ []) z - (1 / (4 * Real.pi ^ 2) : ℝ) •
     (J w (v ++ [0, 0]) z + J w (v ++ [1, 1]) z + J w (v ++ [2, 2]) z)
 
-theorem isMixedSobolevJet_jetBessel2 {n a : ℕ}
+/-- Applying `1 - (2π)⁻² Δ_y` uses the two derivatives in `y`. -/
+theorem isMixedSobolevJet_secondVariableBessel {n a : ℕ}
     {J : List (Fin n) → List (Fin 3) → Euc n × Euc 3 → ℂ} (hJ : IsMixedSobolevJet a 2 J) :
-    IsMixedSobolevJet a 0 (jetBessel2 J) := by
+    IsMixedSobolevJet a 0 (secondVariableBessel J) := by
   have h0 := hJ.shiftY [] 0 (by simp)
   have h1 := hJ.shiftY [0, 0] 0 (by simp)
   have h2 := hJ.shiftY [1, 1] 0 (by simp)
@@ -118,15 +121,17 @@ private theorem pointwise_bound (x y0 y1 y2 : ℂ) :
         pow_le_pow_left₀ (norm_nonneg _) h1 2
     _ ≤ _ := sq_four _ _ _ _ c
 
-theorem mixedJetIntegral_jetBessel2_le {n a : ℕ}
+/-- The norm of `(1 - (2π)⁻² Δ_y) J` is bounded by the norms of `J` and its second derivatives in
+`y`. -/
+theorem mixedJetIntegral_secondVariableBessel_le {n a : ℕ}
     {J : List (Fin n) → List (Fin 3) → Euc n × Euc 3 → ℂ} (hJ : IsMixedSobolevJet a 2 J) :
     ∀ (i : ℕ) (w : List (Fin n)), i + w.length ≤ a →
-      mixedJetIntegral (jetBessel2 J) i 0 w [] ≤
+      mixedJetIntegral (secondVariableBessel J) i 0 w [] ≤
         4 * (mixedJetIntegral J i 0 w [] + (1 / (4 * Real.pi ^ 2)) ^ 2 *
           (mixedJetIntegral J i 0 w [0, 0] + mixedJetIntegral J i 0 w [1, 1] +
             mixedJetIntegral J i 0 w [2, 2]))
   | 0, w, hw => by
-    simp only [mixedJetIntegral, jetBessel2]
+    simp only [mixedJetIntegral, secondVariableBessel]
     have hi : ∀ v : List (Fin 3), v.length ≤ 2 →
         Integrable (fun z => ‖J w v z‖ ^ 2) (volume : Measure (Euc n × Euc 3)) := fun v hv =>
       (hJ.memLp w v (by simpa using hw) hv).integrable_norm_pow (by norm_num)
@@ -147,7 +152,7 @@ theorem mixedJetIntegral_jetBessel2_le {n a : ℕ}
     have hlhs : Integrable (fun z => ‖J w ([] ++ []) z - (1 / (4 * Real.pi ^ 2) : ℝ) •
         (J w ([] ++ [0, 0]) z + J w ([] ++ [1, 1]) z + J w ([] ++ [2, 2]) z)‖ ^ 2)
         (volume : Measure (Euc n × Euc 3)) := by
-      have := (isMixedSobolevJet_jetBessel2 hJ).memLp w [] (by simpa using hw) (by simp)
+      have := (isMixedSobolevJet_secondVariableBessel hJ).memLp w [] (by simpa using hw) (by simp)
       exact this.integrable_norm_pow (by norm_num)
     calc _ ≤ ∫ z, 4 * (‖J w [] z‖ ^ 2 + (1 / (4 * Real.pi ^ 2)) ^ 2 *
           (‖J w [0, 0] z‖ ^ 2 + ‖J w [1, 1] z‖ ^ 2 + ‖J w [2, 2] z‖ ^ 2)) :=
@@ -157,7 +162,7 @@ theorem mixedJetIntegral_jetBessel2_le {n a : ℕ}
           integral_add h0 h1]
   | i + 1, w, hw => by
     simp only [mixedJetIntegral]
-    have IH := fun j : Fin n => mixedJetIntegral_jetBessel2_le hJ i (j :: w)
+    have IH := fun j : Fin n => mixedJetIntegral_secondVariableBessel_le hJ i (j :: w)
       (by simp only [List.length_cons]; omega)
     calc _ ≤ ∑ j, 4 * (mixedJetIntegral J i 0 (j :: w) [] + (1 / (4 * Real.pi ^ 2)) ^ 2 *
           (mixedJetIntegral J i 0 (j :: w) [0, 0] + mixedJetIntegral J i 0 (j :: w) [1, 1] +
@@ -165,6 +170,7 @@ theorem mixedJetIntegral_jetBessel2_le {n a : ℕ}
       _ = _ := by
         simp only [← Finset.mul_sum, Finset.sum_add_distrib]
 
+/-- The three pure second derivatives in `y` are among all the second derivatives. -/
 theorem mixedJetIntegral_diag_le {n : ℕ} (J : List (Fin n) → List (Fin 3) → Euc n × Euc 3 → ℂ)
     (i : ℕ) (w : List (Fin n)) :
     mixedJetIntegral J i 0 w [0, 0] + mixedJetIntegral J i 0 w [1, 1] +
@@ -183,31 +189,31 @@ end ThermalCrystals.Ground
 namespace ThermalCrystals.Ground
 open MixedSobolev
 
-/-- The y-Fourier transform on receiver rows as a real-linear map. -/
-def yFourierCLM : ReceiverRow →L[ℝ] ReceiverRow :=
-  ((Lp.fourierTransformₗᵢ Receiver ℂ).toContinuousLinearEquiv.toContinuousLinearMap).restrictScalars ℝ
+/-- The Fourier transform in `y` as a real-linear map. -/
+def secondVariableFourier : SecondVariableL2 →L[ℝ] SecondVariableL2 :=
+  ((Lp.fourierTransformₗᵢ Phys ℂ).toContinuousLinearEquiv.toContinuousLinearMap).restrictScalars ℝ
 
-theorem yFourierCLM_apply (u : ReceiverRow) : yFourierCLM u = 𝓕 u := rfl
+theorem secondVariableFourier_apply (u : SecondVariableL2) : secondVariableFourier u = 𝓕 u := rfl
 
-theorem norm_yFourierCLM_le : ‖yFourierCLM‖ ≤ 1 := by
+theorem norm_secondVariableFourier_le : ‖secondVariableFourier‖ ≤ 1 := by
   refine ContinuousLinearMap.opNorm_le_bound _ zero_le_one fun u => ?_
-  rw [yFourierCLM_apply, one_mul]
+  rw [secondVariableFourier_apply, one_mul]
   exact (Lp.norm_fourier_eq u).le
 
-theorem norm_sq_receiver (η : Receiver) : ‖η‖ ^ 2 = η 0 ^ 2 + η 1 ^ 2 + η 2 ^ 2 := by
+theorem norm_sq_eq_integral (η : Phys) : ‖η‖ ^ 2 = η 0 ^ 2 + η 1 ^ 2 + η 2 ^ 2 := by
   rw [EuclideanSpace.norm_sq_eq, Fin.sum_univ_three]
   simp [sq_abs]
 
-/-- For almost every `X`, the `y`-Fourier transform of the slice of the combined jet is
-`(1 + ‖η‖²)` times the Fourier transform of the trace. -/
+/-- For almost every `X` the Fourier transform in `y` of `(1 - (2π)⁻² Δ_y) J` at `X` is `(1 +
+‖η‖²)` times that of `J` at `X`. -/
 theorem fourier_slice_weighted {d : ℕ}
     {J : List (Fin (2 * d + 3)) → List (Fin 3) → Euc (2 * d + 3) × Euc 3 → ℂ}
     (hJ : IsMixedSobolevJet (d + 3) 2 J) :
     ∀ᵐ X ∂(volume : Measure (Euc (2 * d + 3))),
-      ⇑(𝓕 (mixedSlice (jetBessel2 J [] []) X) : ReceiverRow) =ᵐ[(volume : Measure Receiver)]
-        fun η : Receiver => (((1 + ‖η‖ ^ 2 : ℝ)) : ℂ) • (𝓕 (mixedTrace J [] X) : ReceiverRow) η := by
+      ⇑(𝓕 (mixedSlice (secondVariableBessel J [] []) X) : SecondVariableL2) =ᵐ[(volume : Measure Phys)]
+        fun η : Phys => (((1 + ‖η‖ ^ 2 : ℝ)) : ℂ) • (𝓕 (mixedTrace J [] X) : SecondVariableL2) η := by
   have hna : 2 * d + 3 < 2 * (d + 3) := by omega
-  have hJ' := isMixedSobolevJet_jetBessel2 hJ
+  have hJ' := isMixedSobolevJet_secondVariableBessel hJ
   have e0 := mixedTrace_ae_eq_mixedSlice hna hJ (v := []) (by simp)
   have e1 := mixedTrace_ae_eq_mixedSlice hna hJ (v := [0, 0]) (by simp)
   have e2 := mixedTrace_ae_eq_mixedSlice hna hJ (v := [1, 1]) (by simp)
@@ -219,7 +225,7 @@ theorem fourier_slice_weighted {d : ℕ}
   have mS := ae_memLp_mixedSlice (hJ'.memLp [] [] (Nat.zero_le _) (by simp))
   filter_upwards [e0, e1, e2, e3, m0, m1, m2, m3, mS] with X h0 h1 h2 h3 n0 n1 n2 n3 nS
   have hjet := mixedTrace_isHilbertSobolevJet hna hJ X
-  have hS : mixedSlice (jetBessel2 J [] []) X = mixedTrace J [] X - (1 / (4 * Real.pi ^ 2) : ℝ) •
+  have hS : mixedSlice (secondVariableBessel J [] []) X = mixedTrace J [] X - (1 / (4 * Real.pi ^ 2) : ℝ) •
       (mixedTrace J [0, 0] X + mixedTrace J [1, 1] X + mixedTrace J [2, 2] X) := by
     rw [h0, h1, h2, h3]
     refine Lp.ext ?_
@@ -232,10 +238,10 @@ theorem fourier_slice_weighted {d : ℕ}
       Lp.coeFn_add (mixedSlice (J [] [0, 0]) X) (mixedSlice (J [] [1, 1]) X),
       coeFn_mixedSlice n0, coeFn_mixedSlice n1, coeFn_mixedSlice n2, coeFn_mixedSlice n3]
       with y a b c d e f g h i
-    simp only [jetBessel2, List.nil_append] at a
+    simp only [secondVariableBessel, List.nil_append] at a
     simp only [a, b, c, d, e, f, g, h, i, Pi.sub_apply, Pi.smul_apply, Pi.add_apply]
   have hw : ∀ w : List (Fin 3), w.length ≤ 2 →
-      ⇑(l2Fourier (⇑(mixedTrace J w X))) =ᵐ[(volume : Measure Receiver)] fun η : Receiver =>
+      ⇑(l2Fourier (⇑(mixedTrace J w X))) =ᵐ[(volume : Measure Phys)] fun η : Phys =>
         (w.map fun i => (2 * Real.pi * Complex.I * (η i : ℂ))).prod •
           l2Fourier (⇑(mixedTrace J [] X)) η := fun w hw =>
     jet_fourier_word (fun v => ⇑(mixedTrace J v X)) hjet w hw
@@ -246,25 +252,25 @@ theorem fourier_slice_weighted {d : ℕ}
   have w3 := hw [2, 2] (by simp)
   rw [hl] at w1 w2 w3
   simp only [hl] at w1 w2 w3
-  rw [hS, ← yFourierCLM_apply, map_sub, map_smul, map_add, map_add]
-  filter_upwards [Lp.coeFn_sub (yFourierCLM (mixedTrace J [] X))
-      ((1 / (4 * Real.pi ^ 2) : ℝ) • (yFourierCLM (mixedTrace J [0, 0] X) +
-        yFourierCLM (mixedTrace J [1, 1] X) + yFourierCLM (mixedTrace J [2, 2] X))),
-    Lp.coeFn_smul (1 / (4 * Real.pi ^ 2) : ℝ) (yFourierCLM (mixedTrace J [0, 0] X) +
-        yFourierCLM (mixedTrace J [1, 1] X) + yFourierCLM (mixedTrace J [2, 2] X)),
-    Lp.coeFn_add (yFourierCLM (mixedTrace J [0, 0] X) + yFourierCLM (mixedTrace J [1, 1] X))
-      (yFourierCLM (mixedTrace J [2, 2] X)),
-    Lp.coeFn_add (yFourierCLM (mixedTrace J [0, 0] X)) (yFourierCLM (mixedTrace J [1, 1] X)),
+  rw [hS, ← secondVariableFourier_apply, map_sub, map_smul, map_add, map_add]
+  filter_upwards [Lp.coeFn_sub (secondVariableFourier (mixedTrace J [] X))
+      ((1 / (4 * Real.pi ^ 2) : ℝ) • (secondVariableFourier (mixedTrace J [0, 0] X) +
+        secondVariableFourier (mixedTrace J [1, 1] X) + secondVariableFourier (mixedTrace J [2, 2] X))),
+    Lp.coeFn_smul (1 / (4 * Real.pi ^ 2) : ℝ) (secondVariableFourier (mixedTrace J [0, 0] X) +
+        secondVariableFourier (mixedTrace J [1, 1] X) + secondVariableFourier (mixedTrace J [2, 2] X)),
+    Lp.coeFn_add (secondVariableFourier (mixedTrace J [0, 0] X) + secondVariableFourier (mixedTrace J [1, 1] X))
+      (secondVariableFourier (mixedTrace J [2, 2] X)),
+    Lp.coeFn_add (secondVariableFourier (mixedTrace J [0, 0] X)) (secondVariableFourier (mixedTrace J [1, 1] X)),
     w1, w2, w3] with η a b c d e f g
-  simp only [yFourierCLM_apply] at a b c d e f g ⊢
+  simp only [secondVariableFourier_apply] at a b c d e f g ⊢
   simp only [a, b, c, d, Pi.sub_apply, Pi.smul_apply, Pi.add_apply, e, f, g, List.map_cons,
     List.map_nil, List.prod_cons, List.prod_nil]
-  rw [norm_sq_receiver]
+  rw [norm_sq_eq_integral]
   simp only [Complex.real_smul, smul_eq_mul]
   push_cast
   have hpi : (Real.pi : ℂ) ≠ 0 := by exact_mod_cast Real.pi_ne_zero
   have hI : Complex.I ^ 2 = -1 := Complex.I_sq
-  generalize (⇑(𝓕 (mixedTrace J [] X) : ReceiverRow) η : ℂ) = v
+  generalize (⇑(𝓕 (mixedTrace J [] X) : SecondVariableL2) η : ℂ) = v
   field_simp
   linear_combination (-4 * ((η.ofLp 0 : ℂ) ^ 2 + (η.ofLp 1 : ℂ) ^ 2 + (η.ofLp 2 : ℂ) ^ 2) * v) * hI
 
@@ -297,13 +303,13 @@ private theorem memLp_simpleFunc_eval {X Y : Type*} [MeasurableSpace X] [Measura
     _ = ∫⁻ x, ‖f x‖ₑ ^ 2 ∂μ := by simp only [hcurry]
     _ < ⊤ := (memLp_two_iff_lintegral hf.aestronglyMeasurable).1 hf
 
-private def simpleLift {d : ℕ} (f : Lp.simpleFunc ReceiverRow 2 (volume : Measure (Tag d))) :
-    Row d :=
+private def simpleLift {d : ℕ} (f : Lp.simpleFunc SecondVariableL2 2 (volume : Measure (PartialWaveSpace d))) :
+    WeightedFourier d :=
   (memLp_simpleFunc_eval (Lp.simpleFunc.toSimpleFunc f) (Lp.simpleFunc.memLp f)).toLp _
 
 private theorem tagRow_simpleLift {d : ℕ}
-    (f : Lp.simpleFunc ReceiverRow 2 (volume : Measure (Tag d))) :
-    tagRow (simpleLift f) = (f : Lp ReceiverRow 2 (volume : Measure (Tag d))) := by
+    (f : Lp.simpleFunc SecondVariableL2 2 (volume : Measure (PartialWaveSpace d))) :
+    tagRow (simpleLift f) = (f : Lp SecondVariableL2 2 (volume : Measure (PartialWaveSpace d))) := by
   apply Lp.ext
   filter_upwards [tagRow_slice (simpleLift f),
     Measure.ae_ae_of_ae_prod
@@ -314,11 +320,11 @@ private theorem tagRow_simpleLift {d : ℕ}
   rw [ht]
   unfold simpleLift
   rw [hr]
-  change (Lp.simpleFunc.toSimpleFunc f) ξ η = (f : Lp ReceiverRow 2 volume) ξ η
+  change (Lp.simpleFunc.toSimpleFunc f) ξ η = (f : Lp SecondVariableL2 2 volume) ξ η
   rw [hf]
 
 private def tagRowIsometry (d : ℕ) :
-    Row d →ₗᵢ[ℂ] Lp ReceiverRow 2 (volume : Measure (Tag d)) where
+    WeightedFourier d →ₗᵢ[ℂ] Lp SecondVariableL2 2 (volume : Measure (PartialWaveSpace d)) where
   toFun := tagRow
   map_add' f g := by
     change tagRow (f + g) = tagRow f + tagRow g
@@ -330,7 +336,6 @@ private def tagRowIsometry (d : ℕ) :
     change tagRow (f + g) ξ = tagRow f ξ + tagRow g ξ
     apply Lp.ext
     filter_upwards [hfg, hf, hg, hadd, Lp.coeFn_add (tagRow f ξ) (tagRow g ξ)] with η h1 h2 h3 h4 h5
-    change tagRow (f + g) ξ η = (tagRow f ξ + tagRow g ξ) η
     simp only [h1, h4, h5, Pi.add_apply, h2, h3]
   map_smul' c f := by
     change tagRow (c • f) = c • tagRow f
@@ -342,36 +347,37 @@ private def tagRowIsometry (d : ℕ) :
     change tagRow (c • f) ξ = c • tagRow f ξ
     apply Lp.ext
     filter_upwards [hcf, hf, hsmul, Lp.coeFn_smul c (tagRow f ξ)] with η h1 h2 h3 h4
-    change tagRow (c • f) ξ η = (c • tagRow f ξ) η
     simp only [h1, h2, h3, h4, Pi.smul_apply]
   norm_map' := norm_tagRow
 
+/-- Every square integrable function with values in `L²` of the second variable comes from a
+function of both variables. -/
 theorem tagRow_surjective (d : ℕ) : Function.Surjective (tagRow (d := d)) := by
   have hclosed : IsClosed (Set.range (tagRow (d := d))) :=
     (tagRowIsometry d).isometry.isClosedEmbedding.isClosed_range
   intro b
-  exact (Lp.simpleFunc.denseRange (E := ReceiverRow) (μ := (volume : Measure (Tag d)))
+  exact (Lp.simpleFunc.denseRange (E := SecondVariableL2) (μ := (volume : Measure (PartialWaveSpace d)))
     (p := 2) (by norm_num)).induction_on b hclosed fun f => ⟨simpleLift f, tagRow_simpleLift f⟩
 
-
 set_option maxHeartbeats 1000000 in
-/-- The `X`-jet of the `y`-Fourier rows of the combined jet, its Bessel row and its norm bound. -/
-theorem xjet_row {d : ℕ} {J : List (Fin (2 * d + 3)) → List (Fin 3) → Euc (2 * d + 3) × Euc 3 → ℂ}
+/-- The Fourier transform in `y` of `(1 - (2π)⁻² Δ_y) J`, as a function of `X` with values in
+`L²`, has a Bessel potential in `L²`, bounded by the norm of `J`. -/
+theorem bessel_of_mixedJet {d : ℕ} {J : List (Fin (2 * d + 3)) → List (Fin 3) → Euc (2 * d + 3) × Euc 3 → ℂ}
     (hJ : IsMixedSobolevJet (d + 3) 2 J) :
-    ∃ b : Lp ReceiverRow 2 (volume : Measure (Euc (2 * d + 3))),
-      besselPotential (Euc (2 * d + 3)) ReceiverRow (((d + 3 : ℕ) : ℝ))
-        (l2Distribution (fun X => (𝓕 (mixedSlice (jetBessel2 J [] []) X) : ReceiverRow))) =
-          (b : 𝓢'(Euc (2 * d + 3), ReceiverRow)) ∧
-      MemLp (fun X => (𝓕 (mixedSlice (jetBessel2 J [] []) X) : ReceiverRow)) 2
+    ∃ b : Lp SecondVariableL2 2 (volume : Measure (Euc (2 * d + 3))),
+      besselPotential (Euc (2 * d + 3)) SecondVariableL2 (((d + 3 : ℕ) : ℝ))
+        (l2Distribution (fun X => (𝓕 (mixedSlice (secondVariableBessel J [] []) X) : SecondVariableL2))) =
+          (b : 𝓢'(Euc (2 * d + 3), SecondVariableL2)) ∧
+      MemLp (fun X => (𝓕 (mixedSlice (secondVariableBessel J [] []) X) : SecondVariableL2)) 2
         (volume : Measure (Euc (2 * d + 3))) ∧
       ‖b‖ ^ 2 ≤ 2 ^ (d + 3) * (((d + 3 : ℕ) : ℝ) + 1) * 8 * mixedJetNormSq J (d + 3) 2 := by
-  have hJ' := isMixedSobolevJet_jetBessel2 hJ
-  obtain ⟨hcur, hcurN⟩ := mixed_curry (jetBessel2 J) hJ' [] (le_refl _)
-  let Φ : List (Fin (2 * d + 3)) → Euc (2 * d + 3) → ReceiverRow := fun w X =>
-    yFourierCLM (mixedSlice (jetBessel2 J w []) X)
+  have hJ' := isMixedSobolevJet_secondVariableBessel hJ
+  obtain ⟨hcur, hcurN⟩ := mixed_curry (secondVariableBessel J) hJ' [] (le_refl _)
+  let Φ : List (Fin (2 * d + 3)) → Euc (2 * d + 3) → SecondVariableL2 := fun w X =>
+    secondVariableFourier (mixedSlice (secondVariableBessel J w []) X)
   have hΦ : IsHilbertSobolevJet (d + 3) Φ :=
-    (jet_map_clm yFourierCLM _ hcur).1
-  have hΦn := (jet_map_clm yFourierCLM _ hcur).2
+    (jet_map_clm secondVariableFourier _ hcur).1
+  have hΦn := (jet_map_clm secondVariableFourier _ hcur).2
   obtain ⟨b, hb, hbn⟩ := jet_memSobolev Φ hΦ
   -- the norm bound
   set N := mixedJetNormSq J (d + 3) 2 with hN
@@ -387,23 +393,23 @@ theorem xjet_row {d : ℕ} {J : List (Fin (2 * d + 3)) → List (Fin 3) → Euc 
     intro k hk
     have h1 := hΦn k hk
     have h2 := hcurN k hk
-    have h3 := mixedJetIntegral_jetBessel2_le hJ k [] (by simpa using hk)
+    have h3 := mixedJetIntegral_secondVariableBessel_le hJ k [] (by simpa using hk)
     have h4 := mixedJetIntegral_diag_le J k []
     have h5 := mixedJetIntegral_le_mixedJetNormSq J (a := d + 3) (b := 2) (i := k) (l := 0) hk
       (by norm_num)
     have h6 := mixedJetIntegral_le_mixedJetNormSq J (a := d + 3) (b := 2) (i := k) (l := 2) hk
       le_rfl
-    have hT : ‖yFourierCLM‖ ^ 2 ≤ 1 := by
-      have := norm_yFourierCLM_le
-      have h0 := norm_nonneg yFourierCLM
+    have hT : ‖secondVariableFourier‖ ^ 2 ≤ 1 := by
+      have := norm_secondVariableFourier_le
+      have h0 := norm_nonneg secondVariableFourier
       nlinarith
-    have hh0 := hardyJetIntegral_nonneg (fun w => mixedSlice (jetBessel2 J w [])) k []
+    have hh0 := hardyJetIntegral_nonneg (fun w => mixedSlice (secondVariableBessel J w [])) k []
     have hz := mixedJetIntegral_nonneg J k 0 [] []
-    calc hardyJetIntegral Φ k [] ≤ ‖yFourierCLM‖ ^ 2 * hardyJetIntegral
-          (fun w => mixedSlice (jetBessel2 J w [])) k [] := h1
-      _ ≤ 1 * hardyJetIntegral (fun w => mixedSlice (jetBessel2 J w [])) k [] :=
+    calc hardyJetIntegral Φ k [] ≤ ‖secondVariableFourier‖ ^ 2 * hardyJetIntegral
+          (fun w => mixedSlice (secondVariableBessel J w [])) k [] := h1
+      _ ≤ 1 * hardyJetIntegral (fun w => mixedSlice (secondVariableBessel J w [])) k [] :=
           mul_le_mul_of_nonneg_right hT hh0
-      _ = mixedJetIntegral (jetBessel2 J) k 0 [] [] := by rw [one_mul, h2]
+      _ = mixedJetIntegral (secondVariableBessel J) k 0 [] [] := by rw [one_mul, h2]
       _ ≤ 4 * (mixedJetIntegral J k 0 [] [] + (1 / (4 * Real.pi ^ 2)) ^ 2 *
           (mixedJetIntegral J k 0 [] [0, 0] + mixedJetIntegral J k 0 [] [1, 1] +
             mixedJetIntegral J k 0 [] [2, 2])) := h3
@@ -440,14 +446,16 @@ theorem xjet_row {d : ℕ} {J : List (Fin (2 * d + 3)) → List (Fin 3) → Euc 
           ring
   exact ⟨b, hb, hΦ.memLp [] (by simp), hbound⟩
 
-theorem tagProfile_ae_eq {d : ℕ} (g : Row d) (Φ0 : Euc (2 * d + 3) → ReceiverRow)
+/-- A function whose Bessel potential in `X` has the Fourier transform `g` is equal almost
+everywhere to the continuous function given by `g`. -/
+theorem tagProfile_ae_eq {d : ℕ} (g : WeightedFourier d) (Φ0 : Euc (2 * d + 3) → SecondVariableL2)
     (hΦm : MemLp Φ0 2 (volume : Measure (Euc (2 * d + 3))))
-    (hA : ofBesselRow ((d : ℝ) + 3) (tagRow g) = l2Distribution Φ0) :
+    (hA : ofBesselPotential ((d : ℝ) + 3) (tagRow g) = l2Distribution Φ0) :
     Φ0 =ᵐ[(volume : Measure (Euc (2 * d + 3)))] tagProfile g := by
-  have hrep := (tagProfile_critical g).2.2
+  have hrep := (tagProfile_critical g).2
   rw [hA] at hrep
   refine ae_eq_of_integral_contDiff_smul_eq (hΦm.locallyIntegrable (by norm_num))
-    (((tagProfile_critical g).2.1).locallyIntegrable) ?_
+    (((tagProfile_critical g).1).locallyIntegrable) ?_
   intro φ hφ hcs
   have hcomp : HasCompactSupport (Complex.ofRealCLM ∘ φ) := hcs.comp_left rfl
   have hc : ContDiff ℝ ∞ (Complex.ofRealCLM ∘ φ) := by fun_prop
@@ -458,56 +466,67 @@ theorem tagProfile_ae_eq {d : ℕ} (g : Row d) (Φ0 : Euc (2 * d + 3) → Receiv
   simp only [Function.comp_apply, Complex.ofRealCLM_apply, Complex.coe_smul] at h1'
   exact h1'
 
-theorem besselRow_tag {d : ℕ} (Φ0 : Euc (2 * d + 3) → ReceiverRow)
-    (b : Lp ReceiverRow 2 (volume : Measure (Euc (2 * d + 3)))) (g : Row d)
+/-- The weighted Fourier transform in `X` from the Bessel potential. -/
+theorem besselPotential_tagRow {d : ℕ} (Φ0 : Euc (2 * d + 3) → SecondVariableL2)
+    (b : Lp SecondVariableL2 2 (volume : Measure (Euc (2 * d + 3)))) (g : WeightedFourier d)
     (hg : tagRow g = 𝓕 b)
-    (hb : besselPotential (Euc (2 * d + 3)) ReceiverRow (((d + 3 : ℕ) : ℝ)) (l2Distribution Φ0) =
-      (b : 𝓢'(Euc (2 * d + 3), ReceiverRow))) :
-    ofBesselRow ((d : ℝ) + 3) (tagRow g) = l2Distribution Φ0 := by
+    (hb : besselPotential (Euc (2 * d + 3)) SecondVariableL2 (((d + 3 : ℕ) : ℝ)) (l2Distribution Φ0) =
+      (b : 𝓢'(Euc (2 * d + 3), SecondVariableL2))) :
+    ofBesselPotential ((d : ℝ) + 3) (tagRow g) = l2Distribution Φ0 := by
   have hs : (d : ℝ) + 3 = ((d + 3 : ℕ) : ℝ) := by push_cast; ring
   rw [hg, hs]
-  exact ofBesselRow_fourier _ _ b hb
+  exact ofBesselPotential_fourier _ _ b hb
 
+/-- The continuous representative of `g` is equal to `J` almost everywhere. -/
 theorem representative_ae_eq {d : ℕ}
     {J : List (Fin (2 * d + 3)) → List (Fin 3) → Euc (2 * d + 3) × Euc 3 → ℂ}
-    (hJ : IsMixedSobolevJet (d + 3) 2 J) (g : Row d)
-    (hB : (fun X => (𝓕 (mixedSlice (jetBessel2 J [] []) X) : ReceiverRow)) =ᵐ[(volume : Measure (Euc (2 * d + 3)))]
+    (hJ : IsMixedSobolevJet (d + 3) 2 J) (g : WeightedFourier d)
+    (hB : (fun X => (𝓕 (mixedSlice (secondVariableBessel J [] []) X) : SecondVariableL2)) =ᵐ[(volume : Measure (Euc (2 * d + 3)))]
       tagProfile g) :
-    (fun z : Chart d => representative g z) =ᵐ[(volume : Measure (Chart d))]
+    (fun z : PairSpace d => representative g z) =ᵐ[(volume : Measure (PairSpace d))]
       fun z => J [] [] (z.1, z.2) := by
   have hna : 2 * d + 3 < 2 * (d + 3) := by omega
   have hC := fourier_slice_weighted hJ
   have e0 := mixedTrace_ae_eq_mixedSlice hna hJ (v := []) (by simp)
   have m0 := ae_memLp_mixedSlice (hJ.memLp [] [] (Nat.zero_le _) (by simp))
-  have hD : ∀ᵐ X ∂(volume : Measure (Euc (2 * d + 3))), ∀ᵐ y ∂(volume : Measure Receiver),
+  have hD : ∀ᵐ X ∂(volume : Measure (Euc (2 * d + 3))), ∀ᵐ y ∂(volume : Measure Phys),
       representative g (X, y) = J [] [] (X, y) := by
     filter_upwards [hB, hC, e0, m0] with X h1 h2 h3 h4
-    have h5 := receiverValue_ae_eq_of_weighted (mixedTrace J [] X)
-      (mixedSlice (jetBessel2 J [] []) X) h2
-    have h6 : (tagProfile g X) = 𝓕 (mixedSlice (jetBessel2 J [] []) X) := h1.symm
+    have h5 := besselValue_ae_eq_of_weighted (mixedTrace J [] X)
+      (mixedSlice (secondVariableBessel J [] []) X) h2
+    have h6 : (tagProfile g X) = 𝓕 (mixedSlice (secondVariableBessel J [] []) X) := h1.symm
     filter_upwards [h5, coeFn_mixedSlice h4] with y k1 k2
-    rw [representative_eq_receiverValue, h6, k1, h3, k2]
+    rw [representative_eq_besselValue, h6, k1, h3, k2]
   obtain ⟨g', hgm, hJg⟩ := (hJ.memLp [] [] (Nat.zero_le _) (by simp)).aestronglyMeasurable
-  have hmeas : MeasurableSet {z : Chart d | representative g z = g' z} :=
+  have hmeas : MeasurableSet {z : PairSpace d | representative g z = g' z} :=
     (representative_continuous g).stronglyMeasurable.measurableSet_eq_fun hgm
-  have hJg' : ∀ᵐ z ∂((volume : Measure (Euc (2 * d + 3))).prod (volume : Measure Receiver)),
+  have hJg' : ∀ᵐ z ∂((volume : Measure (Euc (2 * d + 3))).prod (volume : Measure Phys)),
       J [] [] z = g' z := hJg
-  have hprod : ∀ᵐ z ∂((volume : Measure (Euc (2 * d + 3))).prod (volume : Measure Receiver)),
+  have hprod : ∀ᵐ z ∂((volume : Measure (Euc (2 * d + 3))).prod (volume : Measure Phys)),
       representative g z = g' z := by
     refine (Measure.ae_prod_iff_ae_ae hmeas).2 ?_
     filter_upwards [hD, Measure.ae_ae_of_ae_prod hJg'] with X h1 h2
     filter_upwards [h1, h2] with y k1 k2
     rw [k1, k2]
-  have hprod' : (fun z : Chart d => representative g z)
-      =ᵐ[(volume : Measure (Chart d))] g' := hprod
+  have hprod' : (fun z : PairSpace d => representative g z)
+      =ᵐ[(volume : Measure (PairSpace d))] g' := hprod
   exact hprod'.trans hJg.symm
 
-/-- (L1) Mixed jets are rows. -/
-theorem mixed_jet_row : mixed_jet_row_statement := by
+/-- **Mixed Sobolev functions as weighted Fourier integrals.** For every `d` there is `C ≥ 0` such
+that every scalar function `J` on `ℝ^{2d+3} × ℝ³` with `d + 3` derivatives in the first and two in
+the second variable is the weighted Fourier integral of some `g` in `L²` with `‖g‖² ≤ C ‖J‖²`, and
+the integral is the point value of `J` at every point. -/
+theorem mixedJet_eq_fourierIntegral :
+  ∀ d : ℕ, ∃ C : ℝ, 0 ≤ C ∧
+      ∀ J : List (Fin (2*d+3)) → List (Fin 3) →
+          EuclideanSpace ℝ (Fin (2*d+3)) × EuclideanSpace ℝ (Fin 3) → ℂ,
+        IsMixedSobolevJet (d + 3) 2 J →
+          ∃ g : MixedSobolev.WeightedFourier d, ‖g‖ ^ 2 ≤ C * mixedJetNormSq J (d + 3) 2 ∧
+            ∀ z : MixedSobolev.PairSpace d, MixedSobolev.representative g z = mixedPointValue J z.1 z.2 := by
   intro d
   refine ⟨2 ^ (d + 3) * (((d + 3 : ℕ) : ℝ) + 1) * 8, by positivity, ?_⟩
   intro J hJ
-  obtain ⟨b, hb, hΦm, hbound⟩ := xjet_row hJ
+  obtain ⟨b, hb, hΦm, hbound⟩ := bessel_of_mixedJet hJ
   obtain ⟨g, hg⟩ := tagRow_surjective d (𝓕 b)
   refine ⟨g, ?_, ?_⟩
   · have : ‖g‖ = ‖b‖ := by rw [← norm_tagRow, hg, Lp.norm_fourier_eq]
@@ -515,14 +534,14 @@ theorem mixed_jet_row : mixed_jet_row_statement := by
     exact hbound
   · have hna : 2 * d + 3 < 2 * (d + 3) := by omega
     have hmb : 3 < 2 * 2 := by norm_num
-    have hA := besselRow_tag _ b g hg hb
+    have hA := besselPotential_tagRow _ b g hg hb
     have hB := tagProfile_ae_eq g _ hΦm hA
     have hae := representative_ae_eq hJ g hB
     obtain ⟨C, -, hP⟩ := mixed_pointValue (2 * d + 3) 3 (d + 3) 2 hna hmb
     obtain ⟨hcont, hpae, -⟩ := hP ℂ J hJ
     intro z
-    have heq : (fun z : Chart d => representative g z) = fun z => mixedPointValue J z.1 z.2 := by
-      refine (Continuous.ae_eq_iff_eq (volume : Measure (Chart d))
+    have heq : (fun z : PairSpace d => representative g z) = fun z => mixedPointValue J z.1 z.2 := by
+      refine (Continuous.ae_eq_iff_eq (volume : Measure (PairSpace d))
         (representative_continuous g) hcont).1 ?_
       exact hae.trans hpae.symm
     exact congrFun heq z

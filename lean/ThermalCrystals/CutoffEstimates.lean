@@ -1,22 +1,27 @@
-import ThermalCrystals.CutoffCalculus
-import ThermalCrystals.CoulombMultipliers
+module
 
-/-! # L² estimates for smooth cutoffs and their test pairings -/
+public import ThermalCrystals.CutoffCalculus
+public import ThermalCrystals.CoulombMultipliers
+
+/-! `L²` bounds for products with cutoff functions, and the weak equation `(-Δ/2 + v) f = G` on an
+open set. For a Coulomb potential, the product of a solution with a cutoff function is in `H¹`. -/
+
 open MeasureTheory Filter Topology Set InnerProductSpace
 open scoped ContDiff ENNReal InnerProductSpace Laplacian
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.AdjointCoulomb
-open RealAnalysis.C2WeakGradient
+open RealAnalysis.WeakGradient
 set_option maxHeartbeats 1000000
 
-/-- Local integrability suffices for pairing with any continuous compact scalar test. -/
+/-- The product of a locally integrable function with a continuous function of compact support is
+integrable. -/
 theorem integrable_mul_test {f ψ : Phys → ℝ} (hf : LocallyIntegrable f volume)
     (hψ : Continuous ψ) (hc : HasCompactSupport ψ) :
     Integrable (fun x => f x * ψ x) volume := by
   simpa only [smul_eq_mul, mul_comm] using
     hf.integrable_smul_left_of_hasCompactSupport hψ hc
 
-/-- A bounded smooth scalar multiplier has its expected actual L² bound. -/
+/-- Multiplication by a continuous function bounded by `C` has norm at most `C` on `L²`. -/
 theorem l2_cutoff {χ f : Phys → ℝ} (hf : MemLp f 2 volume) (hχ : Continuous χ)
     {C : ℝ} (hC : 0 ≤ C) (hb : ∀ x, |χ x| ≤ C) :
     ∃ hp : MemLp (χ * f) 2 volume, ‖hp.toLp (χ * f)‖ ≤ C * ‖hf.toLp f‖ := by
@@ -25,7 +30,8 @@ theorem l2_cutoff {χ f : Phys → ℝ} (hf : MemLp f 2 volume) (hχ : Continuou
   simpa only [Pi.mul_apply, norm_mul, Real.norm_eq_abs] using
     mul_le_mul_of_nonneg_right (hb x) (abs_nonneg (f x))
 
-/-- A fixed bounded vector field pairs with an L² field at the expected cost. -/
+/-- The inner product of an `L²` field with a field bounded by `C` has `L²` norm at most `C` times
+that of the field. -/
 theorem l2_inner_bound {g b : Phys → Phys} (hg : MemLp g 2 volume)
     (hb : AEStronglyMeasurable b volume) {C : ℝ} (hC : 0 ≤ C)
     (hbound : ∀ x, ‖b x‖ ≤ C) :
@@ -36,8 +42,8 @@ theorem l2_inner_bound {g b : Phys → Phys} (hg : MemLp g 2 volume)
   exact (norm_inner_le_norm _ _).trans
     (mul_le_mul_of_nonneg_right (hbound x) (norm_nonneg _))
 
-/-- Moving a smooth cutoff through a distributional Laplacian is an exact
-identity with finite integrals, before any derivative of f is available. -/
+/-- The product rule for the distributional Laplacian of `χ f`, with `f ∈ L²` and a cutoff
+function `χ`. -/
 theorem cutoff_laplacian_pair {f χ φ : Phys → ℝ} (hf : MemLp f 2 volume)
     (hχ : ContDiff ℝ ∞ χ) (hcχ : HasCompactSupport χ)
     (hφ : ContDiff ℝ ∞ φ) (hcφ : HasCompactSupport φ) :
@@ -71,13 +77,12 @@ theorem cutoff_laplacian_pair {f χ φ : Phys → ℝ} (hf : MemLp f 2 volume)
     exact ae_of_all _ (fun x => by dsimp; ring)
   linarith
 
-/-- The scalar Schrödinger operator on a smooth real test. Its action on a
-rough scalar readout is defined by distributional duality below. -/
+/-- The operator `-Δ/2 + v` applied to a test function. -/
 def hamiltonianTest (v φ : Phys → ℝ) (x : Phys) : ℝ :=
   (-(1 / 2 : ℝ) * Δ φ x) + (v x * φ x)
 
-/-- The equation (−Δ/2+v)f=G on U, with all distributional pairings integrable.
-No trace or boundary condition occurs. Real tests determine complex distributions too. -/
+/-- The weak equation `(-Δ/2 + v) f = G` on `U`: every integral against a test function supported
+in `U` converges, and the identity holds. -/
 def HasHamiltonianOn {𝕜 : Type*} [RCLike 𝕜] (v : Phys → ℝ)
     (f G : Phys → 𝕜) (U : Set Phys) : Prop :=
   ∀ φ : Phys → ℝ, ContDiff ℝ ∞ φ → HasCompactSupport φ → tsupport φ ⊆ U →
@@ -87,19 +92,8 @@ def HasHamiltonianOn {𝕜 : Type*} [RCLike 𝕜] (v : Phys → ℝ)
       (-(1 / 2 : ℝ)) • (∫ x, Δ φ x • f x) + (∫ x, (v x * φ x) • f x) =
         (∫ x, φ x • G x)
 
-/-- The ordinary Laplacian of a compact smooth test has integral zero. -/
-theorem integral_laplacian_test_zero {φ : Phys → ℝ} (hφ : ContDiff ℝ ∞ φ)
-    (hc : HasCompactSupport φ) : (∫ x, Δ φ x) = 0 := by
-  have hw : HasWeakGradient (fun _ : Phys => (1 : ℝ)) (fun _ => (0 : Phys)) := by
-    intro ψ hψ hcψ v
-    simpa using classical_hasWeakGradient (f := fun _ : Phys => (1 : ℝ)) contDiff_const ψ hψ hcψ v
-  have hh := weak_green (f := fun _ : Phys => (1 : ℝ))
-    (g := fun _ => (0 : Phys)) continuous_const.locallyIntegrable
-    continuous_const.locallyIntegrable hw hφ hc
-  simpa using hh
-
-/-- The first cutoff gain for the actual Coulomb equation. The constant is
-fixed by the cutoff and charges before either scalar function is chosen. -/
+/-- If `f ∈ L²` solves the Coulomb equation with right side `G ∈ L²` on `U`, then `χ f` is in `H¹`
+for every cutoff function `χ` supported in `U`, with an explicit bound for its gradient. -/
 theorem coulomb_cutoff_h1 {m : ℕ} (a : Fin m → ℝ) (R : Fin m → Phys)
     {U : Set Phys} {f G χ : Phys → ℝ} (hf : MemLp f 2 volume) (hG : MemLp G 2 volume)
     (heq : HasHamiltonianOn (finiteCoulomb a R) f G U)
@@ -173,15 +167,14 @@ theorem coulomb_cutoff_h1 {m : ℕ} (a : Fin m → ℝ) (R : Fin m → Phys)
   dsimp [A, B, S] at hh
   nlinarith
 
-/-- Restricting the test domain restricts the distributional equation. -/
+/-- The equation on `U` holds on every subset of `U`. -/
 theorem HasHamiltonianOn.restrict {𝕜 : Type*} [RCLike 𝕜]
     {v : Phys → ℝ} {f G : Phys → 𝕜} {U V : Set Phys}
     (h : HasHamiltonianOn v f G U) (hVU : V ⊆ U) : HasHamiltonianOn v f G V := by
   intro φ hφ hc hs
   exact h φ hφ hc (hs.trans hVU)
 
-/-- Distributional equations are local in the actual representatives. This
-also justifies zero extension and replacement by a cutoff plateau. -/
+/-- The equation on `U` depends only on the values of `f` and `G` on `U`. -/
 theorem HasHamiltonianOn.congr {𝕜 : Type*} [RCLike 𝕜]
     {v : Phys → ℝ} {f f' G G' : Phys → 𝕜} {U : Set Phys}
     (h : HasHamiltonianOn v f G U)
@@ -208,7 +201,7 @@ theorem HasHamiltonianOn.congr {𝕜 : Type*} [RCLike 𝕜]
   have hh := h φ hφ hc hs
   rwa [eD, eV, eG] at hh
 
-/-- Continuous real-linear scalar components commute with the local equation. -/
+/-- Applying a continuous real-linear map to the values of `f` and `G` preserves the equation. -/
 theorem HasHamiltonianOn.map {𝕜 𝕜' : Type*} [RCLike 𝕜] [RCLike 𝕜']
     {v : Phys → ℝ} {f G : Phys → 𝕜} {U : Set Phys}
     (h : HasHamiltonianOn v f G U) (L : 𝕜 →L[ℝ] 𝕜') :
@@ -218,7 +211,7 @@ theorem HasHamiltonianOn.map {𝕜 𝕜' : Type*} [RCLike 𝕜] [RCLike 𝕜']
   have mD := L.integrable_comp iD
   have mV := L.integrable_comp iV
   have mG := L.integrable_comp iG
-  simp only [Function.comp_apply, map_smul] at mD mV mG
+  simp only [map_smul] at mD mV mG
   refine ⟨mD, mV, mG, ?_⟩
   have eD := L.integral_comp_comm iD
   have eV := L.integral_comp_comm iV

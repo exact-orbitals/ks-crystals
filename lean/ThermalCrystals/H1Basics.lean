@@ -1,17 +1,14 @@
-import ThermalCrystals.Rellich
+module
 
-/-!
-# Thermal crystals: basic Fourier `H¹` and kinetic-form lemmas
+public import ThermalCrystals.Rellich
 
-This file proves linearity of Fourier coefficients on `L²`, closure of `MemH1` under addition
-and complex scalar multiplication, and the basic summability and Hermitian properties of the
-fibre kinetic form.
--/
+/-! Linearity of the Fourier coefficients, closure of `H¹` under linear combinations, and
+convergence and symmetry of the kinetic form of a Bloch fibre. -/
 
 open MeasureTheory Filter Topology Complex
 open scoped ENNReal ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
@@ -29,7 +26,7 @@ lemma coeff_add {f g : Cell → ℂ} (hf : MemLp f 2 μcell) (hg : MemLp g 2 μc
   simp only [Pi.add_apply, mul_add]
   exact integral_add hfint hgint
 
-lemma coeff_smul {f : Cell → ℂ} (_hf : MemLp f 2 μcell) (c : ℂ) (n : Fin 3 → ℤ) :
+lemma coeff_smul {f : Cell → ℂ} (c : ℂ) (n : Fin 3 → ℤ) :
     coeff (c • f) n = c * coeff f n := by
   unfold coeff
   simp only [Pi.smul_apply, smul_eq_mul]
@@ -60,10 +57,11 @@ lemma memH1_add {f g : Cell → ℂ} (hf : MemH1 f) (hg : MemH1 g) : MemH1 (f + 
 lemma memH1_smul {f : Cell → ℂ} (hf : MemH1 f) (c : ℂ) : MemH1 (c • f) := by
   refine ⟨hf.1.const_smul c, ?_⟩
   refine (hf.2.mul_left (‖c‖ ^ 2)).congr fun n => ?_
-  rw [coeff_smul hf.1, norm_mul, mul_pow]
+  rw [coeff_smul, norm_mul, mul_pow]
   ring
 
-/-- A fixed-fibre bound for the kinetic symbol by the Fourier `H¹` weight. -/
+/-- The kinetic symbol is bounded by the `H¹` weight, with a constant depending on the
+quasimomentum. -/
 lemma kin_le_weight (L : Lattice) (κ : Fin 3 → ℝ) (n : Fin 3 → ℤ) :
     L.kin κ n ≤
       (4 * Real.pi ^ 2 * (∑ j, ∑ i, |L.A⁻¹ i j| ^ 2) *
@@ -117,7 +115,7 @@ lemma kin_le_weight (L : Lattice) (κ : Fin 3 → ℝ) (n : Fin 3 → ℤ) :
       dsimp only [K, Sn, Sκ]
       ring
 
-/-- A bound for the kinetic symbol uniform over the reduced Brillouin zone. -/
+/-- The kinetic symbol is bounded by the `H¹` weight, uniformly on the Brillouin zone. -/
 lemma kin_le_weight_of_mem_BZ (L : Lattice) {κ : Fin 3 → ℝ} (hκ : κ ∈ BZ)
     (n : Fin 3 → ℤ) :
     L.kin κ n ≤ (16 * Real.pi ^ 2 * (∑ j, ∑ i, |L.A⁻¹ i j| ^ 2)) *
@@ -171,41 +169,23 @@ theorem summable_kinForm (L : Lattice) (κ : Fin 3 → ℝ) {f g : Cell → ℂ}
       nlinarith
 
 /-- The kinetic form is conjugate symmetric on `MemH1`. -/
-theorem kinForm_conj (L : Lattice) (κ : Fin 3 → ℝ) {f g : Cell → ℂ}
-    (_hf : MemH1 f) (_hg : MemH1 g) : kinForm L κ g f = conj (kinForm L κ f g) := by
+theorem kinForm_conj (L : Lattice) (κ : Fin 3 → ℝ) {f g : Cell → ℂ} :
+    kinForm L κ g f = conj (kinForm L κ f g) := by
   unfold kinForm
   rw [RCLike.conj_tsum]
   apply tsum_congr
   intro n
   simp [mul_comm, mul_left_comm, mul_assoc]
 
-/-- The diagonal kinetic form is real and nonnegative on `MemH1`. -/
+/-- The diagonal kinetic form is nonnegative on `MemH1`. -/
 theorem kinForm_self_nonneg (L : Lattice) (κ : Fin 3 → ℝ) {f : Cell → ℂ}
-    (hf : MemH1 f) : (kinForm L κ f f).im = 0 ∧ 0 ≤ (kinForm L κ f f).re := by
-  have hs : Summable fun n : Fin 3 → ℤ =>
-      (L.kin κ n : ℂ) * (starRingEnd ℂ (coeff f n) * coeff f n) :=
-    summable_kinForm L κ hf hf
-  have hterm (n : Fin 3 → ℤ) :
-      (L.kin κ n : ℂ) * (starRingEnd ℂ (coeff f n) * coeff f n) =
-        ((L.kin κ n * ‖coeff f n‖ ^ 2 : ℝ) : ℂ) := by
-    rw [Complex.conj_mul']
-    norm_cast
-  constructor
-  · unfold kinForm
-    rw [im_tsum hs]
-    calc
-      (∑' n, ((L.kin κ n : ℂ) *
-          (starRingEnd ℂ (coeff f n) * coeff f n)).im) = ∑' _n : Fin 3 → ℤ, (0 : ℝ) :=
-        tsum_congr fun n => by rw [hterm, Complex.ofReal_im]
-      _ = 0 := tsum_zero
-  · unfold kinForm
-    rw [re_tsum hs]
-    apply tsum_nonneg
-    intro n
-    rw [hterm]
-    simp only [Complex.ofReal_re]
-    have hk : 0 ≤ L.kin κ n := by unfold Lattice.kin; positivity
-    positivity
+    (hf : MemH1 f) : 0 ≤ (kinForm L κ f f).re := by
+  unfold kinForm
+  rw [re_tsum (summable_kinForm L κ hf hf)]
+  refine tsum_nonneg fun n => ?_
+  rw [Complex.conj_mul', ← Complex.ofReal_pow, ← Complex.ofReal_mul, Complex.ofReal_re]
+  have hk : 0 ≤ L.kin κ n := by unfold Lattice.kin; positivity
+  positivity
 
 /-- The diagonal kinetic form is bounded by the Fourier `H¹` weight, uniformly on `BZ`. -/
 theorem kinForm_self_le (L : Lattice) :

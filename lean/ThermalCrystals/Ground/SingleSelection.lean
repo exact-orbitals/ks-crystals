@@ -1,147 +1,68 @@
-import ThermalCrystals.Ground.TwoColumn
-import ThermalCrystals.Ground.TwoHoleMask
-import ThermalCrystals.Ground.ColumnGraph
+module
+
+public import ThermalCrystals.Ground.TwoColumn
+public import ThermalCrystals.Ground.TwoHoleMask
+public import ThermalCrystals.Ground.ColumnGraph
+public import ThermalCrystals.L2Norm
 
 /-!
-# Single selection (S2c)
+# Single selection
 
 A one-tag column vector `v ∈ ColumnSpace S n` (tag spin and `n` spectators) gives a
-two-tag column by promoting its first spectator to the second tag:
+two-tag column whose second tag is the first spectator:
 
   `(𝒮 v)(y) (k, σ, τ, q) = √n · v (k, σ, ((y, τ), q))`,  `𝒮 v (y) ∈ ColumnSpace' S m`,
   `n = m + 1`.
 
-* `lintegral_singleSelectionMap`: Tonelli for the promotion map
+* `lintegral_holdOneMore`: Tonelli for the map
   `(y, (k, σ, τ, q)) ↦ (k, σ, ((y, τ), q))`.
-* **S2c** `single_selection`: if `|v|²` is invariant under relabelling the spectators,
+* `single_selection`: if `|v|²` is invariant under relabelling the spectators,
   then for every `s₀ > 0` and every `c, R`,
   `∫_{B_{s₀}(R)} ‖twoHoleSmooth(c, R, s₀) · (𝒮 v)(y)‖² dy ≤ ‖v‖²`.
   The smooth two-hole mask at radius `s₀` vanishes when a spectator lies in the ball
   `B_{s₀}(R)`, so with `y` in that ball only one spectator of `v` lies there; the factor `n`
   is absorbed by spectator symmetry.
-* **S2c glue** `GroundCell.singleSelection_column`: for almost every `x` and almost
+* `GroundCell.holdOneMoreL2_column`: for almost every `x` and almost
   every `y`, `𝒮(F(x))(y) = F₂(x, y)`, with `F = E.column` (one tag, `N - 1` spectators) and
-  `F₂ = E.twoColumn hN`. The identity holds on the whole product cell, so in particular on
-  every positive shell.
+  `F₂ = E.twoColumn hN`.
 
 The ball `B_{s₀}(R)` is the open ball of the cell metric (reduced coordinates), as in
 `twoHoleSupport`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
-private theorem eNorm_sq_Lp' {α : Type*} [MeasurableSpace α] {μ : Measure α} (g : Lp ℂ 2 μ) :
-    ‖g‖ₑ ^ 2 = ∫⁻ c, ‖g c‖ₑ ^ 2 ∂μ := by
-  have hfin := (memLp_two_iff_lintegral (Lp.aestronglyMeasurable g)).1 (Lp.memLp g)
-  have h := norm_sq_toLp (Lp.memLp g)
-  rw [Lp.toLp_coeFn, integral_norm_sq_eq_lintegral (Lp.aestronglyMeasurable g)] at h
-  rw [← ofReal_norm, ← ENNReal.ofReal_pow (norm_nonneg _), h, ENNReal.ofReal_toReal hfin.ne]
-
-private theorem eNorm_real_sq' (w : ℝ) : ‖(w : ℂ)‖ₑ ^ 2 = ENNReal.ofReal (w ^ 2) := by
-  rw [← ofReal_norm, Complex.norm_real, Real.norm_eq_abs,
-    ← ENNReal.ofReal_pow (abs_nonneg _), sq_abs]
-
-/-! ## The promotion map -/
+/-! ## The first spectator as second tag -/
 
 section Generic
 
 variable (S : Lattice) {n m : ℕ}
 
-/-- Promote the second tag `(y, τ)` to the first spectator of a one-tag index. -/
-def singleSelectionMap (hn : n = m + 1) (q : Cell × ColumnIndex' m) : ColumnIndex n :=
-  (q.2.1, q.2.2.1, tagJoin hn ((q.1, q.2.2.2.1), q.2.2.2.2))
-
 variable {S}
 
-theorem measurable_singleSelectionMap (hn : n = m + 1) : Measurable (singleSelectionMap hn) :=
-  (measurable_fst.comp measurable_snd).prodMk
-    ((measurable_fst.comp (measurable_snd.comp measurable_snd)).prodMk
-      ((tagJoin hn).measurable.comp
-        ((measurable_fst.prodMk
-          (measurable_fst.comp (measurable_snd.comp (measurable_snd.comp measurable_snd)))).prodMk
-          (measurable_snd.comp (measurable_snd.comp (measurable_snd.comp measurable_snd))))))
-
 variable (S) in
-/-- **Tonelli for the promotion map.** -/
-theorem lintegral_singleSelectionMap (hn : n = m + 1) {g : ColumnIndex n → ℝ≥0∞}
+/-- **Tonelli for `holdOneMore`.** -/
+theorem lintegral_holdOneMore (hn : n = m + 1) {g : ColumnIndex n → ℝ≥0∞}
     (hg : Measurable g) :
-    ∫⁻ y, ∫⁻ p, g (singleSelectionMap hn (y, p)) ∂columnMeasure' S m ∂cellMeasure S =
+    ∫⁻ y, ∫⁻ p, g (holdOneMore hn (y, p)) ∂twoTagColumnMeasure S m ∂cellMeasure S =
       ∫⁻ p, g p ∂columnMeasure S n := by
-  have hJ : MeasurePreserving
-      (fun w : Cell × (Fin 2 × (Fin m → Cell × Fin 2)) =>
-        tagJoin hn (MeasurableEquiv.prodAssoc.symm w))
-      ((cellMeasure S).prod ((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S m)))
-      (fermionConfigMeasure S n) :=
-    (measurePreserving_tagJoin S hn).comp (MeasurePreserving.symm _
-      (measurePreserving_prodAssoc (cellMeasure S) (Measure.count : Measure (Fin 2))
-        (fermionConfigMeasure S m)))
-  have hgk (k : ℕ) (σ : Fin 2) : Measurable fun c : Fin n → Cell × Fin 2 => g (k, σ, c) :=
-    hg.comp (measurable_const.prodMk (measurable_const.prodMk measurable_id))
-  have hF (k : ℕ) (σ : Fin 2) : Measurable fun w : Cell × (Fin 2 × (Fin m → Cell × Fin 2)) =>
-      g (k, σ, tagJoin hn ((w.1, w.2.1), w.2.2)) :=
-    (hgk k σ).comp hJ.measurable
-  have hin (y : Cell) :
-      ∫⁻ p, g (singleSelectionMap hn (y, p)) ∂columnMeasure' S m =
-        ∑' k, ∑' σ, ∫⁻ z, g (k, σ, tagJoin hn ((y, z.1), z.2))
-          ∂((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S m)) := by
-    have h1 : Measurable fun p : ColumnIndex' m => g (singleSelectionMap hn (y, p)) :=
-      (hg.comp (measurable_singleSelectionMap hn)).comp measurable_prodMk_left
-    rw [lintegral_prod _ h1.aemeasurable, lintegral_count]
-    refine tsum_congr fun k => ?_
-    have h2 : Measurable fun z : Fin 2 × (Fin 2 × (Fin m → Cell × Fin 2)) =>
-        g (singleSelectionMap hn (y, (k, z))) :=
-      h1.comp measurable_prodMk_left
-    rw [lintegral_prod _ h2.aemeasurable, lintegral_count]
-    rfl
-  have hlev (k : ℕ) (σ : Fin 2) :
-      ∫⁻ y, ∫⁻ z, g (k, σ, tagJoin hn ((y, z.1), z.2))
-          ∂((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S m)) ∂cellMeasure S =
-        ∫⁻ c, g (k, σ, c) ∂fermionConfigMeasure S n := by
-    rw [← lintegral_prod _ (hF k σ).aemeasurable]
-    exact hJ.lintegral_comp (hgk k σ)
-  rw [lintegral_congr hin, lintegral_tsum fun k =>
-      (Measurable.tsum fun σ => (hF k σ).lintegral_prod_right').aemeasurable,
-    lintegral_prod _ hg.aemeasurable, lintegral_count]
-  refine tsum_congr fun k => ?_
-  have h3 : Measurable fun z : Fin 2 × (Fin n → Cell × Fin 2) => g (k, z) :=
-    hg.comp measurable_prodMk_left
-  rw [lintegral_tsum fun σ => (hF k σ).lintegral_prod_right'.aemeasurable,
-    lintegral_prod _ h3.aemeasurable, lintegral_count]
-  exact tsum_congr fun σ => hlev k σ
+  have h := measurePreserving_holdOneMore S hn
+  exact (lintegral_prod _ (hg.comp h.measurable).aemeasurable).symm.trans (h.lintegral_comp hg)
 
-/-- An a.e. statement on one-tag indices holds a.e. after promotion. -/
-theorem ae_singleSelectionMap (hn : n = m + 1) {P : ColumnIndex n → Prop}
+/-- A property of almost every one-tag index holds at the image of almost every two-tag index. -/
+theorem ae_holdOneMore (hn : n = m + 1) {P : ColumnIndex n → Prop}
     (h : ∀ᵐ p ∂columnMeasure S n, P p) :
-    ∀ᵐ y ∂cellMeasure S, ∀ᵐ p ∂columnMeasure' S m, P (singleSelectionMap hn (y, p)) := by
-  set T := toMeasurable (columnMeasure S n) {p | ¬ P p} with hTdef
-  have hT0 : columnMeasure S n T = 0 := by rw [hTdef, measure_toMeasurable]; exact ae_iff.1 h
-  have hTm : MeasurableSet T := measurableSet_toMeasurable _ _
-  have hI : Measurable (T.indicator (1 : ColumnIndex n → ℝ≥0∞)) :=
-    measurable_one.indicator hTm
-  have hint := lintegral_singleSelectionMap S hn hI
-  rw [lintegral_indicator_one hTm, hT0] at hint
-  have hmeasy : Measurable fun y => ∫⁻ p, T.indicator (1 : ColumnIndex n → ℝ≥0∞)
-      (singleSelectionMap hn (y, p)) ∂columnMeasure' S m :=
-    (hI.comp (measurable_singleSelectionMap hn)).lintegral_prod_right'
-  rw [lintegral_eq_zero_iff hmeasy] at hint
-  filter_upwards [hint] with y hy
-  have hmp : Measurable fun p : ColumnIndex' m =>
-      T.indicator (1 : ColumnIndex n → ℝ≥0∞) (singleSelectionMap hn (y, p)) :=
-    (hI.comp (measurable_singleSelectionMap hn)).comp measurable_prodMk_left
-  rw [Pi.zero_apply, lintegral_eq_zero_iff hmp] at hy
-  filter_upwards [hy] with p hp
-  by_contra hne
-  have hmem : singleSelectionMap hn (y, p) ∈ T := subset_toMeasurable _ _ hne
-  simp [Set.indicator_of_mem hmem] at hp
+    ∀ᵐ y ∂cellMeasure S, ∀ᵐ p ∂twoTagColumnMeasure S m, P (holdOneMore hn (y, p)) :=
+  Measure.ae_ae_of_ae_prod ((measurePreserving_holdOneMore S hn).quasiMeasurePreserving.ae h)
 
-/-- Promoting then joining is the two-tag join. -/
+/-- Joining the second tag and then the first is the two-tag join. -/
 theorem tagJoin_tagJoin {N : ℕ} (h1 : N = n + 1) (hn : n = m + 1) (h2 : N = m + 2)
     (a b : Cell × Fin 2) (q : Fin m → Cell × Fin 2) :
     tagJoin h1 (a, tagJoin hn (b, q)) = twoTagJoin h2 ((a, b), q) := by
@@ -154,13 +75,13 @@ theorem tagJoin_tagJoin {N : ℕ} (h1 : N = n + 1) (hn : n = m + 1) (h2 : N = m 
 variable (S)
 
 /-- Entries of the selected two-tag column. -/
-def singleSelectionFun (hn : n = m + 1) (v : ColumnSpace S n) (y : Cell)
-    (p : ColumnIndex' m) : ℂ :=
-  (Real.sqrt n : ℂ) * v (singleSelectionMap hn (y, p))
+def holdOneMoreFun (hn : n = m + 1) (v : ColumnSpace S n) (y : Cell)
+    (p : TwoColumnIndex m) : ℂ :=
+  (Real.sqrt n : ℂ) * v (holdOneMore hn (y, p))
 
 /-- **Single selection** `𝒮 v`: the first spectator of `v` becomes the second tag. -/
-def singleSelection (hn : n = m + 1) (v : ColumnSpace S n) : Cell → ColumnSpace' S m :=
-  curryL2 _ (singleSelectionFun S hn v)
+def holdOneMoreL2 (hn : n = m + 1) (v : ColumnSpace S n) : Cell → ColumnSpace' S m :=
+  curryL2 _ (holdOneMoreFun S hn v)
 
 /-- One-tag indices with spectator `j` in `B` and every other spectator outside `B`. -/
 def soleSpectatorSet (B : Set Cell) (j : Fin n) : Set (ColumnIndex n) :=
@@ -260,12 +181,12 @@ theorem nsmul_sole_le (v : ColumnSpace S n)
         (lintegral_finsetSum _ fun j _ => hfj j).symm
     _ ≤ ∫⁻ p, f p ∂columnMeasure S n := lintegral_mono hsum
 
-theorem singleSelectionMap_mem_sole (hn : n = m + 1) {B : Set Cell} {y : Cell} (hy : y ∈ B)
-    {p : ColumnIndex' m} (hp : ∀ i, (p.2.2.2 i).1 ∉ B) :
-    singleSelectionMap hn (y, p) ∈ soleSpectatorSet B (tagSlot hn) := by
+theorem holdOneMore_mem_sole (hn : n = m + 1) {B : Set Cell} {y : Cell} (hy : y ∈ B)
+    {p : TwoColumnIndex m} (hp : ∀ i, (p.2.2.2 i).1 ∉ B) :
+    holdOneMore hn (y, p) ∈ soleSpectatorSet B (tagIndex hn) := by
   refine ⟨?_, fun i hi => ?_⟩
-  · change (tagJoin hn ((y, p.2.2.1), p.2.2.2) (tagSlot hn)).1 ∈ B
-    rw [tagJoin_tagSlot]
+  · change (tagJoin hn ((y, p.2.2.1), p.2.2.2) (tagIndex hn)).1 ∈ B
+    rw [tagJoin_tagIndex]
     exact hy
   · change (tagJoin hn ((y, p.2.2.1), p.2.2.2) i).1 ∉ B
     rw [tagJoin_apply]
@@ -273,7 +194,7 @@ theorem singleSelectionMap_mem_sole (hn : n = m + 1) {B : Set Cell} {y : Cell} (
       intro h
       apply hi
       ext
-      simp only [tagSlot, Fin.val_cast]
+      simp only [tagIndex, Fin.val_cast]
       have := congrArg Fin.val h
       simpa using this
     obtain ⟨k, hk⟩ := Fin.exists_succ_eq.2 hne
@@ -281,7 +202,7 @@ theorem singleSelectionMap_mem_sole (hn : n = m + 1) {B : Set Cell} {y : Cell} (
     exact hp k
 
 theorem twoHoleSmooth_eq_zero_of_mem_ball {c R : Cell} {s₀ : ℝ} (hs : 0 < s₀)
-    {p : ColumnIndex' m} (hp : ∃ i, (p.2.2.2 i).1 ∈ Metric.ball R s₀) :
+    {p : TwoColumnIndex m} (hp : ∃ i, (p.2.2.2 i).1 ∈ Metric.ball R s₀) :
     twoHoleSmooth c R s₀ m p = 0 := by
   apply twoHoleSmooth_eq_zero hs
   rw [twoHoleSymbol, Set.indicator_of_notMem]
@@ -291,7 +212,7 @@ theorem twoHoleSmooth_eq_zero_of_mem_ball {c R : Cell} {s₀ : ℝ} (hs : 0 < s�
   rw [Metric.mem_ball, dist_comm] at hi
   linarith
 
-/-- **S2c: single selection.** For `v` with spectator-symmetric `|v|²`, the selected
+/-- **Single selection.** For `v` with spectator-symmetric `|v|²`, the selected
 column under the smooth two-hole mask at radius `s₀` has `L²` mass over `B_{s₀}(R)` at most
 `‖v‖²`. -/
 theorem single_selection (hn : n = m + 1) (v : ColumnSpace S n)
@@ -299,7 +220,7 @@ theorem single_selection (hn : n = m + 1) (v : ColumnSpace S n)
       ‖v (spectatorPermIndex π p)‖ = ‖v p‖)
     (c R : Cell) {s₀ : ℝ} (hs : 0 < s₀) :
     ∫⁻ y in Metric.ball R s₀,
-        ‖twoHoleSmoothMask S m c R s₀ (singleSelection S hn v y)‖ₑ ^ 2 ∂cellMeasure S ≤
+        ‖twoHoleSmoothMask S m c R s₀ (holdOneMoreL2 S hn v y)‖ₑ ^ 2 ∂cellMeasure S ≤
       ‖v‖ₑ ^ 2 := by
   classical
   set B := Metric.ball R s₀ with hBdef
@@ -307,55 +228,55 @@ theorem single_selection (hn : n = m + 1) (v : ColumnSpace S n)
   let f : ColumnIndex n → ℝ≥0∞ := fun p => ‖v p‖ₑ ^ 2
   have hf : Measurable f := (Lp.stronglyMeasurable v).measurable.eNorm.pow_const 2
   let G : ColumnIndex n → ℝ≥0∞ := fun p =>
-    (n : ℝ≥0∞) * (soleSpectatorSet B (tagSlot hn)).indicator f p
+    (n : ℝ≥0∞) * (soleSpectatorSet B (tagIndex hn)).indicator f p
   have hG : Measurable G :=
     (hf.indicator (measurableSet_soleSpectatorSet hB _)).const_mul _
   have hsq : ‖((Real.sqrt n : ℝ) : ℂ)‖ₑ ^ 2 = (n : ℝ≥0∞) := by
-    rw [eNorm_real_sq', Real.sq_sqrt (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
+    rw [enorm_ofReal_sq, Real.sq_sqrt (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
   have hstep (y : Cell) (hy : y ∈ B) :
-      ‖twoHoleSmoothMask S m c R s₀ (singleSelection S hn v y)‖ₑ ^ 2 ≤
-        ∫⁻ p, G (singleSelectionMap hn (y, p)) ∂columnMeasure' S m := by
-    by_cases hm : MemLp (singleSelectionFun S hn v y) 2 (columnMeasure' S m)
-    · rw [eNorm_sq_Lp']
+      ‖twoHoleSmoothMask S m c R s₀ (holdOneMoreL2 S hn v y)‖ₑ ^ 2 ≤
+        ∫⁻ p, G (holdOneMore hn (y, p)) ∂twoTagColumnMeasure S m := by
+    by_cases hm : MemLp (holdOneMoreFun S hn v y) 2 (twoTagColumnMeasure S m)
+    · rw [enorm_sq_Lp]
       refine lintegral_mono_ae ?_
-      have h2 : ⇑(singleSelection S hn v y) =ᵐ[columnMeasure' S m] singleSelectionFun S hn v y :=
+      have h2 : ⇑(holdOneMoreL2 S hn v y) =ᵐ[twoTagColumnMeasure S m] holdOneMoreFun S hn v y :=
         coeFn_curryL2 hm
-      filter_upwards [twoHoleSmoothMask_coe S m c R s₀ (singleSelection S hn v y), h2]
+      filter_upwards [twoHoleSmoothMask_coe S m c R s₀ (holdOneMoreL2 S hn v y), h2]
         with p h₁ h₂
-      rw [h₁, h₂, singleSelectionFun, eNorm_mul, eNorm_mul, mul_pow, mul_pow, hsq]
+      rw [h₁, h₂, holdOneMoreFun, eNorm_mul, eNorm_mul, mul_pow, mul_pow, hsq]
       by_cases hgood : ∀ i, (p.2.2.2 i).1 ∉ B
-      · have hmem := singleSelectionMap_mem_sole hn hy hgood
+      · have hmem := holdOneMore_mem_sole hn hy hgood
         simp only [G, Set.indicator_of_mem hmem, f]
         have hJ : ‖((twoHoleSmooth c R s₀ m p : ℝ) : ℂ)‖ₑ ^ 2 ≤ 1 := by
-          rw [eNorm_real_sq']
+          rw [enorm_ofReal_sq]
           refine ENNReal.ofReal_le_one.2 ?_
           have h0 := twoHoleSmooth_nonneg c R s₀ m p
           have h1 := twoHoleSmooth_le_one c R s₀ m p
           nlinarith
         calc ‖((twoHoleSmooth c R s₀ m p : ℝ) : ℂ)‖ₑ ^ 2 *
-              ((n : ℝ≥0∞) * ‖v (singleSelectionMap hn (y, p))‖ₑ ^ 2)
-            ≤ 1 * ((n : ℝ≥0∞) * ‖v (singleSelectionMap hn (y, p))‖ₑ ^ 2) :=
+              ((n : ℝ≥0∞) * ‖v (holdOneMore hn (y, p))‖ₑ ^ 2)
+            ≤ 1 * ((n : ℝ≥0∞) * ‖v (holdOneMore hn (y, p))‖ₑ ^ 2) :=
               mul_le_mul' hJ le_rfl
           _ = _ := one_mul _
       · push Not at hgood
         rw [twoHoleSmooth_eq_zero_of_mem_ball hs hgood]
         simp
-    · have h0 : singleSelection S hn v y = 0 := curryL2_of_not_memLp hm
+    · have h0 : holdOneMoreL2 S hn v y = 0 := curryL2_of_not_memLp hm
       rw [h0, map_zero, eNorm_zero]
       simp
-  calc ∫⁻ y in B, ‖twoHoleSmoothMask S m c R s₀ (singleSelection S hn v y)‖ₑ ^ 2 ∂cellMeasure S
-      ≤ ∫⁻ y, ∫⁻ p, G (singleSelectionMap hn (y, p)) ∂columnMeasure' S m ∂cellMeasure S :=
+  calc ∫⁻ y in B, ‖twoHoleSmoothMask S m c R s₀ (holdOneMoreL2 S hn v y)‖ₑ ^ 2 ∂cellMeasure S
+      ≤ ∫⁻ y, ∫⁻ p, G (holdOneMore hn (y, p)) ∂twoTagColumnMeasure S m ∂cellMeasure S :=
         (setLIntegral_mono' hB hstep).trans (setLIntegral_le_lintegral _ _)
-    _ = ∫⁻ p, G p ∂columnMeasure S n := lintegral_singleSelectionMap S hn hG
-    _ = (n : ℝ≥0∞) * ∫⁻ p, (soleSpectatorSet B (tagSlot hn)).indicator f p
+    _ = ∫⁻ p, G p ∂columnMeasure S n := lintegral_holdOneMore S hn hG
+    _ = (n : ℝ≥0∞) * ∫⁻ p, (soleSpectatorSet B (tagIndex hn)).indicator f p
           ∂columnMeasure S n :=
         lintegral_const_mul _ (hf.indicator (measurableSet_soleSpectatorSet hB _))
     _ ≤ ∫⁻ p, f p ∂columnMeasure S n := nsmul_sole_le v hsym hB _
-    _ = ‖v‖ₑ ^ 2 := (eNorm_sq_Lp' v).symm
+    _ = ‖v‖ₑ ^ 2 := (enorm_sq_Lp v).symm
 
 end Generic
 
-/-! ## The glue identity on ground ensembles -/
+/-! ## Selection from the ground column -/
 
 namespace GroundCell
 
@@ -369,11 +290,11 @@ theorem spectators_eq_succ (hN : 2 ≤ NN) : spectators M l = (NN - 2) + 1 := by
   omega
 
 /-- Entry identity: `√(N - 1) · F(x)(k, σ, ((y, τ), q)) = F₂(x, y)(k, σ, τ, q)`. -/
-theorem singleSelection_entry (hN : 2 ≤ NN) (x y : Cell) (p : ColumnIndex' (NN - 2)) :
+theorem holdOneMoreL2_entry (hN : 2 ≤ NN) (x y : Cell) (p : TwoColumnIndex (NN - 2)) :
     (Real.sqrt (spectators M l) : ℂ) *
-        E.columnFun x (singleSelectionMap (spectators_eq_succ hN) (y, p)) =
+        E.columnFun x (holdOneMore (spectators_eq_succ hN) (y, p)) =
       E.twoColumnFun hN (x, y) p := by
-  unfold columnFun twoColumnFun singleSelectionMap
+  unfold columnFun twoColumnFun holdOneMore
   dsimp only
   rw [tagJoin_tagJoin (particles_succ M hl) (spectators_eq_succ hN) (by omega), ← mul_assoc,
     ← Complex.ofReal_mul, ← Real.sqrt_mul (Nat.cast_nonneg _)]
@@ -382,11 +303,11 @@ theorem singleSelection_entry (hN : 2 ≤ NN) (x y : Cell) (p : ColumnIndex' (NN
   rw [h1]
   ring
 
-/-- **S2c glue.** For almost every `x` and almost every `y`,
+/-- For almost every `x` and almost every `y`,
 `𝒮(F(x))(y) = F₂(x, y)`. -/
-theorem singleSelection_column (hN : 2 ≤ NN) :
+theorem holdOneMoreL2_column (hN : 2 ≤ NN) :
     ∀ᵐ x ∂cellMeasure (Λ.supercell l hl), ∀ᵐ y ∂cellMeasure (Λ.supercell l hl),
-      singleSelection (Λ.supercell l hl) (spectators_eq_succ hN) (E.column x) y =
+      holdOneMoreL2 (Λ.supercell l hl) (spectators_eq_succ hN) (E.column x) y =
         E.twoColumn hN (x, y) := by
   have hcol : ∀ᵐ x ∂cellMeasure (Λ.supercell l hl),
       MemLp (E.columnFun x) 2 (columnMeasure (Λ.supercell l hl) (spectators M l)) :=
@@ -395,17 +316,17 @@ theorem singleSelection_column (hN : 2 ≤ NN) :
   have htwo := Measure.ae_ae_of_ae_prod (ae_memLp_slice (E.twoColumnFun_stronglyMeasurable hN)
     (E.twoColumnFun_lintegral_lt_top hN))
   filter_upwards [hcol, htwo] with x hx hxy
-  have hae := ae_singleSelectionMap (S := Λ.supercell l hl) (spectators_eq_succ hN)
+  have hae := ae_holdOneMore (S := Λ.supercell l hl) (spectators_eq_succ hN)
     (coeFn_curryL2 hx)
   filter_upwards [hae, hxy] with y hy hy2
-  have heq : singleSelectionFun (Λ.supercell l hl) (spectators_eq_succ hN) (E.column x) y
-      =ᵐ[columnMeasure' (Λ.supercell l hl) (NN - 2)] E.twoColumnFun hN (x, y) := by
+  have heq : holdOneMoreFun (Λ.supercell l hl) (spectators_eq_succ hN) (E.column x) y
+      =ᵐ[twoTagColumnMeasure (Λ.supercell l hl) (NN - 2)] E.twoColumnFun hN (x, y) := by
     filter_upwards [hy] with p hp
-    unfold singleSelectionFun
+    unfold holdOneMoreFun
     change (Real.sqrt (spectators M l) : ℂ) *
-      (curryL2 _ E.columnFun x) (singleSelectionMap (spectators_eq_succ hN) (y, p)) = _
+      (curryL2 _ E.columnFun x) (holdOneMore (spectators_eq_succ hN) (y, p)) = _
     rw [hp]
-    exact E.singleSelection_entry hN x y p
+    exact E.holdOneMoreL2_entry hN x y p
   have hm := hy2.ae_eq heq.symm
   apply Lp.ext
   exact (coeFn_curryL2 hm).trans (heq.trans (coeFn_curryL2 hy2).symm)

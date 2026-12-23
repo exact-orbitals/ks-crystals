@@ -1,9 +1,15 @@
-import Mathlib.Analysis.InnerProductSpace.l2Space
-import Mathlib.MeasureTheory.Function.L2Space
-import Mathlib.MeasureTheory.Integral.Prod
-import Mathlib.MeasureTheory.Measure.MeasuredSets
+module
 
-noncomputable section
+public import Mathlib.Analysis.InnerProductSpace.l2Space
+public import Mathlib.MeasureTheory.Function.L2Space
+public import Mathlib.MeasureTheory.Integral.Prod
+public import Mathlib.MeasureTheory.Measure.MeasuredSets
+public import ThermalCrystals.L2Norm
+
+/-! The products of the members of two Hilbert bases form a Hilbert basis of `L²` of the product
+space. -/
+
+@[expose] public noncomputable section
 
 open Filter MeasureTheory Set Submodule TopologicalSpace
 open scoped ComplexConjugate ENNReal InnerProductSpace symmDiff Topology
@@ -29,22 +35,15 @@ lemma memLp_mul_prod {f : X → ℂ} {g : Y → ℂ}
 noncomputable def prodLp (f : Lp ℂ 2 μ) (g : Lp ℂ 2 ν) : Lp ℂ 2 (μ.prod ν) :=
   (memLp_mul_prod (Lp.memLp f) (Lp.memLp g)).toLp _
 
+omit [SigmaFinite μ] [SigmaFinite ν] in
 lemma prodLp_ae (f : Lp ℂ 2 μ) (g : Lp ℂ 2 ν) :
     ⇑(prodLp f g) =ᵐ[μ.prod ν] fun z => f z.1 * g z.2 :=
   (memLp_mul_prod (Lp.memLp f) (Lp.memLp g)).coeFn_toLp
 
-omit [SigmaFinite μ] in
-lemma integral_norm_sq (f : Lp ℂ 2 μ) : ∫ x, ‖f x‖ ^ 2 ∂μ = ‖f‖ ^ 2 := by
-  calc
-    _ = ∫ x, (inner ℂ (f x) (f x)).re ∂μ :=
-      integral_congr_ae (.of_forall fun x => (inner_self_eq_norm_sq (𝕜 := ℂ) (f x)).symm)
-    _ = (inner ℂ f f).re := integral_re (L2.integrable_inner (𝕜 := ℂ) f f)
-    _ = _ := inner_self_eq_norm_sq (𝕜 := ℂ) f
-
 lemma norm_prodLp (f : Lp ℂ 2 μ) (g : Lp ℂ 2 ν) :
     ‖prodLp f g‖ = ‖f‖ * ‖g‖ := by
   have hsq : ‖prodLp f g‖ ^ 2 = (‖f‖ * ‖g‖) ^ 2 := by
-    rw [← integral_norm_sq]
+    rw [← integral_norm_sq_Lp]
     calc
       (∫ z, ‖prodLp f g z‖ ^ 2 ∂μ.prod ν) =
           ∫ z, (‖f z.1‖ ^ 2) * (‖g z.2‖ ^ 2) ∂μ.prod ν := by
@@ -53,10 +52,11 @@ lemma norm_prodLp (f : Lp ℂ 2 μ) (g : Lp ℂ 2 ν) :
         rw [hz, norm_mul, mul_pow]
       _ = (∫ x, ‖f x‖ ^ 2 ∂μ) * ∫ y, ‖g y‖ ^ 2 ∂ν :=
         integral_prod_mul (μ := μ) (ν := ν) (fun x => ‖f x‖ ^ 2) (fun y => ‖g y‖ ^ 2)
-      _ = _ := by rw [integral_norm_sq, integral_norm_sq, mul_pow]
+      _ = _ := by rw [integral_norm_sq_Lp, integral_norm_sq_Lp, mul_pow]
   nlinarith [norm_nonneg (prodLp f g), norm_nonneg f, norm_nonneg g,
     mul_nonneg (norm_nonneg f) (norm_nonneg g)]
 
+omit [SigmaFinite μ] [SigmaFinite ν] in
 lemma prodLp_add_left (f₁ f₂ : Lp ℂ 2 μ) (g : Lp ℂ 2 ν) :
     prodLp (f₁ + f₂) g = prodLp f₁ g + prodLp f₂ g := by
   apply Lp.ext
@@ -70,6 +70,7 @@ lemma prodLp_add_left (f₁ f₂ : Lp ℂ 2 μ) (g : Lp ℂ 2 ν) :
   rw [h₄]
   ring
 
+omit [SigmaFinite μ] [SigmaFinite ν] in
 lemma prodLp_smul_left (c : ℂ) (f : Lp ℂ 2 μ) (g : Lp ℂ 2 ν) :
     prodLp (c • f) g = c • prodLp f g := by
   apply Lp.ext
@@ -83,6 +84,7 @@ lemma prodLp_smul_left (c : ℂ) (f : Lp ℂ 2 μ) (g : Lp ℂ 2 ν) :
   rw [h₃]
   ring
 
+omit [SigmaFinite μ] [SigmaFinite ν] in
 lemma prodLp_add_right (f : Lp ℂ 2 μ) (g₁ g₂ : Lp ℂ 2 ν) :
     prodLp f (g₁ + g₂) = prodLp f g₁ + prodLp f g₂ := by
   apply Lp.ext
@@ -96,6 +98,7 @@ lemma prodLp_add_right (f : Lp ℂ 2 μ) (g₁ g₂ : Lp ℂ 2 ν) :
   rw [h₄]
   ring
 
+omit [SigmaFinite μ] [SigmaFinite ν] in
 lemma prodLp_smul_right (c : ℂ) (f : Lp ℂ 2 μ) (g : Lp ℂ 2 ν) :
     prodLp f (c • g) = c • prodLp f g := by
   apply Lp.ext
@@ -330,8 +333,8 @@ lemma indicator_accumulate_mem_closure_span (u : HilbertBasis ι ℂ (Lp ℂ 2 �
   let C := image2 (· ×ˢ ·) {s : Set X | MeasurableSet s} {t : Set Y | MeasurableSet t}
   let S := μ.toFiniteSpanningSetsIn.prod ν.toFiniteSpanningSetsIn
   let ρ := (μ.prod ν).restrict T
-  letI : Fact ((μ.prod ν) T < ∞) := ⟨hμT.lt_top⟩
-  letI : IsFiniteMeasure ρ := inferInstance
+  let : Fact ((μ.prod ν) T < ∞) := ⟨hμT.lt_top⟩
+  let : IsFiniteMeasure ρ := inferInstance
   have hC : IsSetSemiring C := isSetSemiring_measurableRectangles
   have hgen : (inferInstance : MeasurableSpace (X × Y)) = MeasurableSpace.generateFrom C :=
     generateFrom_prod.symm
@@ -454,5 +457,22 @@ noncomputable def productHilbertBasis (u : HilbertBasis ι ℂ (Lp ℂ 2 μ))
     (v : HilbertBasis κ ℂ (Lp ℂ 2 ν)) (p : ι × κ) :
     productHilbertBasis u v p = prodLp (u p.1) (v p.2) :=
   congrFun (HilbertBasis.coe_mk (prodLp_orthonormal u v) _) p
+
+/-- The inner product of two products is the product of the inner products. -/
+theorem inner_prodLp (f f' : Lp ℂ 2 μ) (g g' : Lp ℂ 2 ν) :
+    inner ℂ (prodLp f g) (prodLp f' g') = inner ℂ f f' * inner ℂ g g' := by
+  rw [L2.inner_def]
+  calc
+    (∫ z, inner ℂ (prodLp f g z) (prodLp f' g' z) ∂μ.prod ν) =
+        ∫ z, (inner ℂ (f z.1) (f' z.1)) * (inner ℂ (g z.2) (g' z.2)) ∂μ.prod ν := by
+      apply integral_congr_ae
+      filter_upwards [prodLp_ae f g, prodLp_ae f' g'] with z h₁ h₂
+      rw [h₁, h₂]
+      simp only [RCLike.inner_apply, map_mul]
+      ring
+    _ = (∫ x, inner ℂ (f x) (f' x) ∂μ) * ∫ y, inner ℂ (g y) (g' y) ∂ν :=
+      integral_prod_mul (μ := μ) (ν := ν)
+        (fun x => inner ℂ (f x) (f' x)) (fun y => inner ℂ (g y) (g' y))
+    _ = inner ℂ f f' * inner ℂ g g' := by rw [← L2.inner_def, ← L2.inner_def]
 
 end ThermalCrystals.ProductHilbertBasis

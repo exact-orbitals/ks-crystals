@@ -1,28 +1,28 @@
-import ThermalCrystals.WeightedShellAnchorKinetic
+module
 
-/-! # The common physical count plateau for tag cutoffs and anchor banks
+public import ThermalCrystals.WeightedShellAnchorKinetic
 
-The same macroscopic smooth selector is constant on every adaptive input
-and anchor support. Normalizing a cutoff plane wave therefore costs the
-mass of a fixed physical window divided by the supercell volume.
--/
+/-!
+# The cutoff of the electron count equals one on all cubes
 
-noncomputable section
+A plane wave multiplied by the cutoff of a cube therefore has squared norm at most a constant
+divided by the volume of the supercell. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
-namespace ThermalCrystals.PhysicalBoundary
-open WardShell TaggedHessian PhysicalSpectator RadialCountGate
-open private norm_le_three_mul from ThermalCrystals.WeightedShellLongGibbs
+namespace ThermalCrystals.Interacting
+open CubePartition TaggedHessian Spectator RadialCountCutoff
 
-/-- Coordinate envelope of every ball supporting a bank, expressed in the
-physical chart centred at y. -/
+/-- The components of a point in the ball about the cube `c`, relative to `y`, are at most `R +
+5h₀`. -/
 theorem shell_cube_ball_axis (y : Phys) {R h h₀ : ℝ} (hh : 0 < h) (small : h ≤ h₀)
-    {c : Index} (hc : c ∈ labels R h) {u : Phys} (hu : u ∈ closedBall (y+center h c) (4*h))
+    {c : FourierMode} (hc : c ∈ labels R h) {u : Phys} (hu : u ∈ closedBall (y+center h c) (4*h))
     (d : Fin 3) : |(u-y) d| ≤ R+5*h₀ := by
   have hcoord := PiLp.norm_apply_le (u-(y+center h c)) d
   rw [mem_closedBall,dist_eq_norm] at hu
   have hd : |(u-y) d - h*(c d:ℝ)| ≤ 4*h := by
     have hd' := (show |u d-(y d+h*(c d:ℝ))| ≤ ‖u-(y+center h c)‖ by
-      simpa [WardShell.center,Real.norm_eq_abs] using hcoord).trans hu
+      simpa [CubePartition.center,Real.norm_eq_abs] using hcoord).trans hu
     change |u d - y d - h*(c d:ℝ)| ≤ 4*h
     rwa [sub_sub]
   have bounds := Finset.mem_Icc.mp (Fintype.mem_piFinset.mp hc d)
@@ -32,11 +32,10 @@ theorem shell_cube_ball_axis (y : Phys) {R h h₀ : ℝ} (hh : 0 < h) (small : h
   have H := (le_div_iff₀ hh).mp (high.trans (Int.floor_le _))
   exact abs_le.mpr ⟨by linarith [(abs_le.mp hd).1], by linarith [(abs_le.mp hd).2]⟩
 
-/-- The projected balls supporting every cube bank lie in a single physical
-window irrespective of the grid spacing. -/
+/-- The balls about the cubes lie in one fixed ball about `y`. -/
 theorem shell_cube_ball_subset (S : Lattice) (y : Phys) {R h h₀ a : ℝ}
     (hh : 0 < h) (small : h ≤ h₀) (cover : 3*(R+5*h₀) ≤ a)
-    {c : Index} (hc : c ∈ labels R h) :
+    {c : FourierMode} (hc : c ∈ labels R h) :
     greenProjection S '' closedBall (y+center h c) (4*h) ⊆ countWindow S y (a/2) := by
   rintro z ⟨u,hu,rfl⟩
   have axis := shell_cube_ball_axis y hh small hc hu
@@ -44,12 +43,12 @@ theorem shell_cube_ball_subset (S : Lattice) (y : Phys) {R h h₀ a : ℝ}
   rw [mem_closedBall, dist_eq_norm]
   linarith [norm_le_three_mul ((abs_nonneg _).trans (axis 0)) axis]
 
-/-- A nonzero tag cutoff belongs to the full-weight part of the selector. -/
+/-- The cutoff of the electron count equals one where the cutoff of a cube does not vanish. -/
 theorem shell_cube_cutoff_plateau (S : Lattice) (y : Phys) {R h h₀ a : ℝ} (ha : 0 < a)
     (hh : 0 < h) (small : h ≤ h₀) (cover : 3*(R+5*h₀) ≤ a)
-    (fit : 2*a < greenInjectivityRadius S) {c : Index} (hc : c ∈ labels R h) {t : Cell}
+    (fit : 2*a < greenInjectivityRadius S) {c : FourierMode} (hc : c ∈ labels R h) {t : Cell}
     (hit : shellCubeCutoff S (toCell (toCoord S y)) h c t ≠ 0) :
-    (physicalCountProfile S y ha).val t = 1 := by
+    (countProfile_cartesian S y ha).val t = 1 := by
   let v := inputPoint S (toCell (toCoord S y)) t
   have hv : v ∈ closedBall (center h c) (4*h) := input_in_ball hh hit
   apply countProfile_plateau S y ha fit t
@@ -60,14 +59,14 @@ theorem shell_cube_cutoff_plateau (S : Lattice) (y : Phys) {R h h₀ a : ℝ} (h
     rw [show toCoord S (y+v) = toCoord S y + toCoord S v from Matrix.mulVec_add _ _ _]
     exact chart_inputPoint S _ t
 
-/-- Both factors of the gated replacement have support in the plateau,
-including when their underlying physical balls cross a fundamental seam. -/
+/-- The plane waves multiplied by the cutoff of a cube and the replacing orbitals vanish where the
+cutoff of the electron count is not one. -/
 theorem WeightedShellBanks.plateau {S : Lattice} {y : Phys} {R h₀ A : ℝ} {m : ℕ}
     (Q : WeightedShellBanks S y R h₀ A m) (hh₀ : 0 < h₀) {a : ℝ} (ha : 0 < a)
     (cover : 3*(R+5*h₀) ≤ a) (fit : 2*a < greenInjectivityRadius S) (j : ℕ) (s : Fin 2)
     (p : Fin 3 → ℤ) (k : Fin (8*2^j)) :
     let h := weightedShellSpacing h₀ (weightedShellCap j) m
-    let χ := (physicalCountProfile S y ha).val
+    let χ := (countProfile_cartesian S y ha).val
     ∀ c ∈ labels R h,
       (∀ᵐ t ∂spaceSpinMeasure S, χ t.1 ≠ 1 →
         cutoffPlaneWave S (shellCubeCutoff S (toCell (toCoord S y)) h c) s p t = 0) ∧
@@ -85,14 +84,15 @@ theorem WeightedShellBanks.plateau {S : Lattice} {y : Phys} {R h₀ A : ℝ} {m 
     exact off (countProfile_plateau S y ha fit _ (shell_cube_ball_subset S y hs.1 hs.2 cover hc
       ((Q.cube j c s).subset_ball k hit)))
 
-/-- Uniform physical-volume normalization for each adaptive input. -/
+/-- The squared norm of a plane wave multiplied by the cutoff of a cube is at most a constant
+divided by the volume of the supercell. -/
 theorem shell_cube_mode_mass (S : Lattice) (y : Phys) {R h h₀ a : ℝ} (ha : 0 < a)
     (hh : 0 < h) (small : h ≤ h₀) (cover : 3*(R+5*h₀) ≤ a) (fit : 2*a < greenInjectivityRadius S)
-    {c : Index} (hc : c ∈ labels R h) (s : Fin 2) (p : Fin 3 → ℤ) :
+    {c : FourierMode} (hc : c ∈ labels R h) (s : Fin 2) (p : Fin 3 → ℤ) :
     ‖cutoffPlaneWave S (shellCubeCutoff S (toCell (toCoord S y)) h c) s p‖^2 ≤
       (2 * ∫ x, ballCount (0:Phys) a x)/S.vol := by
   let θ := shellCubeCutoff S (toCell (toCoord S y)) h c
-  let χ := (physicalCountProfile S y ha).val
+  let χ := (countProfile_cartesian S y ha).val
   refine (cutoffPlaneWave_mass S θ s p).trans (div_le_div_of_nonneg_right ?_ (vol_pos S).le)
   have spin : (∫ x : Cell × Fin 2, θ x.1^2 ∂spaceSpinMeasure S) = (∫ x, θ x^2 ∂cellMeasure S)*2 := by
     have e := integral_prod_mul (μ := cellMeasure S) (ν := (Measure.count : Measure (Fin 2)))
@@ -105,7 +105,7 @@ theorem shell_cube_mode_mass (S : Lattice) (y : Phys) {R h h₀ a : ℝ} (ha : 0
     integral_mono_of_nonneg (.of_forall fun x => sq_nonneg _) hi (.of_forall fun x => by
       by_cases hz : θ x=0
       · simpa [hz] using profile_nonneg S y ha fit x
-      · change θ x ^ 2 ≤ (physicalCountProfile S y ha).val x
+      · change θ x ^ 2 ≤ (countProfile_cartesian S y ha).val x
         rw [shell_cube_cutoff_plateau S y ha hh small cover fit hc hz]
         exact pow_le_one₀ (theta_range ..).1 (theta_range ..).2)
   have supp : HasCompactSupport (ballCount y a) :=
@@ -117,4 +117,4 @@ theorem shell_cube_mode_mass (S : Lattice) (y : Phys) {R h h₀ a : ℝ} (ha : 0
   rw [spin, ← mass, mul_comm 2]
   exact mul_le_mul_of_nonneg_right le (by norm_num)
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

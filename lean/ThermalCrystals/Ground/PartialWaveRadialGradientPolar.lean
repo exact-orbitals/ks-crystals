@@ -1,14 +1,16 @@
-import ThermalCrystals.Ground.AngularHardy
-import ThermalCrystals.Ground.PartialWaveRadialGradientBase
+module
+
+public import ThermalCrystals.Ground.PolarTestFunctions
+public import ThermalCrystals.Ground.PartialWaveRadialGradientBase
 
 /-! # Bochner polar integration for lifted partial waves -/
 
-noncomputable section
+@[expose] public noncomputable section
 open Set Metric MeasureTheory Filter
 open scoped ENNReal ContDiff
 namespace ThermalCrystals.Ground
 
-/-- Polar integration in the lifted Euclidean dimension with the physical surface measure. -/
+/-- Polar integration in the lifted Euclidean dimension with the surface measure. -/
 theorem partialWave_integral_polar (d : ℕ) {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     [CompleteSpace E] {F : EuclideanSpace ℝ (Fin (2*d+3)) → E} (hF : Integrable F) :
     ∫ x, F x = ∫ r in Ioi (0:ℝ), r^(2*d+2) •
@@ -46,7 +48,6 @@ theorem partialWave_integral_polar (d : ℕ) {E : Type*} [NormedAddCommGroup E] 
         · refine setIntegral_congr_fun measurableSet_Ioi fun r hr => ?_
           rw [NNReal.smul_def, Real.coe_toNNReal _ (pow_nonneg (le_of_lt hr) _)]
         · exact (measurable_subtype_coe.pow_const _).real_toNNReal
-
 
 /-- Smooth ambient families can be integrated over a fixed sphere without working in
 sphere coordinates. This includes parameter values at the centre. -/

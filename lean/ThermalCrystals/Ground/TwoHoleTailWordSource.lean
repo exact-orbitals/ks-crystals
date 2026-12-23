@@ -1,32 +1,22 @@
-import ThermalCrystals.Ground.TwoHoleTailStepCosts
-import ThermalCrystals.Ground.GenericConormalGraphSources
-import ThermalCrystals.Ground.GenericConormalSourceOrders
-import ThermalCrystals.Ground.GenericConormalPhysicalXBudget
-import ThermalCrystals.Ground.GenericConormalPhysicalFormSource
-import ThermalCrystals.Ground.GenericConormalFormWord
-import ThermalCrystals.Ground.TwoHoleTailYQuotientForm
+module
 
-/-!
-# Bounds for the x-word sources at the squared localized test (2B.S)
+public import ThermalCrystals.Ground.TwoHoleTailStepCosts
+public import ThermalCrystals.Ground.ConormalGraphSources
+public import ThermalCrystals.Ground.ConormalSourceOrders
+public import ThermalCrystals.Ground.ConormalXBound
+public import ThermalCrystals.Ground.ConormalColumnFormSource
+public import ThermalCrystals.Ground.ConormalFormWord
+public import ThermalCrystals.Ground.TwoHoleTailYQuotientForm
 
-The x-word column satisfies the original row with a continuous source on the product chart
-graph, made of strictly shorter columns (`ConormalChartColumns.exists_word_graph_source`).
-Its value at a supported test is the finite sum of `graphTerm`s. At the squared localized
-test `t` of the paid Lemma E, each term splits into the target energies times the energies
-of the same-pad section of the shorter column:
+/-! At a squared localized test the source of a conormal derivative word is bounded by the target
+energy and the energies of shorter words. -/
 
-* tag and pole terms through `original_mixed_x_sources`;
-* coefficient terms through `graphTerm_coefficient_bound` (`angular_mixed_form_source₂`; the
-  x-layer uses the same mask on test and column, the y-layer a shifted mask on the column), with
-  the lower Taylor modes of the shorter column paid by its lower slots (`lower_le_formEnergy`).
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Metric
 open scoped ContDiff InnerProductSpace
 
-namespace ThermalCrystals.Ground.ColumnEngine
+namespace ThermalCrystals.Ground.ColumnRegularity
 
 local notation "μ" => (volume : Measure Phys)
 
@@ -41,14 +31,6 @@ theorem conormalScalarWord_congrOn {O : Set Phys} (hO : IsOpen O) (w : List Cono
     simp only [conormalScalarWord]
     rw [Filter.EventuallyEq.fderiv_eq (Filter.mem_of_superset (hO.mem_nhds hx) fun y hy => ih y hy)]
 
-theorem conormalScalarWord_zero_fun (w : List ConormalGenerator) :
-    conormalScalarWord w (fun _ => 0)=fun _ => 0 := by
-  induction w with
-  | nil => rfl
-  | cons V w ih =>
-    funext x
-    simp [conormalScalarWord,ih]
-
 variable {F Q H : Type*} [NormedAddCommGroup F] [InnerProductSpace ℂ F] [CompleteSpace F]
   [TopologicalSpace.SeparableSpace F]
   [NormedAddCommGroup Q] [InnerProductSpace ℂ Q] [CompleteSpace Q] [TopologicalSpace.SeparableSpace Q]
@@ -57,11 +39,12 @@ variable {F Q H : Type*} [NormedAddCommGroup F] [InnerProductSpace ℂ F] [Compl
 
 namespace ConormalChartColumns
 
-/-- **Tag and pole sources at the squared test.** Against a target section `D` whose squared
-localized test `t` lies in the product chart core, a tag or pole source on a shorter column is
-bounded by a uniform constant times the square roots of the x-source budgets of `D` and of a
-same-pad section `P` of that column (`uniform_mixed_x_sources`). -/
-theorem graphTerm_tagPole_budget (k : ℕ) {a Zmax : ℝ} (ha : 0≤a) (hab : a<(k:ℝ)+1/2) (hZmax : 0≤Zmax) :
+/-- At the squared localized test, a tag or Coulomb-pole source on a shorter
+derivative word is bounded by the product of the square roots of the
+target and source section energies augmented by their outer masses and
+radial cutoff derivative terms. The prefactor includes the absolute coefficient
+of the source. -/
+theorem graphTerm_tagPole_bound (k : ℕ) {a Zmax : ℝ} (ha : 0≤a) (hab : a<(k:ℝ)+1/2) (hZmax : 0≤Zmax) :
     ∃ Cu : ℝ, 0≤Cu ∧ ∀ {F Q H : Type*} [NormedAddCommGroup F] [InnerProductSpace ℂ F]
       [NormedAddCommGroup Q] [InnerProductSpace ℂ Q]
       [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H] [TopologicalSpace.SeparableSpace H]
@@ -75,7 +58,7 @@ theorem graphTerm_tagPole_budget (k : ℕ) {a Zmax : ℝ} (ha : 0≤a) (hab : a<
       ∀ {O : Set Phys} {dom : F → Prop} (t : ProductChartGraph 3 F H), t∈productChartCore G.kinetic O dom →
       (⇑(G.kinetic.compLp t.1) =ᵐ[μ] fun x =>
         (angularWeight a δ ‖x‖*D.χ ‖x‖)^2 • D.J.adjoint (D.J (angularTail k D.u x))) →
-      ‖C.graphTerm Fm Z s t‖ ≤ |s.factor| * (Cu*Real.sqrt D.xSourceBudget*Real.sqrt P.xSourceBudget) := by
+      ‖C.graphTerm Fm Z s t‖ ≤ |s.factor| * (Cu*Real.sqrt D.xSourceEnergy*Real.sqrt P.xSourceEnergy) := by
   obtain ⟨Cu,hCu,uni⟩ := AngularEnergySection.uniform_mixed_x_sources k ha hab hZmax
   refine ⟨Cu,hCu,?_⟩
   intro F Q H _ _ _ _ _ _ _ _ n N G C U Fm Z hZ s hs hk δ hδ D P cut gate smooth compact diff hP O dom t ht test
@@ -140,8 +123,8 @@ theorem list_sum_sqrt_le {ι : Type*} (L : List ι) (c Y : ι → ℝ) (X : ℝ)
 
 omit [CompleteSpace F] [TopologicalSpace.SeparableSpace F] [CompleteSpace Q] [TopologicalSpace.SeparableSpace Q]
   [TopologicalSpace.SeparableSpace H] in
-theorem budget_nonneg {k : ℕ} {a δ : ℝ} (G : AngularChartDomain F Q H n) (D : AngularEnergySection G.fibre k a δ) :
-    0≤D.xSourceBudget ∧ 0≤D.formEnergy := by
+theorem totalBound_nonneg {k : ℕ} {a δ : ℝ} (G : AngularChartDomain F Q H n) (D : AngularEnergySection G.fibre k a δ) :
+    0≤D.xSourceEnergy ∧ 0≤D.formEnergy := by
   have hx : 0≤D.xEnergy := integral_nonneg fun _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hp : 0≤D.invEnergy := integral_nonneg fun _ => div_nonneg (sq_nonneg _) (sq_nonneg _)
   have hy : 0≤D.yEnergy := integral_nonneg fun _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
@@ -153,9 +136,8 @@ theorem budget_nonneg {k : ℕ} {a δ : ℝ} (G : AngularChartDomain F Q H n) (D
   change 0≤D.xEnergy+D.invEnergy+D.yEnergy+D.formEnergy+D.outerMass 1+_
   linarith
 
-/-- **Absorbing the word source.** If the target energy `E` is bounded by `a + b·√(2E+P)·√Y`
-(the source bound with the target budget at most `E + P` and its form energy at most `E`), then
-`E ≤ 2a + 2b²Y + b(P+Y)`. -/
+/-- For nonnegative `E, b, P, Y`, the source estimate
+`E ≤ a + b·√(2E+P)·√Y` implies `E ≤ 2a + 2b²Y + b(P+Y)`. -/
 theorem word_step_absorb {E a b P Y : ℝ} (hE : 0≤E) (hb : 0≤b) (hP : 0≤P) (hY : 0≤Y)
     (h : E ≤ a+b*Real.sqrt (2*E+P)*Real.sqrt Y) : E ≤ 2*a+2*b^2*Y+b*(P+Y) := by
   have s1 : Real.sqrt (2*E+P) ≤ Real.sqrt (2*E)+Real.sqrt P := by
@@ -176,8 +158,9 @@ theorem word_step_absorb {E a b P Y : ℝ} (hE : 0≤E) (hb : 0≤b) (hP : 0≤P
   linarith
 
 omit [TopologicalSpace.SeparableSpace F] in
-/-- **Lower modes at the energy-domain level.** The lower Taylor modes of a column are paid by
-the localized `F`-masses of its lower tails with the same mask and cutoff. -/
+/-- The weighted squared norms of the lower angular projections are bounded by
+those of the corresponding angular tails in the energy space, with the same
+mask and radial cutoff. -/
 theorem lower_le_fullMass (J : F →L[ℂ] F) (p : Lp F 2 μ) (χ : ℝ → ℝ) (hχm : Measurable χ)
     (hχ : MemLp (fun x : Phys => χ ‖x‖) (⊤ : ENNReal) μ) {ε δ : ℝ} (he : ε<1/4) (hδ : 0<δ) (k : ℕ) :
     (∑ d : Fin k, ∫ x : Phys, (angularWeight (angularExponent d.val ε) δ ‖x‖)^2*
@@ -194,7 +177,7 @@ theorem lower_le_fullMass (J : F →L[ℂ] F) (p : Lp F 2 μ) (χ : ℝ → ℝ)
   have sub := (angularRadialMass_subprojections a ha (fun r => abs_nonneg _) d.val (J.compLp p)).2
   rw [angularProj_compLp,angularTail_compLp] at sub
   have m : MemLp (fun x : Phys => angularWeight (angularExponent d.val ε) δ ‖x‖*χ ‖x‖) (⊤ : ENNReal) μ :=
-    (memLp_top_physicalAngularWeight hexp hδ).mul hχ
+    (memLp_top_angularWeight hexp hδ).mul hχ
   have mem : MemLp (fun x : Phys => (angularWeight (angularExponent d.val ε) δ ‖x‖*χ ‖x‖) •
       J (angularTail d.val p x)) 2 μ := m.smul (r:=2) (J.comp_memLp (angularTail d.val p))
   have integ := (memLp_two_iff_integrable_sq_norm mem.aestronglyMeasurable).mp mem
@@ -266,8 +249,8 @@ theorem fullMass_eq (G : AngularChartDomain F Q H n) (J : G.Mask)
 
 omit [CompleteSpace F] [TopologicalSpace.SeparableSpace F] [CompleteSpace Q] [TopologicalSpace.SeparableSpace Q]
   [TopologicalSpace.SeparableSpace H] in
-theorem form_y_le_budget {k : ℕ} {a δ : ℝ} (G : AngularChartDomain F Q H n) (D : AngularEnergySection G.fibre k a δ) :
-    D.formEnergy+D.yEnergy ≤ D.xSourceBudget := by
+theorem form_y_le_xSourceEnergy {k : ℕ} {a δ : ℝ} (G : AngularChartDomain F Q H n) (D : AngularEnergySection G.fibre k a δ) :
+    D.formEnergy+D.yEnergy ≤ D.xSourceEnergy := by
   have hx : 0≤D.xEnergy := integral_nonneg fun _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hp : 0≤D.invEnergy := integral_nonneg fun _ => div_nonneg (sq_nonneg _) (sq_nonneg _)
   have ho : 0≤D.outerMass 1 := integral_nonneg fun _ => sq_nonneg _
@@ -315,13 +298,14 @@ theorem centred_jets {F : Type*} [NormedAddCommGroup F] [NormedSpace ℂ F] {U O
         _ ≤ _ := by nlinarith [mul_nonneg hp (abs_nonneg Rb)]
 
 set_option synthInstance.maxHeartbeats 200000 in
-/-- **Coefficient sources at the squared test.** A coefficient source differentiates the
-chart form `Fm` (on the energy domain `F`) along a nonempty conormal word. If `Fm` moves `J ∘ J`
-on the test to `J` on the test and `J₂` on the column up to an `x`-independent constant on `O`,
-the source on a shorter column is bounded by the radial gain `R` times the localized masses of the
-`J`-masked target and of the `J₂`-masked shorter column, plus the lower Taylor modes of the
-shorter column. Only derivatives of order at least one of `Fm` enter (`centred_jets`). The
-constant depends only on the word, the stage and the chart radius. The x-layer takes `J₂ := J`. -/
+/-- **Coefficient sources at the squared test.** A coefficient source differentiates the chart form
+`Fm` (on the energy domain `F`) along a nonempty conormal word. If `Fm` moves `J ∘ J` on the test to
+`J` on the test and `J₂` on the column up to an `x`-independent constant on `O`, the source on a
+shorter column is bounded by the radial gain `R` times the localized masses of the `J`-masked target
+and of the `J₂`-masked shorter column, plus the lower Taylor modes of the shorter column. Only
+derivatives of order at least one of `Fm` enter (`centred_jets`). The constant depends only on the
+word, the stage and the chart radius. For a first-tag derivative of the homogeneous equation the two
+masks coincide. -/
 theorem graphTerm_coefficient_bound (w : List ConormalGenerator) (k : ℕ) (Rb : ℝ) :
     ∃ Dw : ℝ, 0≤Dw ∧ ∀ {F H : Type} [NormedAddCommGroup F] [InnerProductSpace ℂ F] [CompleteSpace F]
       [TopologicalSpace.SeparableSpace F] [NormedAddCommGroup H] [InnerProductSpace ℂ H] [CompleteSpace H]
@@ -375,7 +359,7 @@ theorem graphTerm_coefficient_bound (w : List ConormalGenerator) (k : ℕ) (Rb :
     change Bw.val x (J (J f)) h+0=Bw.val x (J f) (J₂ h)+0
     rw [row x hx,row x hx,add_zero,add_zero,conormalScalarWord_congrOn openO (g::v) (fun y hy => hcc y hy) x hx,
       conormalScalarWord_nonempty_add_const]
-  have bound := angular_mixed_form_source₂ k openO hR inside ha he hδ stage le_rfl
+  have bound := angular_mixed_form_source k openO hR inside ha he hδ stage le_rfl
     (mul_nonneg hDw (mul_nonneg hC₀ (by positivity)))
     (le_refl (0:ℝ)) 0 (fun f h => by simp) Bw P0 J J₂ (J.comp J) (fun f h => rfl) commB χ hχ outside t.1 u
     (C.column col) test
@@ -394,7 +378,7 @@ theorem graphTerm_coefficient_bound (w : List ConormalGenerator) (k : ℕ) (Rb :
     by_cases hx : x∈O
     · rw [row x hx]
     · rw [h3 hx]
-      simp [conormalScalarWord_zero_fun]
+      simp [conormalScalarWord_zero]
   change ‖c • (∫ x : Phys, conormalScalarWord (g::v) (fun y => Fm.val y (t.1 x) (C.column col x)) x)‖ ≤ _
   rw [norm_smul,Real.norm_eq_abs,integral_congr_ae integrand]
   apply mul_le_mul_of_nonneg_left _ (abs_nonneg c)
@@ -419,12 +403,13 @@ theorem sourceWordConst_nonneg (k : ℕ) (Rb : ℝ) (s : ConormalWordSource) : 0
 
 set_option maxHeartbeats 2000000 in
 set_option synthInstance.maxHeartbeats 200000 in
-/-- **The x-word source at the squared test (2B.S).** For an x-word column, the whole source
-`Σ graphTerm` at the squared localized test `t` is bounded by a constant depending only on the
-word, the stage and the chart radius, times `(1+C₀)`, times the square root of the target's
-x-source budget, times the square root of the summed x-source budgets of the same-pad sections
-of the shorter columns and of their lower slots. The chart form `Fm` lives on the energy domain;
-its jets are bounded by `C₀` on `O`, and it commutes with the mask up to a constant. -/
+/-- The summed source of a first-tag derivative word at the squared localized
+test is bounded by a constant times `1 + C₀`, the square root of the target
+section energy augmented by its outer mass and radial cutoff derivative term,
+and the square root of the sum of these augmented energies for shorter words
+and their lower degrees at the same cutoff scale. Here `C₀` bounds the
+positive-order chart form derivatives and the form commutes with the mask up
+to a constant. -/
 theorem word_source_bound (word : List ConormalGenerator) (k : ℕ) {a Zmax Rb : ℝ} (ha : 0≤a)
     (hab : a<(k:ℝ)+1/2) (hZmax : 0≤Zmax) (hRb : 0≤Rb) :
     ∃ Kw : ℝ, 0≤Kw ∧ ∀ {F Q H : Type} [NormedAddCommGroup F] [InnerProductSpace ℂ F] [CompleteSpace F]
@@ -458,21 +443,21 @@ theorem word_source_bound (word : List ConormalGenerator) (k : ℕ) {a Zmax Rb :
       ∀ (t : ProductChartGraph 3 F H) {dom : F → Prop}, t∈productChartCore G.kinetic O dom →
       (⇑t.1 =ᵐ[μ] fun x => (angularWeight a δ ‖x‖*D.χ ‖x‖)^2 • J.full (J.full (angularTail k u x))) →
       ‖((conormalWordSources word).map (fun s => C.graphTerm Fm Z s t)).sum‖ ≤
-        Kw*(1+C₀)*Real.sqrt D.xSourceBudget*
-          Real.sqrt ((conormalWordSources word).map (fun s => (P s.column).xSourceBudget+
-            ∑ d, (Pl s.column d).xSourceBudget)).sum := by
-  obtain ⟨Cu,hCu,tp⟩ := graphTerm_tagPole_budget.{0,0,0} k ha hab hZmax
+        Kw*(1+C₀)*Real.sqrt D.xSourceEnergy*
+          Real.sqrt ((conormalWordSources word).map (fun s => (P s.column).xSourceEnergy+
+            ∑ d, (Pl s.column d).xSourceEnergy)).sum := by
+  obtain ⟨Cu,hCu,tp⟩ := graphTerm_tagPole_bound.{0,0,0} k ha hab hZmax
   let c := fun s : ConormalWordSource => |s.factor| * (Cu+sourceWordConst k Rb s*(Rb+k))
   have hc (s : ConormalWordSource) : 0≤c s :=
     mul_nonneg (abs_nonneg _) (add_nonneg hCu (mul_nonneg (sourceWordConst_nonneg k Rb s) (by positivity)))
   refine ⟨((conormalWordSources word).map c).sum,List.sum_nonneg (by simp [hc]),?_⟩
   intro F Q H _ _ _ _ _ _ _ _ _ _ _ _ n N G J C hN norming U O openO convO OU zeroO ballO R hR hRR inside Fm Z hZ C₀ hC₀
     Fjet commF ε δ he hδ stage D hDJ smooth compact diff hχm hout u hDu hDForm P Pl hyp t dom ht ttest
-  let X := D.xSourceBudget
-  let Y := fun s : ConormalWordSource => (P s.column).xSourceBudget+∑ d, (Pl s.column d).xSourceBudget
-  have hX : 0≤X := (budget_nonneg G D).1
+  let X := D.xSourceEnergy
+  let Y := fun s : ConormalWordSource => (P s.column).xSourceEnergy+∑ d, (Pl s.column d).xSourceEnergy
+  have hX : 0≤X := (totalBound_nonneg G D).1
   have hY (s : ConormalWordSource) : 0≤Y s :=
-    add_nonneg (budget_nonneg G (P s.column)).1 (Finset.sum_nonneg fun d _ => (budget_nonneg G (Pl s.column d)).1)
+    add_nonneg (totalBound_nonneg G (P s.column)).1 (Finset.sum_nonneg fun d _ => (totalBound_nonneg G (Pl s.column d)).1)
   have hχmem : MemLp (fun x : Phys => D.χ ‖x‖) (⊤ : ENNReal) μ := smooth.continuous.memLp_top_of_hasCompactSupport compact volume
   have ktest : ⇑(G.kinetic.compLp t.1) =ᵐ[μ] fun x =>
       (angularWeight a δ ‖x‖*D.χ ‖x‖)^2 • D.J.adjoint (D.J (angularTail k D.u x)) := by
@@ -480,16 +465,16 @@ theorem word_source_bound (word : List ConormalGenerator) (k : ℕ) {a Zmax Rb :
     rw [h1,h2,hDJ,hDu,h3,← J.squared_kinetic,ContinuousLinearMap.comp_apply]
     exact G.kinetic.map_smul_of_tower _ _
   have Ht : (∫ x : Phys, ‖(angularWeight a δ ‖x‖*D.χ ‖x‖) • J.full (angularTail k u x)‖^2) ≤ X := by
-    rw [fullMass_eq G J norming D u hDu hDJ hDForm]; exact form_y_le_budget G D
+    rw [fullMass_eq G J norming D u hDu hDJ hDForm]; exact form_y_le_xSourceEnergy G D
   have per : ∀ s∈conormalWordSources word, ‖C.graphTerm Fm Z s t‖ ≤
       (c s*(1+C₀))*Real.sqrt X*Real.sqrt (Y s) := by
     intro s hs
     obtain ⟨hPχ,hPJ,hPu,hPform,hPl⟩ := hyp s hs
     have hlen : s.column.length<N := (conormalWordSources_shorter word s hs).trans_le hN
-    have L0 : 0≤∑ d, (Pl s.column d).xSourceBudget := Finset.sum_nonneg fun d _ => (budget_nonneg G (Pl s.column d)).1
+    have L0 : 0≤∑ d, (Pl s.column d).xSourceEnergy := Finset.sum_nonneg fun d _ => (totalBound_nonneg G (Pl s.column d)).1
     have sY0 := Real.sqrt_nonneg (Y s)
     have sX0 := Real.sqrt_nonneg X
-    have bY : Real.sqrt (P s.column).xSourceBudget≤Real.sqrt (Y s) :=
+    have bY : Real.sqrt (P s.column).xSourceEnergy≤Real.sqrt (Y s) :=
       Real.sqrt_le_sqrt (le_add_of_nonneg_right L0)
     have C1 : 1≤1+C₀ := by linarith
     rcases s with ⟨cf,kind,col⟩
@@ -500,9 +485,9 @@ theorem word_source_bound (word : List ConormalGenerator) (k : ℕ) {a Zmax Rb :
       have cs : c ⟨cf,.tag,col⟩=|cf| * Cu := by simp [c,sourceWordConst]
       rw [cs]
       refine b.trans ?_
-      have m : Cu*Real.sqrt D.xSourceBudget*Real.sqrt (P col).xSourceBudget≤Cu*Real.sqrt X*Real.sqrt (Y ⟨cf,.tag,col⟩) := by
+      have m : Cu*Real.sqrt D.xSourceEnergy*Real.sqrt (P col).xSourceEnergy≤Cu*Real.sqrt X*Real.sqrt (Y ⟨cf,.tag,col⟩) := by
         gcongr
-      calc |cf| * (Cu*Real.sqrt D.xSourceBudget*Real.sqrt (P col).xSourceBudget)
+      calc |cf| * (Cu*Real.sqrt D.xSourceEnergy*Real.sqrt (P col).xSourceEnergy)
           ≤ |cf| * (Cu*Real.sqrt X*Real.sqrt (Y ⟨cf,.tag,col⟩)) := mul_le_mul_of_nonneg_left m (abs_nonneg _)
         _ ≤ |cf| * (Cu*Real.sqrt X*Real.sqrt (Y ⟨cf,.tag,col⟩))*(1+C₀) :=
           le_mul_of_one_le_right (by positivity) C1
@@ -513,9 +498,9 @@ theorem word_source_bound (word : List ConormalGenerator) (k : ℕ) {a Zmax Rb :
       have cs : c ⟨cf,.pole,col⟩=|cf| * Cu := by simp [c,sourceWordConst]
       rw [cs]
       refine b.trans ?_
-      have m : Cu*Real.sqrt D.xSourceBudget*Real.sqrt (P col).xSourceBudget≤Cu*Real.sqrt X*Real.sqrt (Y ⟨cf,.pole,col⟩) := by
+      have m : Cu*Real.sqrt D.xSourceEnergy*Real.sqrt (P col).xSourceEnergy≤Cu*Real.sqrt X*Real.sqrt (Y ⟨cf,.pole,col⟩) := by
         gcongr
-      calc |cf| * (Cu*Real.sqrt D.xSourceBudget*Real.sqrt (P col).xSourceBudget)
+      calc |cf| * (Cu*Real.sqrt D.xSourceEnergy*Real.sqrt (P col).xSourceEnergy)
           ≤ |cf| * (Cu*Real.sqrt X*Real.sqrt (Y ⟨cf,.pole,col⟩)) := mul_le_mul_of_nonneg_left m (abs_nonneg _)
         _ ≤ |cf| * (Cu*Real.sqrt X*Real.sqrt (Y ⟨cf,.pole,col⟩))*(1+C₀) :=
           le_mul_of_one_le_right (by positivity) C1
@@ -535,18 +520,18 @@ theorem word_source_bound (word : List ConormalGenerator) (k : ℕ) {a Zmax Rb :
         have e := fullMass_eq G J norming (P col) (C.column col) hPu hPJ (by rw [hPχ]; exact hPform)
         rw [hPχ] at e
         rw [e]
-        exact (form_y_le_budget G (P col)).trans (le_add_of_nonneg_right L0)
+        exact (form_y_le_xSourceEnergy G (P col)).trans (le_add_of_nonneg_right L0)
       have low : (∑ d : Fin k, ∫ x : Phys, (angularWeight (angularExponent d.val ε) δ ‖x‖)^2*
           ‖D.χ ‖x‖ • J.full (angularProj d.val (C.column col) x)‖^2) ≤ Y ⟨cf,.coefficient w,col⟩ := by
         refine (lower_le_fullMass J.full (C.column col) D.χ hχm hχmem he hδ k).trans ?_
-        refine le_trans ?_ (le_add_of_nonneg_left (budget_nonneg G (P col)).1)
+        refine le_trans ?_ (le_add_of_nonneg_left (totalBound_nonneg G (P col)).1)
         apply Finset.sum_le_sum
         intro d _
         obtain ⟨hlχ,hlJ,hlu,hlform⟩ := hPl d
         have e := fullMass_eq G J norming (Pl col d) (C.column col) hlu hlJ (by rw [hlχ]; exact hlform)
         rw [hlχ] at e
         rw [e]
-        exact form_y_le_budget G (Pl col d)
+        exact form_y_le_xSourceEnergy G (Pl col d)
       have cs : c ⟨cf,.coefficient w,col⟩=|cf| * (Cu+Dw*(Rb+k)) := by simp [c,sourceWordConst,hDw]
       rw [cs]
       refine b.trans ?_
@@ -581,4 +566,4 @@ theorem word_source_bound (word : List ConormalGenerator) (k : ℕ) {a Zmax Rb :
 
 end ConormalChartColumns
 
-end ThermalCrystals.Ground.ColumnEngine
+end ThermalCrystals.Ground.ColumnRegularity

@@ -1,8 +1,10 @@
-import ThermalCrystals.Ground.OneHoleJetRowMean
-import ThermalCrystals.Ground.TwoHoleKernelDerivatives
-import ThermalCrystals.Ground.TwoHoleFormPairDerivatives
+module
 
-/-! # Uniform position jets of the one-hole regular form (row step R2)
+public import ThermalCrystals.Ground.OneHoleJetRowMean
+public import ThermalCrystals.Ground.TwoHoleKernelDerivatives
+public import ThermalCrystals.Ground.TwoHoleFormPairDerivatives
+
+/-! # Uniform position jets of the one-hole regular form
 
 After adding the exactly known quadratic background `(2π/(3|S|)) ‖v‖² ‖x‖²` and a uniform
 shift, the one-hole regular form is a nonnegative function of the displacement that equals
@@ -11,17 +13,11 @@ derivative by the value at the centre, with constants independent of the superce
 ground state and the form vector. Polarization passes the bounds to the sesquilinear form.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Metric
 open scoped ContDiff Topology ComplexConjugate
 namespace ThermalCrystals.Ground
-open PhysicalBoundary Transport
-open private corrected_mean from ThermalCrystals.Ground.TwoHolePositiveChart
-open private greenProjection_add greenProjection_openQuotient from ThermalCrystals.GreenLocalRepresentative
-open private product_bound phase polarCoefficient polarMap polarNorm polarized_derivative_bound from
-  ThermalCrystals.Ground.TwoHoleFormPairDerivatives
-open private oneHoleKineticPair_conj oneHoleKineticPair_add_right oneHoleKineticPair_smul_right
-  integrable_oneHole_potential_pair from ThermalCrystals.Ground.OneHoleExteriorForm
+open Interacting Transport
 
 /-- A constant reproduces itself under every radial law. -/
 private theorem const_reproduction {a b : ℝ} (hb : 0 ≤ b) :
@@ -64,7 +60,7 @@ local notation "n_spec" => spectators M l
 
 /-! ## Sesquilinearity of the shifted pair at every displacement -/
 
-private theorem measurable_regularPotential (g : GreenLocalRepresentative S E.cell.green)
+theorem measurable_oneHoleRegularPotential (g : GreenLocalRepresentative S E.cell.green)
     (c : Cell) (Z : ℝ) (x : Phys) :
     Measurable (fun p : ColumnIndex n_spec => E.oneHoleRegularPotential g c Z x p.2.2) := by
   have hG := measurable_of_continuousOn_compl_singleton 0 g.continuous
@@ -72,7 +68,7 @@ private theorem measurable_regularPotential (g : GreenLocalRepresentative S E.ce
       tagJoin (particles_succ M hl) ((c + greenProjection S x, 0), p.2.2)) :=
     (tagJoin (particles_succ M hl)).measurable.comp
       (measurable_const.prodMk (measurable_snd.comp measurable_snd))
-  exact (((coulomb_measurable_of M l hl hG).comp hConfig).add_const _).sub_const _
+  exact (((GibbsNonvacuity.coulomb_measurable M l hl hG).comp hConfig).add_const _).sub_const _
 
 theorem oneHoleShiftedFormPair_conj (g : GreenLocalRepresentative S E.cell.green) (c : Cell)
     (C : ℝ) (x : Phys) (u v : ColumnSpace S n_spec) :
@@ -106,7 +102,7 @@ theorem oneHoleShiftedFormPair_add_right (g : GreenLocalRepresentative S E.cell.
       E.oneHoleShiftedFormPair g c C x u v + E.oneHoleShiftedFormPair g c C x u w := by
   let Z := twoHoleSiteCharge M l hl c
   let V (p : ColumnIndex n_spec) := E.oneHoleRegularPotential g c Z x p.2.2
-  have hV : Measurable V := E.measurable_regularPotential g c Z x
+  have hV : Measurable V := E.measurable_oneHoleRegularPotential g c Z x
   have he : (fun p => (V p : ℂ) * (conj (u p) * (v + w) p)) =ᵐ[columnMeasure S n_spec]
       fun p => (V p : ℂ) * (conj (u p) * v p) + (V p : ℂ) * (conj (u p) * w p) := by
     filter_upwards [Lp.coeFn_add v w] with p hp
@@ -163,22 +159,22 @@ private theorem pair_polarization (g : GreenLocalRepresentative S E.cell.green) 
     (δ C : ℝ) (x : Phys) {u v : ColumnSpace S n_spec} (hu : OneHoleFormDomain c δ u)
     (hv : OneHoleFormDomain c δ v) :
     let Q (w : ColumnSpace S n_spec) := E.oneHoleRegularForm g c (twoHoleSiteCharge M l hl c) x w + C*‖w‖^2
-    E.oneHoleShiftedFormPair g c C x u v = ∑ i : Fin 4, polarMap i (Q (u + phase i • v)) ∧
-    (∑ i : Fin 4, Q (u + phase i • v)) = 4*(Q u + Q v) := by
+    E.oneHoleShiftedFormPair g c C x u v = ∑ i : Fin 4, polarMap i (Q (u + polarPhase i • v)) ∧
+    (∑ i : Fin 4, Q (u + polarPhase i • v)) = 4*(Q u + Q v) := by
   intro Q
   let P := E.oneHoleShiftedFormPair g c C x
   have diag (w : ColumnSpace S n_spec) (hw : OneHoleFormDomain c δ w) : (Q w : ℂ) = P w w :=
     (E.oneHoleShiftedFormPair_diag g c δ C x hw).symm
   have ex (φ : ℂ) := E.oneHoleShiftedFormPair_expand g c δ C x hu hv φ
-  have dq (i : Fin 4) : (Q (u + phase i • v) : ℂ) =
-      P u u + conj (phase i) * P v u + phase i * P u v + (conj (phase i) * phase i) * P v v := by
+  have dq (i : Fin 4) : (Q (u + polarPhase i • v) : ℂ) =
+      P u u + conj (polarPhase i) * P v u + polarPhase i * P u v + (conj (polarPhase i) * polarPhase i) * P v v := by
     rw [diag _ (hu.add (hv.smul _))]
-    exact ex (phase i)
+    exact ex (polarPhase i)
   constructor
   · simp only [polarMap, FunLike.coe_smul, Pi.smul_apply, Complex.ofRealCLM_apply,
       smul_eq_mul, dq, Fin.sum_univ_four]
-    simp only [show phase 0 = 1 from rfl, show phase 1 = -1 from rfl,
-      show phase 2 = Complex.I from rfl, show phase 3 = -Complex.I from rfl,
+    simp only [show polarPhase 0 = 1 from rfl, show polarPhase 1 = -1 from rfl,
+      show polarPhase 2 = Complex.I from rfl, show polarPhase 3 = -Complex.I from rfl,
       show polarCoefficient 0 = 1/4 from rfl, show polarCoefficient 1 = -1/4 from rfl,
       show polarCoefficient 2 = -Complex.I/4 from rfl, show polarCoefficient 3 = Complex.I/4 from rfl, map_one, map_neg, Complex.conj_I]
     ring_nf
@@ -187,8 +183,8 @@ private theorem pair_polarization (g : GreenLocalRepresentative S E.cell.green) 
   · apply Complex.ofReal_injective
     push_cast
     simp only [dq, Fin.sum_univ_four, ← diag u hu, ← diag v hv]
-    simp only [show phase 0 = 1 from rfl, show phase 1 = -1 from rfl,
-      show phase 2 = Complex.I from rfl, show phase 3 = -Complex.I from rfl, map_one, map_neg, Complex.conj_I]
+    simp only [show polarPhase 0 = 1 from rfl, show polarPhase 1 = -1 from rfl,
+      show polarPhase 2 = Complex.I from rfl, show polarPhase 3 = -Complex.I from rfl, map_one, map_neg, Complex.conj_I]
     ring_nf
     simp only [Complex.I_sq]
     ring
@@ -228,12 +224,12 @@ private theorem harmonic_reproduction (g : GreenLocalRepresentative S E.cell.gre
       (fun j t h z hz => hr.trans (hn x hx j t h z hz)) (hbase x hx).1
     exact corrected_mean hρ S x (C*‖v‖^2) (‖v‖^2) (Q x) it et
 
-/-- On sufficiently large supercells one chart and one shift work for all physical ensembles,
+/-- On sufficiently large supercells one chart and one shift work for all ensembles,
 Green representatives and one-hole exterior form vectors. -/
 theorem exists_oneHole_positive_chart (M : NeutralMotif Λ) (c : Phys) {δ : ℝ} (hδ : 0 < δ) :
     ∃ a > (0:ℝ), ∃ C ≥ (0:ℝ), ∃ B ≥ (0:ℝ), ∃ L₀ : ℕ, ∀ l (hl : 1 ≤ l), L₀ ≤ l →
     ∀ (E : GroundCell M l hl) (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green),
-    let X := cellPoint (Λ.supercell l hl) c
+    let X := reducePosition (Λ.supercell l hl) c
     (∀ x : Phys, ‖x‖ ≤ a → |oneHoleNuclearPart M l hl g X x| ≤ B) ∧
     a < greenInjectivityRadius (Λ.supercell l hl) ∧
     ∀ v : ColumnSpace (Λ.supercell l hl) (spectators M l), OneHoleFormDomain X (δ/(l:ℝ)) v →
@@ -266,7 +262,7 @@ theorem exists_oneHole_positive_chart (M : NeutralMotif Λ) (c : Phys) {δ : ℝ
   · intro x hx
     have ex : dist (c+x) c ≤ a := by simpa [dist_eq_norm] using hx.le
     filter_upwards [hv.ae_column_exterior] with p hp i
-    have h := oneHoleSupport_excludes_packet hl ex fit hp i
+    have h := oneHoleSupport_excludes_orbital hl ex fit hp i
     rw [greenProjection_add] at h
     exact h
   · intro x hx j t hne
@@ -294,7 +290,7 @@ private theorem measurable_cut_harmonic (g : GreenLocalRepresentative S E.cell.g
     ((πm.comp (measurable_fst.comp measurable_fst)).const_add c).prodMk measurable_const
   have hQ : Measurable (fun w : T => w.2.2.2) := measurable_snd.comp (measurable_snd.comp measurable_snd)
   have hmG := measurable_of_continuousOn_compl_singleton 0 g.continuous
-  have hA := (coulomb_measurable_of M l hl hmG).comp ((tagJoin (particles_succ M hl)).measurable.comp (hX.prodMk hQ))
+  have hA := (GibbsNonvacuity.coulomb_measurable M l hl hmG).comp ((tagJoin (particles_succ M hl)).measurable.comp (hX.prodMk hQ))
   have hV : Measurable V := (hA.add ((hmP.comp (measurable_fst.comp measurable_fst)).const_mul Z)).sub_const _
   let F (z : Phys × Phys) := columnKinForm v + (∫ p, V (z,p) ∂oneHoleColumnMeasure v) + C*‖v‖^2 +
     (2*Real.pi/(3*(S).vol))*‖v‖^2*‖z.1‖^2
@@ -316,7 +312,7 @@ theorem exists_oneHole_positive_form_derivatives (M : NeutralMotif Λ) (c : Phys
     ∃ a > (0:ℝ), ∃ C ≥ (0:ℝ), ∃ B ≥ (0:ℝ), ∃ L₀ : ℕ, ∀ d : ℕ, ∃ K ≥ (0:ℝ),
     ∀ l (hl : 1 ≤ l), L₀ ≤ l →
     ∀ (E : GroundCell M l hl) (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green),
-    let X := cellPoint (Λ.supercell l hl) c
+    let X := reducePosition (Λ.supercell l hl) c
     (∀ x : Phys, ‖x‖ ≤ a → |oneHoleNuclearPart M l hl g X x| ≤ B) ∧
     ∀ v : ColumnSpace (Λ.supercell l hl) (spectators M l), OneHoleFormDomain X (δ/(l:ℝ)) v →
     let Q (x : Phys) := E.oneHoleRegularForm g X (twoHoleSiteCharge M l hl X) x v + C*‖v‖^2
@@ -394,7 +390,7 @@ theorem exists_oneHole_form_pair_derivatives (M : NeutralMotif Λ) (c : Phys) {�
     ∃ a > (0:ℝ), ∃ C ≥ (0:ℝ), ∃ B ≥ (0:ℝ), ∃ L₀ : ℕ, ∀ d : ℕ, ∃ K ≥ (0:ℝ),
     ∀ l (hl : 1 ≤ l), L₀ ≤ l →
     ∀ (E : GroundCell M l hl) (g : GreenLocalRepresentative (Λ.supercell l hl) E.cell.green),
-    let X := cellPoint (Λ.supercell l hl) c
+    let X := reducePosition (Λ.supercell l hl) c
     let Z := twoHoleSiteCharge M l hl X
     let Q₀ (w : ColumnSpace (Λ.supercell l hl) (spectators M l)) :=
       E.oneHoleRegularForm g X Z 0 w + C*‖w‖^2
@@ -426,7 +422,7 @@ theorem exists_oneHole_form_pair_derivatives (M : NeutralMotif Λ) (c : Phys) {�
   have z0 : ‖(0 : Phys)‖ ≤ a := by simpa using ha.le
   have bil (w t : ColumnSpace (Λ.supercell l hl) (spectators M l)) (hw : Dom w) (ht : Dom t) :
       ContDiffAt ℝ ∞ (Bf w t) x ∧ ‖iteratedFDeriv ℝ d (Bf w t) x‖ ≤ H*(Q₀ w+Q₀ t) := by
-    let state (i : Fin 4) := w + phase i • t
+    let state (i : Fin 4) := w + polarPhase i • t
     let q (i : Fin 4) := Qf (state i)
     have hst (i : Fin 4) : Dom (state i) := hw.add (ht.smul _)
     have hq (i : Fin 4) := (hd _ (hst i) x hx).2
@@ -440,7 +436,7 @@ theorem exists_oneHole_form_pair_derivatives (M : NeutralMotif Λ) (c : Phys) {�
   have hbase (w : ColumnSpace (Λ.supercell l hl) (spectators M l)) (hw : Dom w) : 0 ≤ Q₀ w :=
     (sq_nonneg _).trans (hd w hw 0 z0).1
   obtain ⟨sm, _⟩ := bil u v hu hv
-  refine ⟨sm, product_bound (hbase u hu) (hbase v hv) (norm_nonneg _) hH ?_⟩
+  refine ⟨sm, le_sqrt_mul_sqrt_of_scale (hbase u hu) (hbase v hv) (norm_nonneg _) hH ?_⟩
   intro s t hs ht
   have scaled := (bil ((s:ℂ) • u) ((t:ℂ) • v) (hu.smul _) (hv.smul _)).2
   have sym (y : Phys) (p q : ColumnSpace (Λ.supercell l hl) (spectators M l)) :

@@ -1,4 +1,7 @@
-import ThermalCrystals.Ground.TaggedColumn
+module
+
+public import ThermalCrystals.Ground.TaggedColumn
+public import ThermalCrystals.L2Norm
 
 /-!
 # The two-annihilation column of a ground ensemble
@@ -8,28 +11,28 @@ entries `√(w_k N (N - 1)) ψ_k((x, σ), (y, τ), q)`, with ensemble level, bot
 remaining configuration as its fibre coordinates. Its squared norm integrates to `N (N - 1)`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal ComplexConjugate InnerProductSpace
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
 /-- Index of a two-column entry: ensemble level, two tag spins and spectators. -/
-abbrev ColumnIndex' (n : ℕ) := ℕ × (Fin 2 × (Fin 2 × (Fin n → Cell × Fin 2)))
+abbrev TwoColumnIndex (n : ℕ) := ℕ × (Fin 2 × (Fin 2 × (Fin n → Cell × Fin 2)))
 
-/-- Counting measure on levels and spins, physical product measure on spectators. -/
-abbrev columnMeasure' (S : Lattice) (n : ℕ) : Measure (ColumnIndex' n) :=
+/-- Counting measure on levels and spins, product measure on spectators. -/
+abbrev twoTagColumnMeasure (S : Lattice) (n : ℕ) : Measure (TwoColumnIndex n) :=
   (Measure.count : Measure ℕ).prod
     ((Measure.count : Measure (Fin 2)).prod
       ((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S n)))
 
 /-- The Hilbert space of one two-column value. -/
-abbrev ColumnSpace' (S : Lattice) (n : ℕ) := Lp ℂ 2 (columnMeasure' S n)
+abbrev ColumnSpace' (S : Lattice) (n : ℕ) := Lp ℂ 2 (twoTagColumnMeasure S n)
 
-section TwoTagSplit
+section TwoTags
 
 variable {N n : ℕ}
 
@@ -42,6 +45,7 @@ def twoTagJoin (hN : N = n + 2) :
     (((MeasurableEquiv.refl (Cell × Fin 2)).prodCongr (tagJoin (N := n + 1) (n := n) rfl)).trans
       (tagJoin hN'))
 
+/-- Reinserting the two tags preserves the configuration product measure. -/
 theorem measurePreserving_twoTagJoin (S : Lattice) (hN : N = n + 2) :
     MeasurePreserving (twoTagJoin hN)
       (((spaceSpinMeasure S).prod (spaceSpinMeasure S)).prod (fermionConfigMeasure S n))
@@ -54,7 +58,7 @@ theorem measurePreserving_twoTagJoin (S : Lattice) (hN : N = n + 2) :
           (fermionConfigMeasure S n)))
 
 /-- Reorder two positions, two spins and spectators into two space-spin tags and spectators. -/
-private def twoTagSplit (n : ℕ) :
+def twoTagArrange (n : ℕ) :
     (Cell × Cell) × (Fin 2 × (Fin 2 × (Fin n → Cell × Fin 2))) ≃ᵐ
       (((Cell × Fin 2) × (Cell × Fin 2)) × (Fin n → Cell × Fin 2)) where
   toFun p := (((p.1.1, p.2.1), (p.1.2, p.2.2.1)), p.2.2.2)
@@ -72,8 +76,8 @@ private def twoTagSplit (n : ℕ) :
         ((p.1.1.1, p.1.2.1), (p.1.1.2, (p.1.2.2, p.2)))
     fun_prop
 
-private theorem measurePreserving_twoTagSplit (S : Lattice) (n : ℕ) :
-    MeasurePreserving (twoTagSplit n)
+theorem measurePreserving_twoTagArrange (S : Lattice) (n : ℕ) :
+    MeasurePreserving (twoTagArrange n)
       (((cellMeasure S).prod (cellMeasure S)).prod
         ((Measure.count : Measure (Fin 2)).prod
           ((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S n))))
@@ -93,21 +97,52 @@ private theorem measurePreserving_twoTagSplit (S : Lattice) (n : ℕ) :
   have h₇ := MeasurePreserving.symm _
     (measurePreserving_prodAssoc (μ.prod c) (μ.prod c) ν)
   have h := h₇.comp (h₆.comp (h₅.comp (h₄.comp (h₃.comp (h₂.comp h₁)))))
-  refine ⟨(twoTagSplit n).measurable, ?_⟩
+  refine ⟨(twoTagArrange n).measurable, ?_⟩
   rw [← h.map_eq]
   congr 1
 
-end TwoTagSplit
+end TwoTags
 
-private theorem lintegral_sq_lt_top_twoColumn {α : Type*} [MeasurableSpace α] {μ : Measure α}
-    (g : Lp ℂ 2 μ) : ∫⁻ c, ‖g c‖ₑ ^ 2 ∂μ < ∞ :=
-  (memLp_two_iff_lintegral (Lp.aestronglyMeasurable g)).1 (Lp.memLp g)
+section SelectionMap
 
-private theorem lintegral_sq_eq_twoColumn {α : Type*} [MeasurableSpace α] {μ : Measure α}
-    (g : Lp ℂ 2 μ) : ∫⁻ c, ‖g c‖ₑ ^ 2 ∂μ = ENNReal.ofReal (‖g‖ ^ 2) := by
-  have h := norm_sq_toLp (Lp.memLp g)
-  rw [Lp.toLp_coeFn, integral_norm_sq_eq_lintegral (Lp.aestronglyMeasurable g)] at h
-  rw [h, ENNReal.ofReal_toReal (lintegral_sq_lt_top_twoColumn g).ne]
+variable {n m : ℕ}
+
+/-- The one-tag index whose first spectator is the second tag `(y, τ)` of a two-tag index. -/
+def holdOneMore (hn : n = m + 1) (q : Cell × TwoColumnIndex m) : ColumnIndex n :=
+  (q.2.1, q.2.2.1, tagJoin hn ((q.1, q.2.2.2.1), q.2.2.2.2))
+
+theorem measurable_holdOneMore (hn : n = m + 1) : Measurable (holdOneMore hn) :=
+  (measurable_fst.comp measurable_snd).prodMk
+    ((measurable_fst.comp (measurable_snd.comp measurable_snd)).prodMk
+      ((tagJoin hn).measurable.comp
+        ((measurable_fst.prodMk
+          (measurable_fst.comp (measurable_snd.comp (measurable_snd.comp measurable_snd)))).prodMk
+          (measurable_snd.comp (measurable_snd.comp (measurable_snd.comp measurable_snd))))))
+
+/-- The selection map preserves the product measures. -/
+theorem measurePreserving_holdOneMore (S : Lattice) (hn : n = m + 1) :
+    MeasurePreserving (holdOneMore hn) ((cellMeasure S).prod (twoTagColumnMeasure S m))
+      (columnMeasure S n) := by
+  have h4 : MeasurePreserving (fun w : (Fin 2 × (Fin m → Cell × Fin 2)) × Cell =>
+      tagJoin hn ((w.2, w.1.1), w.1.2))
+      (((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S m)).prod (cellMeasure S))
+      (fermionConfigMeasure S n) :=
+    (measurePreserving_tagJoin S hn).comp
+      ((MeasurePreserving.symm _ (measurePreserving_prodAssoc _ _ _)).comp
+        Measure.measurePreserving_swap)
+  have h3 : MeasurePreserving (fun w : (Fin 2 × (Fin 2 × (Fin m → Cell × Fin 2))) × Cell =>
+      (w.1.1, tagJoin hn ((w.2, w.1.2.1), w.1.2.2)))
+      (((Measure.count : Measure (Fin 2)).prod
+        ((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S m))).prod (cellMeasure S))
+      ((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S n)) :=
+    ((MeasurePreserving.id _).prod h4).comp (measurePreserving_prodAssoc _ _ _)
+  have h2 : MeasurePreserving (fun w : TwoColumnIndex m × Cell =>
+      (w.1.1, w.1.2.1, tagJoin hn ((w.2, w.1.2.2.1), w.1.2.2.2)))
+      ((twoTagColumnMeasure S m).prod (cellMeasure S)) (columnMeasure S n) :=
+    ((MeasurePreserving.id _).prod h3).comp (measurePreserving_prodAssoc _ _ _)
+  exact h2.comp Measure.measurePreserving_swap
+
+end SelectionMap
 
 namespace GroundCell
 
@@ -118,7 +153,7 @@ local notation "S" => Λ.supercell l hl
 local notation "N" => M.q * l ^ 3
 
 /-- Entries of the two-annihilation column at positions `(x, y)`. -/
-def twoColumnFun (hN : 2 ≤ N) (xy : Cell × Cell) (p : ColumnIndex' (N - 2)) : ℂ :=
+def twoColumnFun (hN : 2 ≤ N) (xy : Cell × Cell) (p : TwoColumnIndex (N - 2)) : ℂ :=
   (Real.sqrt (E.weight p.1 * (N : ℕ) * (N - 1 : ℕ)) : ℂ) *
     E.cell.ψ p.1 (twoTagJoin (n := N - 2) (by omega)
       (((xy.1, p.2.1), (xy.2, p.2.2.1)), p.2.2.2))
@@ -142,16 +177,16 @@ theorem twoColumnFun_stronglyMeasurable (hN : 2 ≤ N) :
       (Real.sqrt (E.weight z.1 * (N : ℕ) * (N - 1 : ℕ)) : ℂ) *
         E.cell.ψ z.1 (twoTagJoin (n := N - 2) (by omega) z.2) :=
     measurable_from_prod_countable_right hk
-  have hr : Measurable fun p : (Cell × Cell) × ColumnIndex' (N - 2) =>
-      ((p.2.1, twoTagSplit (N - 2) (p.1, p.2.2)) : ℕ ×
+  have hr : Measurable fun p : (Cell × Cell) × TwoColumnIndex (N - 2) =>
+      ((p.2.1, twoTagArrange (N - 2) (p.1, p.2.2)) : ℕ ×
         (((Cell × Fin 2) × (Cell × Fin 2)) × (Fin (N - 2) → Cell × Fin 2))) :=
     (measurable_fst.comp measurable_snd).prodMk
-      ((twoTagSplit (N - 2)).measurable.comp
+      ((twoTagArrange (N - 2)).measurable.comp
         (measurable_fst.prodMk (measurable_snd.comp measurable_snd)))
   exact hG.comp hr
 
 private theorem eNorm_sq_twoColumnFun (hN : 2 ≤ N) (xy : Cell × Cell)
-    (p : ColumnIndex' (N - 2)) :
+    (p : TwoColumnIndex (N - 2)) :
     ‖E.twoColumnFun hN xy p‖ₑ ^ 2 = ENNReal.ofReal (E.weight p.1) * (N : ℕ) * (N - 1 : ℕ) *
       ‖E.cell.ψ p.1 (twoTagJoin (n := N - 2) (by omega)
         (((xy.1, p.2.1), (xy.2, p.2.2.1)), p.2.2.2))‖ₑ ^ 2 := by
@@ -165,24 +200,24 @@ private theorem eNorm_sq_twoColumnFun (hN : 2 ≤ N) (xy : Cell × Cell)
 
 private theorem lintegral_twoSlices (hN : 2 ≤ N)
     {G : (Fin N → Cell × Fin 2) → ℝ≥0∞} (hG : Measurable G) :
-    ∫⁻ xy, ∫⁻ z, G (twoTagJoin (n := N - 2) (by omega) (twoTagSplit (N - 2) (xy, z)))
+    ∫⁻ xy, ∫⁻ z, G (twoTagJoin (n := N - 2) (by omega) (twoTagArrange (N - 2) (xy, z)))
         ∂((Measure.count : Measure (Fin 2)).prod
           ((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S (N - 2))))
         ∂((cellMeasure S).prod (cellMeasure S)) =
       ∫⁻ c, G c ∂fermionConfigMeasure S N := by
   have hmp := (@measurePreserving_twoTagJoin N (N - 2) S (by omega)).comp
-    (measurePreserving_twoTagSplit S (N - 2))
+    (measurePreserving_twoTagArrange S (N - 2))
   have hGj : Measurable fun p : (Cell × Cell) ×
       (Fin 2 × (Fin 2 × (Fin (N - 2) → Cell × Fin 2))) =>
-      G (twoTagJoin (n := N - 2) (by omega) (twoTagSplit (N - 2) p)) :=
-    hG.comp ((twoTagJoin (n := N - 2) (by omega)).measurable.comp (twoTagSplit (N - 2)).measurable)
+      G (twoTagJoin (n := N - 2) (by omega) (twoTagArrange (N - 2) p)) :=
+    hG.comp ((twoTagJoin (n := N - 2) (by omega)).measurable.comp (twoTagArrange (N - 2)).measurable)
   rw [← hmp.lintegral_comp hG, ← lintegral_prod _ hGj.aemeasurable]
   rfl
 
 /-- Total mass of the uncurried two-column entries. -/
 theorem lintegral_twoColumnFun_total (hN : 2 ≤ N) :
     ∫⁻ p, ‖uncurry (E.twoColumnFun hN) p‖ₑ ^ 2
-        ∂(((cellMeasure S).prod (cellMeasure S)).prod (columnMeasure' S (N - 2))) =
+        ∂(((cellMeasure S).prod (cellMeasure S)).prod (twoTagColumnMeasure S (N - 2))) =
       (N : ℕ) * (N - 1 : ℕ) := by
   have hmeas := (E.twoColumnFun_stronglyMeasurable hN).measurable.eNorm.pow_const 2
   rw [lintegral_prod _ hmeas.aemeasurable]
@@ -190,28 +225,28 @@ theorem lintegral_twoColumnFun_total (hN : 2 ≤ N) :
     (Lp.stronglyMeasurable (E.cell.ψ k)).measurable.eNorm.pow_const 2
   have hz (k : ℕ) : Measurable fun p : (Cell × Cell) ×
       (Fin 2 × (Fin 2 × (Fin (N - 2) → Cell × Fin 2))) =>
-      ‖E.cell.ψ k (twoTagJoin (n := N - 2) (by omega) (twoTagSplit (N - 2) p))‖ₑ ^ 2 :=
+      ‖E.cell.ψ k (twoTagJoin (n := N - 2) (by omega) (twoTagArrange (N - 2) p))‖ₑ ^ 2 :=
     (hψ k).comp ((twoTagJoin (n := N - 2) (by omega)).measurable.comp
-      (twoTagSplit (N - 2)).measurable)
+      (twoTagArrange (N - 2)).measurable)
   have hin (xy : Cell × Cell) :
-      ∫⁻ p, ‖uncurry (E.twoColumnFun hN) (xy, p)‖ₑ ^ 2 ∂columnMeasure' S (N - 2) =
+      ∫⁻ p, ‖uncurry (E.twoColumnFun hN) (xy, p)‖ₑ ^ 2 ∂twoTagColumnMeasure S (N - 2) =
         ∑' k, ENNReal.ofReal (E.weight k) * (N : ℕ) * (N - 1 : ℕ) *
           ∫⁻ z, ‖E.cell.ψ k (twoTagJoin (n := N - 2) (by omega)
-              (twoTagSplit (N - 2) (xy, z)))‖ₑ ^ 2
+              (twoTagArrange (N - 2) (xy, z)))‖ₑ ^ 2
             ∂((Measure.count : Measure (Fin 2)).prod
               ((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S (N - 2)))) := by
-    have hm : Measurable fun p : ColumnIndex' (N - 2) =>
+    have hm : Measurable fun p : TwoColumnIndex (N - 2) =>
         ‖uncurry (E.twoColumnFun hN) (xy, p)‖ₑ ^ 2 := hmeas.comp measurable_prodMk_left
     rw [lintegral_prod _ hm.aemeasurable, lintegral_count]
     refine tsum_congr fun k => ?_
     have hzx : Measurable fun z : Fin 2 × (Fin 2 × (Fin (N - 2) → Cell × Fin 2)) =>
-        ‖E.cell.ψ k (twoTagJoin (n := N - 2) (by omega) (twoTagSplit (N - 2) (xy, z)))‖ₑ ^ 2 :=
+        ‖E.cell.ψ k (twoTagJoin (n := N - 2) (by omega) (twoTagArrange (N - 2) (xy, z)))‖ₑ ^ 2 :=
       (hz k).comp measurable_prodMk_left
     have hpt (z : Fin 2 × (Fin 2 × (Fin (N - 2) → Cell × Fin 2))) :
         ‖uncurry (E.twoColumnFun hN) (xy, (k, z))‖ₑ ^ 2 =
           ENNReal.ofReal (E.weight k) * (N : ℕ) * (N - 1 : ℕ) *
             ‖E.cell.ψ k (twoTagJoin (n := N - 2) (by omega)
-              (twoTagSplit (N - 2) (xy, z)))‖ₑ ^ 2 := by
+              (twoTagArrange (N - 2) (xy, z)))‖ₑ ^ 2 := by
       exact E.eNorm_sq_twoColumnFun hN xy (k, z)
     rw [lintegral_congr hpt, lintegral_const_mul _ hzx]
   simp_rw [hin]
@@ -219,13 +254,13 @@ theorem lintegral_twoColumnFun_total (hN : 2 ≤ N) :
   have hlevel (k : ℕ) :
       ∫⁻ xy, ENNReal.ofReal (E.weight k) * (N : ℕ) * (N - 1 : ℕ) *
           ∫⁻ z, ‖E.cell.ψ k (twoTagJoin (n := N - 2) (by omega)
-              (twoTagSplit (N - 2) (xy, z)))‖ₑ ^ 2
+              (twoTagArrange (N - 2) (xy, z)))‖ₑ ^ 2
             ∂((Measure.count : Measure (Fin 2)).prod
               ((Measure.count : Measure (Fin 2)).prod (fermionConfigMeasure S (N - 2))))
           ∂((cellMeasure S).prod (cellMeasure S)) =
         ENNReal.ofReal (E.weight k) * (N : ℕ) * (N - 1 : ℕ) := by
     rw [lintegral_const_mul _ (hz k).lintegral_prod_right', lintegral_twoSlices hN (hψ k),
-      lintegral_sq_eq_twoColumn, E.cell.ortho.norm_eq_one]
+      lintegral_enorm_sq_Lp, E.cell.ortho.norm_eq_one]
     simp
   refine (tsum_congr hlevel).trans ?_
   simp_rw [mul_assoc]
@@ -235,7 +270,7 @@ theorem lintegral_twoColumnFun_total (hN : 2 ≤ N) :
 
 theorem twoColumnFun_lintegral_lt_top (hN : 2 ≤ N) :
     ∫⁻ p, ‖uncurry (E.twoColumnFun hN) p‖ₑ ^ 2
-        ∂(((cellMeasure S).prod (cellMeasure S)).prod (columnMeasure' S (N - 2))) < ∞ := by
+        ∂(((cellMeasure S).prod (cellMeasure S)).prod (twoTagColumnMeasure S (N - 2))) < ∞ := by
   rw [E.lintegral_twoColumnFun_total hN]
   exact ENNReal.mul_lt_top (ENNReal.natCast_lt_top _) (ENNReal.natCast_lt_top _)
 

@@ -1,31 +1,32 @@
-import ThermalCrystals.Defs
+module
+
+public import ThermalCrystals.Defs
 
 /-!
-# The canonical low-energy-transfer bound
+# Matrix elements with a small energy transfer
 
-A pair is ordered as (initial state, final state), and the first matrix entry is controlled
-in the norm weighted by the final state.
--/
+For pairs of eigenvalues with `E_j - E_i ≤ R` the Gibbs weight of `i` is at most `e^{βR}` times
+that of `j`. A pair is ordered as (initial state, final state). -/
 
 open scoped BigOperators
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
 variable {ι : Type*}
 
-/-- Canonical Gibbs weight with the common partition function `Z`. -/
+/-- The Gibbs weight `e^{-βE_i} / Z`. -/
 def transferGibbsWeight (β Z : ℝ) (E : ι → ℝ) (i : ι) : ℝ :=
   Real.exp (-β * E i) / Z
 
-/-- The matrix readout on transfers of energy at most `R`, including the boundary. -/
+/-- The term of the pair `p` in the sum over transfers of energy at most `R`. -/
 def lowTransferTerm (β Z R : ℝ) (E : ι → ℝ) (U W : ι → ι → ℂ) (p : ι × ι) : ℂ :=
   if E p.2 - E p.1 ≤ R then
     (transferGibbsWeight β Z E p.1 : ℂ) * star (U p.2 p.1) * W p.2 p.1
   else 0
 
-/-- The initial-state weight on the cut is at most `exp (β * R)` times the final-state weight. -/
+/-- The Gibbs weight of the initial state is at most `exp (β * R)` times that of the final state. -/
 theorem transfer_gibbs_le (β Z R : ℝ) (E : ι → ℝ) (hβ : 0 < β) (hZ : 0 < Z)
     (i j : ι) (hcut : E j - E i ≤ R) :
     transferGibbsWeight β Z E i ≤ Real.exp (β * R) * transferGibbsWeight β Z E j := by
@@ -70,8 +71,8 @@ private theorem norm_lowTransferTerm_le (β Z R : ℝ) (E : ι → ℝ) (U W : �
   · rw [lowTransferTerm, ite_eq_right hcut, norm_zero]
     positivity
 
-/-- Weighted Cauchy–Schwarz on the low-transfer cut. The absolute sum converges and bounds
-the norm of the complex readout. The estimate holds for every real cutoff. -/
+/-- The Cauchy–Schwarz inequality for the sum over transfers of energy at most `R`. The sum
+converges absolutely. -/
 theorem transfer_below_cutoff (β Z R : ℝ) (E : ι → ℝ) (U W : ι → ι → ℂ)
     (hβ : 0 < β) (hZ : 0 < Z)
     (hU : Summable fun p : ι × ι => transferGibbsWeight β Z E p.2 * ‖U p.2 p.1‖ ^ 2)

@@ -1,34 +1,37 @@
-import ThermalCrystals.ClampedCoulombEnergy
-import ThermalCrystals.OrientedWardIncrement
-import ThermalCrystals.ElectronicKernelSampling
-import ThermalCrystals.GibbsEigenstateEnergy
-import ThermalCrystals.GibbsFieldHeatBound
-import ThermalCrystals.GibbsNuclearFormCore
+module
 
-/-! The short-range remainder of the actual canonical Hamiltonian. -/
-noncomputable section
+public import ThermalCrystals.ClampedCoulombEnergy
+public import ThermalCrystals.OrientedWardIncrement
+public import ThermalCrystals.ElectronicKernelSampling
+public import ThermalCrystals.GibbsEigenstateEnergy
+public import ThermalCrystals.GibbsFieldHeatBound
+public import ThermalCrystals.GibbsNuclearFormCore
+public import ThermalCrystals.CellCoordinates
+
+/-! The Coulomb energy compared with the field energy of the smeared charges. The field energy
+equals the smeared Coulomb energy plus the self-energies, and the remaining short-range kernel is
+nonnegative between electrons. -/
+
+@[expose] public noncomputable section
 open MeasureTheory
 open scoped ENNReal Convolution
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
-private instance : μcell.IsAddHaarMeasure := by unfold μcell; infer_instance
-
-/-- The energy pairing of two smeared unit charges at reduced displacement d. -/
+/-- The interaction of two unit charges at distance `d`, each smeared with `η`. -/
 def smearPair (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) (d : Cell) : ℝ :=
   ∫ θ, periodizedSmear S η.profile (θ-d) * smearedPotential S G η [(1,0)] θ ∂cellMeasure S
 
-/-- The symmetric kernel used in an unordered Coulomb pair sum. -/
+/-- The even part of this interaction, called the pair kernel. -/
 def symmetricSmearPair (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) (d : Cell) : ℝ :=
   (smearPair S G η d + smearPair S G η (-d))/2
 
-theorem smearPair_at_physical (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) (v : Phys) :
-    smearPair S G η (toCell (toCoord S v)) = restoredSelf S G η v := rfl
+theorem smearPair_at (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) (v : Phys) :
+    smearPair S G η (toCell (toCoord S v)) = selfInteraction S G η v := rfl
 
-/-- The unordered kernel at a physical displacement is exactly the oriented
-restored unit-source pairing used in the signed Ward work. -/
-theorem symmetricSmearPair_at_physical (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
+/-- The pair kernel in Cartesian coordinates. -/
+theorem symmetricSmearPair_at (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (v : Phys) :
-    symmetricSmearPair S G η (toCell (toCoord S v)) = restoredSelf S G η v := by
+    symmetricSmearPair S G η (toCell (toCoord S v)) = selfInteraction S G η v := by
   have red : toCell (toCoord S (-v)) = -toCell (toCoord S v) := by
     have e : toCoord S (-v) = -toCoord S v := Matrix.mulVec_neg _ _
     rw [e]
@@ -36,33 +39,26 @@ theorem symmetricSmearPair_at_physical (S : Lattice) {G : Cell → ℝ} (hG : Is
   have cosEven (n : Fin 3 → ℤ) :
       Real.cos (∑ i, S.momentum 0 n i * (-v) i) = Real.cos (∑ i, S.momentum 0 n i * v i) := by
     simp only [PiLp.neg_apply, mul_neg, Finset.sum_neg_distrib, Real.cos_neg]
-  have hdrop : spectralSelfDrop S η (-v) = spectralSelfDrop S η v := by
-    unfold spectralSelfDrop
+  have hdrop : selfInteractionDifference S η (-v) = selfInteractionDifference S η v := by
+    unfold selfInteractionDifference
     apply tsum_congr
     intro n
     change _ * ((1 - Real.cos (∑ i, S.momentum 0 n i * (-v) i)) / _) =
       _ * ((1 - Real.cos (∑ i, S.momentum 0 n i * v i)) / _)
     rw [cosEven]
-  have e := restoredSelf_drop S hG η (-v)
-  rw [hdrop, ← restoredSelf_drop S hG η v] at e
-  rw [symmetricSmearPair, ← red, smearPair_at_physical, smearPair_at_physical]
+  have e := selfInteraction_drop S hG η (-v)
+  rw [hdrop, ← selfInteraction_drop S hG η v] at e
+  rw [symmetricSmearPair, ← red, smearPair_at, smearPair_at]
   linarith
 
-private lemma reduced_sub (S : Lattice) (v r : Phys) :
-    toCell (toCoord S (v-r)) = toCell (toCoord S v) - toCell (toCoord S r) := by
-  have e : toCoord S (v-r) = toCoord S v - toCoord S r := Matrix.mulVec_sub _ _ _
-  rw [e]
-  rfl
-
-/-- Folding one physical convolution against an arbitrary integrable periodic
-Green representative gives the actual singleton potential throughout the cell. -/
+/-- The convolution of the lifted Green function with `η` is the potential of one smeared charge. -/
 private theorem smear_singleton_convolution (S : Lattice) {G : Cell → ℝ} (hG : Integrable G μcell)
     (η : NeutralSmear) (v : Phys) :
     (η.profile ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] S.lift G) v =
       smearedPotential S G η [(1,0)] (toCell (toCoord S v)) := by
   let q := toCell (toCoord S v)
   change (∫ r, η.profile r * G (toCell (toCoord S (v-r)))) = _
-  simp only [reduced_sub]
+  simp only [toCell_toCoord_sub]
   change (∫ r, η.profile r * G (q-toCell (toCoord S r))) = _
   rw [periodized_probe_pair S η (hG.comp_sub_left q)]
   have hf : smearedPotential S G η [(1,0)] q =
@@ -73,9 +69,7 @@ private theorem smear_singleton_convolution (S : Lattice) {G : Cell → ℝ} (hG
   rw [← integral_sub_left_eq_self (fun t => G t * periodizedSmear S η.profile (q-t)) μcell q]
   simp only [sub_sub_cancel, mul_comm]
 
-/-- Pointwise identification with the Euclidean double-smear convolution in
-the short-kernel split, including the origin. The Green input may be any
-integrable periodic representative satisfying the weak Poisson identity. -/
+/-- The pair kernel is the lifted Green function convolved with `η * η`, at every point. -/
 theorem symmetricSmearPair_eq_double_convolution (S : Lattice) {G : Cell → ℝ}
     (hG : IsPeriodicGreen S G) (η : NeutralSmear) (v : Phys) :
     symmetricSmearPair S G η (toCell (toCoord S v)) =
@@ -93,7 +87,7 @@ theorem symmetricSmearPair_eq_double_convolution (S : Lattice) {G : Cell → ℝ
     (ae_of_all _ (η.compact.convolutionExists_left L hη hη.locallyIntegrable))
     (ae_of_all _ (normc.convolutionExists_left L hη.norm hnloc))
     (normc.convolutionExists_left L hη.norm cont.locallyIntegrable v)
-  rw [symmetricSmearPair_at_physical S hG, assoc]
+  rw [symmetricSmearPair_at S hG, assoc]
   have hh := singleton_chart_probe S hG η 0 v
   simp only [sub_zero] at hh
   rw [← hh]
@@ -106,9 +100,8 @@ theorem symmetricSmearPair_eq_double_convolution (S : Lattice) {G : Cell → ℝ
     η.profile r * (η.profile ⋆[L, volume] S.lift G) (v-r)
   rw [show v-r-v = -r by abel, η.even, smear_singleton_convolution S hG.1]
 
-/-- The physical pairing for an arbitrary reduced displacement. This form
-can be paired directly with a periodization change-of-variables theorem. -/
-theorem symmetricSmearPair_eq_physical_pair (S : Lattice) {G : Cell → ℝ}
+/-- The same identity at a point of the cell. -/
+theorem symmetricSmearPair_eq_pair (S : Lattice) {G : Cell → ℝ}
     (hG : IsPeriodicGreen S G) (η : NeutralSmear) (q : Cell) :
     symmetricSmearPair S G η q =
       ∫ y, (η.profile ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] η.profile) y *
@@ -123,7 +116,7 @@ theorem symmetricSmearPair_eq_physical_pair (S : Lattice) {G : Cell → ℝ}
   apply integral_congr_ae
   filter_upwards with y
   change (η.profile ⋆[ContinuousLinearMap.mul ℝ ℝ, volume] η.profile) y * G (toCell (toCoord S (v-y))) = _
-  rw [reduced_sub]
+  rw [toCell_toCoord_sub]
 
 private theorem translated_pair (S : Lattice) (G : Cell → ℝ) (η : NeutralSmear) (a b : Cell) :
     (∫ θ, periodizedSmear S η.profile (θ-a) * smearedPotential S G η [(1,0)] (θ-b)
@@ -137,7 +130,8 @@ private theorem translated_pair (S : Lattice) (G : Cell → ℝ) (η : NeutralSm
   filter_upwards with θ
   simp only [f, add_sub_cancel_right, show θ+b-a = θ-(a-b) by abel]
 
-/-- Integrate a smeared finite source against another one, including coincident sources. -/
+/-- The energy of one list of smeared charges in the potential of another is the sum of the pair
+interactions, including coincident charges. -/
 theorem smear_pairing_list (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGreen S G)
     (η : NeutralSmear) (X Y : List (ℝ × Cell)) :
     (∫ θ, smearedCharge S η X θ * smearedPotential S G η Y θ ∂cellMeasure S) =
@@ -184,8 +178,7 @@ theorem smear_pairing_list (S : Lattice) {G : Cell → ℝ} (hG : IsPeriodicGree
     simp only [point, add_mul, List.map_cons, List.sum_cons]
     exact (integral_add hi hj).trans (congrArg₂ (· + ·) (hs a Y) ih)
 
-
-private theorem ordered_pair_sum {N : ℕ} (r : Fin N → Cell) (k : Cell → ℝ) :
+theorem ordered_pair_sum {N : ℕ} (r : Fin N → Cell) (k : Cell → ℝ) :
     (∑ i, ∑ j, k (r i - r j)) =
       N*k 0 + ∑ i, ∑ j ∈ Finset.Iio i, (k (r i-r j)+k (r j-r i)) := by
   classical
@@ -211,14 +204,14 @@ private theorem ordered_pair_sum {N : ℕ} (r : Fin N → Cell) (k : Cell → �
   dsimp [F]
   ring
 
-/-- The primitive contribution to the full field, including the clamped diagonal. -/
+/-- The energy of the smeared nuclei in one primitive cell, including their self-energies. -/
 def primitiveClampedEnergy {Λ : Lattice} (M : NeutralMotif Λ) (G₁ : Cell → ℝ)
     (η : NeutralSmear) : ℝ :=
   (∫ θ, smearedCharge Λ η (motifCharges M) θ * smearedPotential Λ G₁ η (motifCharges M) θ
     ∂cellMeasure Λ)/2
 
-/-- The full physical field has the clamped energy, one half self value per
-electron, and the same electronic pair sum as the bare Hamiltonian. -/
+/-- The field energy of a configuration is the energy of the nuclei plus one half of the
+self-interaction per electron plus the Coulomb energy with the pair kernel. -/
 theorem GibbsCell.dirichlet_eq_coulomb_self {Λ : Lattice} {M : NeutralMotif Λ}
     {l : ℕ} {hl : 1 ≤ l} {β : ℝ} (B : GibbsCell M β l hl) (η : NeutralSmear)
     {G₁ : Cell → ℝ} (h₁ : IsPeriodicGreen Λ G₁) (x : SectorConfig (M.q*l^3)) :
@@ -285,8 +278,7 @@ theorem GibbsCell.dirichlet_eq_coulomb_self {Λ : Lattice} {M : NeutralMotif Λ}
   dsimp only [R] at en
   linarith only [ee, en]
 
-
-/-- The replicated clamped attraction for a prescribed short kernel. -/
+/-- The attraction `Σᵢ Σ_R Z_R w(xᵢ - R)` of the electrons to the nuclei for the kernel `w`. -/
 def shortAttraction {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l)
     (w : Cell → ℝ) (x : SectorConfig (M.q*l^3)) : ℝ := by
   classical
@@ -294,8 +286,8 @@ def shortAttraction {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l
   exact ∑ i, ∑ j : Fin 3 → Fin l, ∑ a : M.Site,
     M.charge a * w ((x i).1 - toCell (toCoord (Λ.supercell l hl) (M.nuclearPosition l j a)))
 
-/-- Transfer the short-kernel identity from Haar-a.e. displacements to the
-actual configuration measure. The electronic background has a favorable sign. -/
+/-- If `G = K + w - m` almost everywhere with `w, m ≥ 0`, the Coulomb energy with `G` is at least
+that with `K` minus the short-range attraction, for almost every configuration. -/
 theorem coulomb_short_lower_ae {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l)
     (G K w : Cell → ℝ) (m : ℝ) (hm : 0 ≤ m) (hw : ∀ θ, 0 ≤ w θ)
     (hs : G =ᵐ[μcell] fun θ => K θ + w θ - m) :
@@ -327,14 +319,13 @@ private lemma level_density_one {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {
     _ = ‖u‖ ^ 2 := inner_self_eq_norm_sq (𝕜 := ℂ) u
     _ = 1 := by rw [show ‖u‖ = 1 from B.ortho.norm_eq_one j]; norm_num
 
-/-- The canonical lower-bound transfer. The sole analytic estimates concern
-the short kernel at pair displacements, its one-body nuclear form, and the
-single smeared self value. The clamped contribution is the actual primitive
-Poisson pairing. The arbitrary common shift cancels on each eigenstate. -/
+/-- If the short-range attraction is at most half the kinetic energy plus `D` per electron, the
+eigenvalue is at least half the kinetic energy plus the field energy minus a constant times `ℓ³`.
+-/
 theorem GibbsCell.level_stability_of_short {Λ : Lattice} {M : NeutralMotif Λ}
     {l : ℕ} {hl : 1 ≤ l} {β : ℝ} (B : GibbsCell M β l hl) (η : NeutralSmear)
     {G₁ : Cell → ℝ} (h₁ : IsPeriodicGreen Λ G₁) (w : Cell → ℝ)
-    (m b D c : ℝ) (hm : 0 ≤ m) (j : ℕ) :
+    (m b D : ℝ) (hm : 0 ≤ m) (j : ℕ) :
     let S := Λ.supercell l hl
     let μ := fermionConfigMeasure S (M.q*l^3)
     let K := symmetricSmearPair S B.green η
@@ -344,20 +335,14 @@ theorem GibbsCell.level_stability_of_short {Λ : Lattice} {M : NeutralMotif Λ}
     (B.green =ᵐ[μcell] fun θ => K θ+w θ-m) →
     Integrable (fun x => shortAttraction M hl w x * ρ x) μ →
     (∫ x, shortAttraction M hl w x * ρ x ∂μ) ≤ B.levelKineticEnergy j / 2 + D*(M.q*l^3 : ℕ) →
-    c + (1/2:ℝ)*B.levelKineticEnergy j + B.levelDirichletEnergy η j -
-      (primitiveClampedEnergy M G₁ η + M.q*(b/2+D))*(l:ℝ)^3 ≤ B.levels.energy j+c := by
+    (1/2:ℝ)*B.levelKineticEnergy j + B.levelDirichletEnergy η j -
+      (primitiveClampedEnergy M G₁ η + M.q*(b/2+D))*(l:ℝ)^3 ≤ B.levels.energy j := by
   intro S μ K ρ hb hw hsplit hA hHardy
   let N := M.q*l^3
   let C := (l:ℝ)^3*primitiveClampedEnergy M G₁ η + (N:ℝ)*K 0/2
   have hρ : Integrable ρ μ :=
     (memLp_two_iff_integrable_sq_norm (Lp.aestronglyMeasurable (B.ψ j))).1 (Lp.memLp _)
-  have hD : Continuous (B.dirichletEnergy η) := by
-    apply Continuous.div_const
-    let f (x : SectorConfig (M.q*l^3)) (θ : Cell) := ‖neutralField S B.green η (chargeList M hl x) θ‖^2
-    have hc : Continuous f.uncurry := ((B.continuous_configurationField η).comp
-      (continuous_snd.prodMk continuous_fst)).norm.pow 2
-    simpa only [Measure.restrict_univ] using
-      (continuous_parametric_integral_of_continuous (μ := cellMeasure S) hc isCompact_univ)
+  have hD := B.continuous_dirichletEnergy η
   have hi : Integrable (fun x => B.dirichletEnergy η x * ρ x) μ :=
     hρ.bdd_mul hD.aestronglyMeasurable (ae_of_all _ fun x =>
       (ContinuousMap.mk _ hD).norm_coe_le_norm x)
@@ -388,8 +373,7 @@ theorem GibbsCell.level_stability_of_short {Λ : Lattice} {M : NeutralMotif Λ}
   push_cast at h' self hHardy
   nlinarith only [h',self,hHardy]
 
-/-- The short-range nuclear potential seen by one tag, with all translated
-clamped sites and their physical charges. -/
+/-- The potential `Σ_R Z_R w(θ - R)` of all nuclei of the supercell for the kernel `w`. -/
 def shortNuclearPotential {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1 ≤ l)
     (w : Cell → ℝ) (θ : Cell) : ℝ := by
   classical
@@ -397,13 +381,12 @@ def shortNuclearPotential {Λ : Lattice} (M : NeutralMotif Λ) {l : ℕ} (hl : 1
   exact ∑ j : Fin 3 → Fin l, ∑ a : M.Site,
     M.charge a * w (θ - toCell (toCoord (Λ.supercell l hl) (M.nuclearPosition l j a)))
 
-/-- A one-tag cutoff bound uses one quarter of the squared physical
-gradients of that tag. Summing tags and extending in H¹ retains one half
-of the total kinetic energy. The mass loss is D per electron. -/
+/-- It suffices to bound the short-range attraction of each electron by a quarter of its squared
+gradient plus `D`, for Fourier truncations of the eigenstate. -/
 theorem GibbsCell.level_stability_of_tag_cutoffs {Λ : Lattice} {M : NeutralMotif Λ}
     {l : ℕ} {hl : 1 ≤ l} {β : ℝ} (B : GibbsCell M β l hl) (η : NeutralSmear)
     {G₁ : Cell → ℝ} (h₁ : IsPeriodicGreen Λ G₁) (w : Cell → ℝ)
-    (m b D c : ℝ) (hm : 0 ≤ m) (j : ℕ) :
+    (m b D : ℝ) (hm : 0 ≤ m) (j : ℕ) :
     let S := Λ.supercell l hl
     let N := M.q*l^3
     let μ := fermionConfigMeasure S N
@@ -416,8 +399,8 @@ theorem GibbsCell.level_stability_of_tag_cutoffs {Λ : Lattice} {M : NeutralMoti
       let g := fun x : SectorConfig N => W (x i).1 * ‖v x‖^2
       Integrable g μ ∧ (∫ x, g x ∂μ) ≤
         (∑ d, ‖sectorGradient S v i d‖^2)/4 + D*‖v‖^2) →
-    c + (1/2:ℝ)*B.levelKineticEnergy j + B.levelDirichletEnergy η j -
-      (primitiveClampedEnergy M G₁ η + M.q*(b/2+D))*(l:ℝ)^3 ≤ B.levels.energy j+c := by
+    (1/2:ℝ)*B.levelKineticEnergy j + B.levelDirichletEnergy η j -
+      (primitiveClampedEnergy M G₁ η + M.q*(b/2+D))*(l:ℝ)^3 ≤ B.levels.energy j := by
   classical
   intro S N μ K W hb hw hs htag
   have hpos (x) : 0 ≤ shortAttraction M hl w x := by
@@ -446,8 +429,8 @@ theorem GibbsCell.level_stability_of_tag_cutoffs {Λ : Lattice} {M : NeutralMoti
         Fintype.card_fin, nsmul_eq_mul] at hsum
       change (∑ i, ∫ x, g i x ∂μ) ≤ (∑ i, ∑ d, ‖sectorGradient S v i d‖^2)/4 + (N:ℝ)*(D*‖v‖^2) at hsum
       linarith only [hsum,hgrad])
-  apply B.level_stability_of_short η h₁ w m b D c hm j hb hw hs h.1
+  apply B.level_stability_of_short η h₁ w m b D hm j hb hw hs h.1
   have hn := B.ortho.norm_eq_one j
   simpa only [hn, one_pow, mul_one, GibbsCell.levelKineticEnergy, div_eq_inv_mul] using h.2
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

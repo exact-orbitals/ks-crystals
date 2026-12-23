@@ -1,27 +1,20 @@
-import ThermalCrystals.Ground.Occupation
+module
+
+public import ThermalCrystals.Ground.Occupation
 
 /-!
-# Gluing local constants on the connected primitive torus
+# Local constants on the primitive cell
 
-Two topological steps of the target-local gauge argument:
-
-* `ae_const_of_local`: a real function that is almost everywhere constant near every
-  point of the cell is almost everywhere one constant. The constants agree on overlaps
-  because nonempty open sets have positive Haar measure, and the cell is connected.
-* `local_const_of_matrix`: if finitely many continuous functions `φ i` satisfy
-  `f · φ i = ∑ l, M i l · φ l` almost everywhere, then `f` is almost everywhere constant
-  near every point where some `φ i` does not vanish. The local ratio is continuous and
-  takes values among the eigenvalues of `M`.
+A real function that is almost everywhere constant near every point of the cell is almost
+everywhere one constant, because nonempty open sets have positive measure and the cell is
+connected. It follows that `f` is almost everywhere constant if `(f(x) - f(y)) K(x, y) = 0` almost
+everywhere for a continuous kernel `K` without zeros on the diagonal.
 -/
 
 open MeasureTheory Filter Set Topology
 
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Ground
-
-instance : (μcell).IsOpenPosMeasure := by
-  unfold μcell
-  infer_instance
 
 /-- A function that is almost everywhere constant near each point of the connected
 compact cell is almost everywhere constant. -/
@@ -56,80 +49,26 @@ theorem ae_const_of_local {f : Cell → ℝ}
   rw [huniv, Measure.restrict_univ] at hall
   exact hall
 
-/-- Two continuous functions that agree almost everywhere on an open set agree there. -/
-theorem eqOn_of_ae_restrict {U : Set Cell} (hU : IsOpen U) {g h : Cell → ℂ}
-    (hg : ContinuousOn g U) (hh : ContinuousOn h U)
-    (he : ∀ᵐ x ∂μcell.restrict U, g x = h x) : EqOn g h U :=
-  Measure.eqOn_open_of_ae_eq he hU hg hh
-
-/-- A scalar that turns a nonzero vector into its image under a square matrix is a root
-of the characteristic polynomial. -/
-theorem isRoot_charpoly_of_mulVec {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (M : Matrix ι ι ℂ) {e : ι → ℂ} (he : e ≠ 0) {b : ℂ} (hb : M.mulVec e = b • e) :
-    (M.charpoly).IsRoot b := by
-  have hz : (Matrix.scalar ι b - M).mulVec e = 0 := by
-    rw [Matrix.sub_mulVec, hb]
-    simp [Matrix.scalar_apply]
-  have hdet : (Matrix.scalar ι b - M).det = 0 :=
-    Matrix.exists_mulVec_eq_zero_iff.mp ⟨e, he, hz⟩
-  rw [Polynomial.IsRoot, ← hdet, Matrix.eval_charpoly]
-
-/-- Local constancy from a finite matrix identity. Nothing about the matrix is assumed. -/
-theorem local_const_of_matrix {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (φ : ι → Cell → ℂ) (hφ : ∀ i, Continuous (φ i)) (M : Matrix ι ι ℂ) (f : Cell → ℝ)
-    (heq : ∀ i, ∀ᵐ x ∂μcell, (f x : ℂ) * φ i x = ∑ l, M i l * φ l x)
-    {x₀ : Cell} {i₀ : ι} (hx₀ : φ i₀ x₀ ≠ 0) :
-    ∃ U : Set Cell, IsOpen U ∧ x₀ ∈ U ∧ ∃ c : ℝ, ∀ᵐ y ∂μcell.restrict U, f y = c := by
-  let U₀ : Set Cell := {x | φ i₀ x ≠ 0}
-  have hU₀ : IsOpen U₀ := isOpen_ne_fun (hφ i₀) continuous_const
-  let r : ι → Cell → ℂ := fun i x => ∑ l, M i l * φ l x
-  have hr : ∀ i, Continuous (r i) := fun i =>
-    continuous_finsetSum _ fun l _ => continuous_const.mul (hφ l)
-  let b : Cell → ℂ := fun x => r i₀ x / φ i₀ x
-  have hb : ContinuousOn b U₀ :=
-    (hr i₀).continuousOn.div (hφ i₀).continuousOn fun x hx => hx
-  have hfb : ∀ᵐ x ∂μcell.restrict U₀, (f x : ℂ) = b x := by
-    rw [ae_restrict_iff' (hU₀.measurableSet)]
-    filter_upwards [heq i₀] with x hx hxU
-    change (f x : ℂ) = r i₀ x / φ i₀ x
-    rw [eq_div_iff hxU]
-    exact hx
-  have heig : ∀ x ∈ U₀, M.mulVec (fun i => φ i x) = b x • fun i => φ i x := by
-    intro x hx
-    funext i
-    have hE : EqOn (fun y => b y * φ i y) (r i) U₀ := by
-      apply eqOn_of_ae_restrict hU₀ (hb.mul (hφ i).continuousOn) (hr i).continuousOn
-      filter_upwards [hfb, ae_restrict_of_ae (heq i)] with y hy hy'
-      change b y * φ i y = r i y
-      rw [← hy]
-      exact hy'
-    have := hE hx
-    simp only [Matrix.mulVec, dotProduct, Pi.smul_apply, smul_eq_mul]
-    exact this.symm
-  let F : Set ℂ := {z | (M.charpoly).IsRoot z}
-  have hF : F.Finite := Polynomial.finite_setOfPred_isRoot (Matrix.charpoly_monic M).ne_zero
-  have hbF : ∀ x ∈ U₀, b x ∈ F := by
-    intro x hx
-    refine isRoot_charpoly_of_mulVec M (e := fun i => φ i x) ?_ (heig x hx)
-    intro h0
-    exact hx (congrFun h0 i₀)
-  let t : Set ℂ := (F \ {b x₀})ᶜ
-  have ht : IsOpen t := ((hF.subset sdiff_subset).isClosed).isOpen_compl
-  let U : Set Cell := U₀ ∩ b ⁻¹' t
-  have hU : IsOpen U := hb.isOpen_inter_preimage hU₀ ht
-  have hx₀U : x₀ ∈ U := ⟨hx₀, fun h => h.2 rfl⟩
-  have hbU : ∀ x ∈ U, b x = b x₀ := by
-    intro x hx
-    by_contra hne
-    exact hx.2 ⟨hbF x hx.1, hne⟩
-  have hfU : ∀ᵐ x ∂μcell.restrict U, (f x : ℂ) = b x₀ := by
-    rw [ae_restrict_iff' hU.measurableSet]
-    have h' := (ae_restrict_iff' hU₀.measurableSet).mp hfb
-    filter_upwards [h'] with x hx hxU
-    rw [hx hxU.1, hbU x hxU]
-  refine ⟨U, hU, hx₀U, (b x₀).re, ?_⟩
-  filter_upwards [hfU] with x hx
-  have := congrArg Complex.re hx
-  simpa using this
+/-- A real function whose differences commute with a continuous kernel that does not vanish on
+the diagonal is almost everywhere constant. -/
+theorem ae_const_of_kernel {f : Cell → ℝ} {K : Cell × Cell → ℂ} (hK : Continuous K)
+    (h0 : ∀ x, K (x, x) ≠ 0)
+    (hf : ∀ᵐ p ∂(μcell.prod μcell), ((f p.1 : ℂ) - f p.2) * K p = 0) :
+    ∃ c : ℝ, f =ᵐ[μcell] fun _ => c := by
+  refine ae_const_of_local fun x₀ => ?_
+  obtain ⟨U, hU, V, hV, hUV⟩ := mem_nhds_prod_iff.mp
+    ((isOpen_ne_fun hK continuous_const).mem_nhds (h0 x₀))
+  obtain ⟨T, hT, hTo, hx₀⟩ := mem_nhds_iff.mp (inter_mem hU hV)
+  have hswap : ∀ᵐ y ∂μcell, ∀ᵐ x ∂μcell, ((f x : ℂ) - f y) * K (x, y) = 0 :=
+    Measure.ae_ae_of_ae_prod
+      (Measure.measurePreserving_swap.quasiMeasurePreserving.ae hf)
+  have : (ae (μcell.restrict T)).NeBot :=
+    ae_restrict_neBot.mpr (hTo.measure_pos μcell ⟨x₀, hx₀⟩).ne'
+  obtain ⟨y, hy, hyT⟩ := ((ae_restrict_of_ae hswap).and
+    (ae_restrict_mem hTo.measurableSet)).exists
+  refine ⟨T, hTo, hx₀, f y, ?_⟩
+  filter_upwards [ae_restrict_of_ae hy, ae_restrict_mem hTo.measurableSet] with x hx hxT
+  have hne : K (x, y) ≠ 0 := hUV ⟨(hT hxT).1, (hT hyT).2⟩
+  exact_mod_cast sub_eq_zero.mp ((mul_eq_zero.mp hx).resolve_right hne)
 
 end ThermalCrystals.Ground

@@ -1,1 +1,0 @@
-import ThermalCrystals.Ground.HarmonicTangent.FinalClassification

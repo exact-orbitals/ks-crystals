@@ -1,54 +1,43 @@
-import ThermalCrystals.Ground.ColumnPeriodic
-import ThermalCrystals.Ground.ColumnGaussRellich
-import ThermalCrystals.Ground.GroundLocalBudgetKinetic
+module
+
+public import ThermalCrystals.Ground.ColumnPeriodic
+public import ThermalCrystals.Ground.ColumnGaussRellich
+public import ThermalCrystals.Ground.LocalKineticEnergy
+public import ThermalCrystals.CellCoordinates
 
 /-!
-# Per-cell tag kinetic energy and Gaussian tails with uniform constants
+# Kinetic energy per primitive cell and Gaussian averages
 
-Helpers for the lower bound on the derivative of the Gaussian frequency.
-
-* `GroundCell.cellKinetic`: the tag kinetic density per primitive cell, `l⁻³ ∫ T`.
-* `kinetic_translate`: the tag kinetic density `T = ∑ₐ ‖∂ₐ F‖²` is invariant under the
-  primitive translations of the supercell torus, against every nonnegative measurable weight.
-  The ground ensemble gives the invariance of the weighted squared gradients on measurable sets
-  of configurations (`gradient_lintegral_translate`, from the trace invariance of the ensemble);
-  the level-column law turns this into invariance of the measure `T · cellMeasure` on windows of
-  tag positions, and the weighted form follows by pushing that measure forward.
-* `PrimitiveInvariant`, `setLIntegral_lift_tile_eq`, `setLIntegral_lift_tile_le`: a
-  primitive-invariant density on the supercell torus, lifted to physical space, has the same
-  integral over every primitive tile, and that integral is at most `l⁻³` times the supercell
-  integral.
-* `lintegral_gauss_lift_tile_le`, `setLIntegral_gauss_tail_le`: Gaussian weights and Gaussian
-  tails of the lift, with constants depending only on the primitive lattice and the widths.
-
-The Gaussian kernel is `gaussKernel r x = exp(-‖x‖²/(2r²))`, without a normalizing power of `r`.
-Lebesgue measure on one lattice tile pushes forward to `cellMeasure`, so the lifted column density
-has integral `M.q` over each primitive tile.
+The kinetic density of the held electron, `T = ∑ₐ ‖∂ₐ F‖²`, is invariant under the primitive
+translations of the supercell, because the ground state is. A periodic density with this
+invariance has the same integral over every primitive cell, which is `l⁻³` times its integral over
+the supercell. Its average against the Gaussian `k_s(x) = exp(-‖x‖²/(2s²))` about any centre is
+therefore at most a constant of the primitive lattice and `s` times the integral over one
+primitive cell, and the part of the average outside a ball of radius `R` carries the additional
+factor `exp(-R²/(4 r²))`.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Set Function Filter
 open scoped ENNReal
 
 namespace ThermalCrystals.Ground
 
-open PhysicalBoundary
+open Interacting
 
-open private eNorm_sq_entry lintegral_slices from ThermalCrystals.Ground.ColumnGraph
-open private gradient_lintegral_translate from ThermalCrystals.Ground.GroundLocalBudgetKinetic
 
 section Cell
 
 variable {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
 
-/-- The tag kinetic density per primitive cell, `l⁻³ ∫ T`. -/
+/-- The kinetic energy of the held electron per primitive cell, `l⁻³ ∫ T`. -/
 def GroundCell.cellKinetic (E : GroundCell M l hl) : ℝ :=
   ((l : ℝ) ^ 3)⁻¹ * ∫ x, E.rellichKinetic x ∂cellMeasure (Λ.supercell l hl)
 
 end Cell
 
-/-! ## The weighted level-column law and the primitive-translation invariance of `T` -/
+/-! ## The kinetic density and the primitive translations -/
 
 section Kinetic
 
@@ -65,15 +54,14 @@ local notation "hN" => particles_succ M hl
 local notation "n" => spectators M l
 local notation "NN" => M.q * l ^ 3
 
-/-- **Weighted level-column law.** For a family `h_k` of `N`-electron vectors and a nonnegative
-measurable tag weight `g`,
-`∫⁻ g(x) ∫⁻ |levelColumnFun h x|² = ∑ₖ w_k N ∫⁻ g(x_tag) |h_k|²`. -/
+/-- For a family `h_k` of `N`-electron vectors and a nonnegative measurable weight `g` of the held
+electron, `∫⁻ g(x) ∫⁻ |h(x, ·)|² = ∑ₖ w_k N ∫⁻ g(x_tag) |h_k|²`. -/
 theorem lintegral_mul_levelColumnFun (h : ℕ → SpaceSpinL2 S NN) {g : Cell → ℝ≥0∞}
     (hg : Measurable g) :
     ∫⁻ x, g x * ∫⁻ p, ‖uncurry (E.levelColumnFun h) (x, p)‖ₑ ^ 2 ∂columnMeasure S n
         ∂cellMeasure S =
       ∑' k, ENNReal.ofReal (E.weight k) * (NN : ℕ) *
-        ∫⁻ c, g (c (tagSlot hN)).1 * ‖h k c‖ₑ ^ 2 ∂fermionConfigMeasure S NN := by
+        ∫⁻ c, g (c (tagIndex hN)).1 * ‖h k c‖ₑ ^ 2 ∂fermionConfigMeasure S NN := by
   have hmeas := (E.levelColumnFun_stronglyMeasurable h).measurable.eNorm.pow_const 2
   have hψ (k : ℕ) : Measurable fun c => ‖h k c‖ₑ ^ 2 :=
     (Lp.stronglyMeasurable (h k)).measurable.eNorm.pow_const 2
@@ -99,16 +87,16 @@ theorem lintegral_mul_levelColumnFun (h : ℕ → SpaceSpinL2 S NN) {g : Cell �
           (NN : ℕ) * ‖h k (tagJoin hN ((x, z.1), z.2))‖ₑ ^ 2 := eNorm_sq_entry E k _
     rw [lintegral_congr hpt, lintegral_const_mul _ (hzx k x)]
   have hG (k : ℕ) : Measurable fun c : Fin NN → Cell × Fin 2 =>
-      g (c (tagSlot hN)).1 * ‖h k c‖ₑ ^ 2 :=
+      g (c (tagIndex hN)).1 * ‖h k c‖ₑ ^ 2 :=
     (hg.comp (measurable_fst.comp (measurable_pi_apply _))).mul (hψ k)
   have hslice (k : ℕ) : ∫⁻ x, g x * ∫⁻ z, ‖h k (tagJoin hN ((x, z.1), z.2))‖ₑ ^ 2
         ∂(Measure.count.prod (fermionConfigMeasure S n)) ∂cellMeasure S =
-      ∫⁻ c, g (c (tagSlot hN)).1 * ‖h k c‖ₑ ^ 2 ∂fermionConfigMeasure S NN := by
+      ∫⁻ c, g (c (tagIndex hN)).1 * ‖h k c‖ₑ ^ 2 ∂fermionConfigMeasure S NN := by
     rw [← lintegral_slices (hG k)]
     refine lintegral_congr fun x => ?_
     rw [← lintegral_const_mul _ (hzx k x)]
     refine lintegral_congr fun z => ?_
-    rw [tagJoin_tagSlot]
+    rw [tagJoin_tagIndex]
   have hterm (k : ℕ) : Measurable fun x => g x * ∫⁻ z, ‖h k (tagJoin hN ((x, z.1), z.2))‖ₑ ^ 2
       ∂(Measure.count.prod (fermionConfigMeasure S n)) :=
     hg.mul (hz k).lintegral_prod_right'
@@ -128,14 +116,14 @@ theorem lintegral_mul_levelColumnFun (h : ℕ → SpaceSpinL2 S NN) {g : Cell �
       rw [lintegral_const_mul _ (hterm k)]
     _ = _ := tsum_congr fun k => by rw [hslice k]
 
-/-- The level-column law on a measurable window of tag positions. -/
+/-- The same identity on a measurable set of positions of the held electron. -/
 theorem setLIntegral_levelColumn (h : ℕ → SpaceSpinL2 S NN) {V : Set Cell}
     (hV : MeasurableSet V) :
     ∫⁻ x in V, ‖E.levelColumn h x‖ₑ ^ 2 ∂cellMeasure S =
       ∑' k, ENNReal.ofReal (E.weight k) * (NN : ℕ) *
-        ∫⁻ c in {q : SectorConfig NN | (q (tagSlot hN)).1 ∈ V}, ‖h k c‖ₑ ^ 2
+        ∫⁻ c in {q : SectorConfig NN | (q (tagIndex hN)).1 ∈ V}, ‖h k c‖ₑ ^ 2
           ∂fermionConfigMeasure S NN := by
-  have hA : MeasurableSet {q : SectorConfig NN | (q (tagSlot hN)).1 ∈ V} :=
+  have hA : MeasurableSet {q : SectorConfig NN | (q (tagIndex hN)).1 ∈ V} :=
     (measurable_fst.comp (measurable_pi_apply _)) hV
   have hae := ae_eNorm_sq_curryL2 (E.levelColumnFun_stronglyMeasurable h)
     (E.levelColumnFun_lintegral_lt_top h)
@@ -154,22 +142,24 @@ theorem setLIntegral_levelColumn (h : ℕ → SpaceSpinL2 S NN) {V : Set Cell}
   congr 1
   rw [← lintegral_indicator hA]
   refine lintegral_congr fun c => ?_
-  by_cases hc : (c (tagSlot hN)).1 ∈ V
+  by_cases hc : (c (tagIndex hN)).1 ∈ V
   · rw [indicator_of_mem hc, one_mul, indicator_of_mem (show c ∈ {q : SectorConfig NN |
-      (q (tagSlot hN)).1 ∈ V} from hc)]
+      (q (tagIndex hN)).1 ∈ V} from hc)]
   · rw [indicator_of_notMem hc, zero_mul, indicator_of_notMem (show c ∉ {q : SectorConfig NN |
-      (q (tagSlot hN)).1 ∈ V} from hc)]
+      (q (tagIndex hN)).1 ∈ V} from hc)]
 
+/-- The kinetic density of the held electron is measurable. -/
 theorem measurable_columnGrad_sq :
     Measurable fun x => ∑ a : Fin 3, ‖E.columnGrad a x‖ₑ ^ 2 :=
   Finset.measurable_sum _ fun a _ => (E.columnGrad_stronglyMeasurable a).eNorm.pow_const 2
 
-/-- The kinetic density integrated over a window of tag positions, level by level. -/
+/-- The kinetic density integrated over a set of positions of the held electron, as a sum over the
+eigenstates. -/
 theorem setLIntegral_columnGrad {V : Set Cell} (hV : MeasurableSet V) :
     ∫⁻ x in V, ∑ a : Fin 3, ‖E.columnGrad a x‖ₑ ^ 2 ∂cellMeasure S =
       ∑ a : Fin 3, (NN : ℕ) * ∑' k, ENNReal.ofReal (E.weight k) *
-        ∫⁻ c in {q : SectorConfig NN | (q (tagSlot hN)).1 ∈ V},
-          ENNReal.ofReal (‖hardySectorGradient S (E.cell.ψ k) (tagSlot hN) a c‖ ^ 2)
+        ∫⁻ c in {q : SectorConfig NN | (q (tagIndex hN)).1 ∈ V},
+          ENNReal.ofReal (‖hardySectorGradient S (E.cell.ψ k) (tagIndex hN) a c‖ ^ 2)
             ∂fermionConfigMeasure S NN := by
   rw [lintegral_finsetSum _ fun a _ => (E.columnGrad_stronglyMeasurable a).eNorm.pow_const 2]
   refine Finset.sum_congr rfl fun a _ => ?_
@@ -186,10 +176,9 @@ end GroundCell
 
 end Kinetic
 
-/-- **Primitive-translation invariance of the tag kinetic density** (the kinetic twin of
-`GroundCell.columnDensity_translate`). For a primitive translation `t` of the supercell torus
-(`l • t = 0`) and every nonnegative measurable weight `g`,
-`∫⁻ g(x + t) T(x) = ∫⁻ g(x) T(x)` with `T = ∑ₐ ‖∂ₐ F‖²`. -/
+/-- **Invariance of the kinetic density under primitive translations.** For a primitive
+translation `t` (`l • t = 0`) and every nonnegative measurable weight `g`, `∫⁻ g(x + t) T(x) = ∫⁻
+g(x) T(x)` with `T = ∑ₐ ‖∂ₐ F‖²`. -/
 theorem kinetic_translate {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
     (E : GroundCell M l hl) (t : Cell) (ht : l • t = 0)
     (g : Cell → ℝ≥0∞) (hg : Measurable g) :
@@ -201,9 +190,9 @@ theorem kinetic_translate {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1
   have hadd : Measurable fun x : Cell => x + t := measurable_add_const t
   have hset (U : Set Cell) :
       {q : SectorConfig (M.q * l ^ 3) |
-        (q (tagSlot (particles_succ M hl))).1 ∈ (fun θ : Cell => θ + t) ⁻¹' U} =
+        (q (tagIndex (particles_succ M hl))).1 ∈ (fun θ : Cell => θ + t) ⁻¹' U} =
         translateConfig t ⁻¹' {q : SectorConfig (M.q * l ^ 3) |
-          (q (tagSlot (particles_succ M hl))).1 ∈ U} := rfl
+          (q (tagIndex (particles_succ M hl))).1 ∈ U} := rfl
   have hmap : Measure.map (fun x : Cell => x + t) (μ.withDensity T) = μ.withDensity T := by
     ext U hU
     rw [Measure.map_apply hadd hU, withDensity_apply _ (hadd hU), withDensity_apply _ hU,
@@ -211,7 +200,7 @@ theorem kinetic_translate {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1
     refine Finset.sum_congr rfl fun a _ => ?_
     rw [hset U]
     congr 1
-    exact gradient_lintegral_translate E t ht (tagSlot (particles_succ M hl)) a
+    exact gradient_lintegral_translate E t ht (tagIndex (particles_succ M hl)) a
       ((measurable_fst.comp (measurable_pi_apply _)) hU)
   have hleft := lintegral_withDensity_eq_lintegral_mul μ hρ (hg.comp hadd)
   have hright := lintegral_withDensity_eq_lintegral_mul μ hρ hg
@@ -227,7 +216,7 @@ theorem kinetic_translate {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1
       refine lintegral_congr fun x => ?_
       simp only [Pi.mul_apply, mul_comm]
 
-/-! ## Primitive tiles of a primitive-invariant density -/
+/-! ## Primitive cells of an invariant density -/
 
 section Tiles
 
@@ -239,25 +228,11 @@ private theorem toCoord_supercell_smul (y : Phys) :
   rw [fromCoord_toCoord] at h
   rw [h, smul_smul, inv_mul_cancel₀ (Nat.cast_ne_zero.mpr (by omega)), one_smul]
 
-private theorem toCoord_add_vec (L : Lattice) (y v : Phys) :
-    toCoord L (y + v) = toCoord L y + toCoord L v :=
-  Matrix.mulVec_add _ _ _
-
-private theorem lift_id_add (L : Lattice) (y v : Phys) :
-    L.lift id (y + v) = L.lift id y + L.lift id v := by
-  funext i
-  change ((toCoord L (y + v) i : ℝ) : UnitAddCircle) =
-    ((toCoord L y i : ℝ) : UnitAddCircle) + ((toCoord L v i : ℝ) : UnitAddCircle)
-  rw [toCoord_add_vec, Pi.add_apply, AddCircle.coe_add]
-
-/-- The primitive lattice vector with integer coordinates `m`. -/
-private def primVec (m : Fin 3 → ℤ) : Phys := fromCoord Λ fun i => (m i : ℝ)
-
 private theorem nsmul_lift_primVec (m : Fin 3 → ℤ) :
-    l • (Λ.supercell l hl).lift id (primVec Λ m) = 0 := by
+    l • (Λ.supercell l hl).lift id (greenLatticeVector Λ m) = 0 := by
   funext i
-  change l • ((toCoord (Λ.supercell l hl) (primVec Λ m) i : ℝ) : UnitAddCircle) = 0
-  rw [← AddCircle.coe_nsmul, toCoord_supercell_smul, primVec, toCoord_fromCoord,
+  change l • ((toCoord (Λ.supercell l hl) (greenLatticeVector Λ m) i : ℝ) : UnitAddCircle) = 0
+  rw [← AddCircle.coe_nsmul, toCoord_supercell_smul, greenLatticeVector, toCoord_fromCoord,
     AddCircle.coe_eq_zero_iff]
   refine ⟨m i, ?_⟩
   have hl0 : (l : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
@@ -265,13 +240,13 @@ private theorem nsmul_lift_primVec (m : Fin 3 → ℤ) :
   field_simp
 
 private theorem preimage_tile (m : Fin 3 → ℤ) :
-    (fun y : Phys => y + primVec Λ m) ⁻¹' (fromCoord Λ '' cellCube m) =
+    (fun y : Phys => y + greenLatticeVector Λ m) ⁻¹' (fromCoord Λ '' cellCube m) =
       fromCoord Λ '' cellCube 0 := by
   rw [fromCoord_image_cellCube_eq, fromCoord_image_cellCube_eq]
   ext y
   simp only [mem_preimage, cellCube, mem_ofPred_eq, mem_Ioc, Pi.zero_apply, Int.cast_zero,
     zero_add]
-  rw [toCoord_add_vec, primVec, toCoord_fromCoord]
+  rw [toCoord_add, greenLatticeVector, toCoord_fromCoord]
   simp only [Pi.add_apply]
   constructor
   · intro h i
@@ -293,7 +268,7 @@ private theorem tile_subset_supertile {b : Fin 3 → ℤ} (hb : ∀ i, 0 ≤ b i
   rw [inv_mul_le_iff₀ hl0, mul_one]
   linarith [hyi.2]
 
-/-- The torus window of the first primitive tile inside the first supercell tile. -/
+/-- The part of the torus covered by the first primitive cell of the supercell. -/
 private def tileWindow : Set Cell :=
   {θ | ∀ i, ((AddCircle.equivIoc (1 : ℝ) 0 (θ i) : Ioc (0 : ℝ) (0 + 1)) : ℝ) ≤ ((l : ℝ))⁻¹}
 
@@ -334,7 +309,8 @@ private theorem mem_tile_iff {y : Phys} (hy : y ∈ fromCoord (Λ.supercell l hl
     refine ⟨(mul_pos_iff_of_pos_left hl').mp hi.1, ?_⟩
     exact le_of_mul_le_mul_left (by simpa only [mul_one] using h i) hl'
 
-/-- The primitive tile at the origin, written as a weighted integral over the supercell torus. -/
+/-- The integral over the primitive cell at the origin, written as a weighted integral over the
+supercell. -/
 private theorem setLIntegral_tile_eq {G : Cell → ℝ≥0∞} (hG : Measurable G) :
     ∫⁻ y in fromCoord Λ '' cellCube 0, G ((Λ.supercell l hl).lift id y) =
       ∫⁻ θ, (tileWindow l).indicator 1 θ * G θ ∂cellMeasure (Λ.supercell l hl) := by
@@ -362,22 +338,20 @@ private theorem setLIntegral_tile_eq {G : Cell → ℝ≥0∞} (hG : Measurable 
         ((measurable_one.indicator hW).mul hG)
     _ = _ := by rw [cellMeasure, lintegral_smul_measure, smul_eq_mul, Lattice.vol]
 
-/-- Primitive-translation invariance of a nonnegative density on the supercell torus, in the form
-proved for the column density (`GroundCell.columnDensity_translate`) and the tag kinetic density
-(`kinetic_translate`). -/
+/-- A nonnegative density on the supercell is invariant under the primitive translations, in the
+sense of integrals against nonnegative weights. -/
 def PrimitiveInvariant (F : Cell → ℝ≥0∞) : Prop :=
   ∀ t : Cell, l • t = 0 → ∀ g : Cell → ℝ≥0∞, Measurable g →
     ∫⁻ x, g (x + t) * F x ∂cellMeasure (Λ.supercell l hl) =
       ∫⁻ x, g x * F x ∂cellMeasure (Λ.supercell l hl)
 
-/-- **Equal tiles.** A primitive-invariant density lifted to physical space has the same integral
-over every primitive tile. -/
+/-- An invariant density has the same integral over every primitive cell. -/
 theorem setLIntegral_lift_tile_eq {F : Cell → ℝ≥0∞} (hF : Measurable F)
     (hinv : PrimitiveInvariant Λ l hl F) (m : Fin 3 → ℤ) :
     ∫⁻ y in fromCoord Λ '' cellCube m, (Λ.supercell l hl).lift F y =
       ∫⁻ y in fromCoord Λ '' cellCube 0, (Λ.supercell l hl).lift F y := by
   let π := (Λ.supercell l hl).lift (id : Cell → Cell)
-  let v := primVec Λ m
+  let v := greenLatticeVector Λ m
   let t := π v
   have ht : l • t = 0 := nsmul_lift_primVec Λ l hl m
   have hmp : MeasurePreserving (fun y : Phys => y + v) volume volume :=
@@ -404,8 +378,8 @@ theorem setLIntegral_lift_tile_eq {F : Cell → ℝ≥0∞} (hF : Measurable F)
     (fun θ => (tileWindow l).indicator 1 (θ - t) * F θ) t]
   simp only [add_sub_cancel_right]
 
-/-- **Mass of a primitive tile.** A primitive-invariant density lifted to physical space carries
-at most `l⁻³` times its supercell integral on every primitive tile. -/
+/-- An invariant density has integral at most `l⁻³` times its supercell integral on every
+primitive cell. -/
 theorem setLIntegral_lift_tile_le {F : Cell → ℝ≥0∞} (hF : Measurable F)
     (hinv : PrimitiveInvariant Λ l hl F) (m : Fin 3 → ℤ) :
     ∫⁻ y in fromCoord Λ '' cellCube m, (Λ.supercell l hl).lift F y ≤
@@ -453,8 +427,8 @@ theorem setLIntegral_lift_tile_le {F : Cell → ℝ≥0∞} (hF : Measurable F)
 
 /-! ### Gaussian weights -/
 
-/-- A majorant of the Gaussian of width `s` on the primitive tile with index `j` relative to the
-tile of the centre. It does not depend on the centre. -/
+/-- A bound of the Gaussian of width `s` on the primitive cell with index `j` relative to the cell
+of the centre. It does not depend on the centre. -/
 def primitiveGaussMajorant (s : ℝ) (j : Fin 3 → ℤ) : ℝ :=
   ∏ i : Fin 3, Real.exp (-((6 * (invCoordLip Λ + 1) ^ 2 * s ^ 2)⁻¹ * gaussShift 1 (j i) ^ 2))
 
@@ -538,9 +512,9 @@ private theorem gaussKernel_le_primitiveGaussMajorant (c : Phys) {s : ℝ} (hs :
     _ = ∑ i : Fin 3, -(a * gaussShift 1 ((m - fun i => ⌈toCoord Λ c i⌉ - 1) i) ^ 2) := by
       rw [Finset.mul_sum, Finset.sum_neg_distrib]
 
-/-- **Gaussian weight of a primitive-invariant density.** The Gaussian of width `s` about any
-centre, against the lifted density, is at most `primitiveGaussConst Λ s` times the mass per
-primitive tile. The constant does not depend on the centre or the supercell size. -/
+/-- **Gaussian average of an invariant density.** The average with the Gaussian of width `s` about
+any centre is at most `primitiveGaussConst Λ s` times the integral over one primitive cell. The
+constant does not depend on the centre or on the size of the supercell. -/
 theorem lintegral_gauss_lift_tile_le {F : Cell → ℝ≥0∞} (hF : Measurable F)
     (hinv : PrimitiveInvariant Λ l hl F) (c : Phys) {s : ℝ} (hs : 0 < s) :
     ∫⁻ x, ENNReal.ofReal (gaussKernel s x) * (Λ.supercell l hl).lift F (c + x) ≤
@@ -607,9 +581,9 @@ private theorem gaussKernel_tail_le {R r : ℝ} (hr : 0 < r) (hrR : r ≤ R) {x 
   rw [e1, e2]
   exact neg_le_neg key
 
-/-- **Gaussian tail of a primitive-invariant density.** Outside the ball of radius `R`, the
-Gaussian of width `r ≤ R` against the lifted density is at most
-`primitiveGaussConst Λ (2R) · exp(-(R²/4)/r²)` times the mass per primitive tile. -/
+/-- **Gaussian tail of an invariant density.** Outside the ball of radius `R`, the average with
+the Gaussian of width `r ≤ R` is at most `primitiveGaussConst Λ (2R) · exp(-(R²/4)/r²)` times the
+integral over one primitive cell. -/
 theorem setLIntegral_gauss_tail_le {F : Cell → ℝ≥0∞} (hF : Measurable F)
     (hinv : PrimitiveInvariant Λ l hl F) (c : Phys) {R r : ℝ} (hr : 0 < r) (hrR : r ≤ R) :
     ∫⁻ x in {x : Phys | R ≤ ‖x‖},
@@ -644,7 +618,7 @@ theorem setLIntegral_gauss_tail_le {F : Cell → ℝ≥0∞} (hF : Measurable F)
 
 end Tiles
 
-/-! ## The ground cell -/
+/-! ## The density and the kinetic density of a ground state -/
 
 namespace GroundCell
 
@@ -678,6 +652,7 @@ theorem ofReal_lift_rellichDensity (y : Phys) :
       (Λ.supercell l hl).lift (fun x => ‖E.column x‖ₑ ^ 2) y :=
   E.ofReal_rellichDensity _
 
+/-- The kinetic energy per primitive cell is nonnegative. -/
 theorem cellKinetic_nonneg : 0 ≤ E.cellKinetic :=
   mul_nonneg (inv_nonneg.mpr (by positivity)) (integral_nonneg E.rellichKinetic_nonneg)
 
@@ -689,7 +664,7 @@ theorem primitiveInvariant_kinetic :
     PrimitiveInvariant Λ l hl fun x => ∑ a : Fin 3, ‖E.columnGrad a x‖ₑ ^ 2 :=
   fun t ht g hg => kinetic_translate E t ht g hg
 
-/-- The column density per primitive cell is the electron number of the motif. -/
+/-- The integral of the density over one primitive cell is the number of electrons `q`. -/
 theorem density_tile_mass :
     ENNReal.ofReal (((l : ℝ) ^ 3)⁻¹) *
         ∫⁻ θ, ‖E.column θ‖ₑ ^ 2 ∂cellMeasure (Λ.supercell l hl) = ENNReal.ofReal M.q := by
@@ -699,7 +674,7 @@ theorem density_tile_mass :
   push_cast
   field_simp
 
-/-- The tag kinetic density per primitive cell is `cellKinetic`. -/
+/-- The integral of the kinetic density over one primitive cell is `cellKinetic`. -/
 theorem kinetic_tile_mass :
     ENNReal.ofReal (((l : ℝ) ^ 3)⁻¹) *
         ∫⁻ θ, ∑ a : Fin 3, ‖E.columnGrad a θ‖ₑ ^ 2 ∂cellMeasure (Λ.supercell l hl) =
@@ -711,7 +686,7 @@ theorem kinetic_tile_mass :
     simp only [ofReal_rellichKinetic]
   rw [h, ← ENNReal.ofReal_mul (inv_nonneg.mpr (by positivity)), cellKinetic]
 
-/-- Integrability of the Gaussian tail integrand on all of physical space. -/
+/-- A Gaussian times the sum of the density and the kinetic density is integrable. -/
 theorem integrable_gauss_lift_tail (c : Phys) {r : ℝ} (hr : 0 < r) :
     Integrable (fun x => gaussKernel r x *
       (Λ.supercell l hl).lift (fun y => E.rellichDensity y + E.rellichKinetic y) (c + x)) :=

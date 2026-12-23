@@ -1,17 +1,19 @@
-import ThermalCrystals.Ground.TwoHoleInsertionLaw
-import ThermalCrystals.Ground.TwoHoleFrozenCoulomb
+module
 
-/-! # Physical Coulomb law of the two-orbital trial -/
+public import ThermalCrystals.Ground.TwoHoleInsertionLaw
+public import ThermalCrystals.Ground.TwoHoleCoulombPotential
 
-noncomputable section
+/-! # Coulomb law of the two-orbital trial -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ENNReal
 namespace ThermalCrystals.Ground
-open PhysicalBoundary PhysicalSpectator
+open Interacting Spectator
 
 variable {S : Lattice} {n : ℕ}
 
-/-- The spin-resolved two-packet product measure, in the exact order consumed by
+/-- The product measure of two orbitals with spin, in the order used by
 `twoTagJoin`. -/
 def twoHoleProductLaw (f₁ f₂ : OneMode S) (u : SpaceSpinL2 S n) :=
   ((twoHoleOrbitalLaw S f₁).prod (twoHoleOrbitalLaw S f₂)).prod (twoHoleKetLaw S u)
@@ -24,9 +26,9 @@ private theorem measurePreserving_labelledTrial (f₁ f₂ : OneMode S) (u : Spa
       (measurePreserving_prodAssoc (twoHoleOrbitalLaw S f₁) (twoHoleOrbitalLaw S f₂) (twoHoleKetLaw S u)))
 
 /-- The observable may have arbitrary pointwise values on an ambient null set. Its measurable
-symmetric representative governs the physical trial law. The number-of-electrons cast and
+symmetric representative governs the trial law. The number-of-electrons cast and
 the product of the orbitals appear explicitly. -/
-theorem map_twoHoleKetLaw_physical {α : Type*} [MeasurableSpace α] {N : ℕ} (hN : N = n+2)
+theorem map_twoHoleKetLaw {α : Type*} [MeasurableSpace α] {N : ℕ} (hN : N = n+2)
     {C₁ C₂ : Set (Cell × Fin 2)} (hdis : Disjoint C₁ C₂) (f₁ f₂ : OneMode S)
     (u : FermionSpace S n) (vac₁ : VacantSpinHole C₁ u) (vac₂ : VacantSpinHole C₂ u)
     (supp₁ : ∀ᵐ p ∂spaceSpinMeasure S, p ∉ C₁ → f₁ p = 0)
@@ -56,7 +58,7 @@ theorem map_twoHoleKetLaw_physical {α : Type*} [MeasurableSpace α] {N : ℕ} (
   rw [← reassoc.map_eq, Measure.map_map (hV.comp hJ) reassoc.measurable]
   rfl
 
-/-- Exact pushforward law for the actual conducting-Ewald potential, with both physical
+/-- The law of the periodic Coulomb potential, with both
 creation operators and the `N−2` spectator. It requires only vacant holes and support,
 and so applies on the entire common exterior H¹ form domain. -/
 theorem GroundCell.twoHoleCoulomb_trialLaw {Λ : Lattice} {M : NeutralMotif Λ} {l : ℕ} {hl : 1 ≤ l}
@@ -68,9 +70,9 @@ theorem GroundCell.twoHoleCoulomb_trialLaw {Λ : Lattice} {M : NeutralMotif Λ} 
     Measure.map (fun q => coulomb M l hl E.cell.green (q ∘ Fin.cast hN))
         (twoHoleKetLaw (Λ.supercell l hl) (createMode f₁ (createMode f₂ u)).val) =
       Measure.map (coulomb M l hl E.cell.green ∘ twoTagJoin hN) (twoHoleProductLaw f₁ f₂ u.val) :=
-  map_twoHoleKetLaw_physical hN hdis f₁ f₂ u vac₁ vac₂ supp₁ supp₂ _ _
-    (coulomb_measurable_of M l hl (evenGreen_measurable E.cell.green_eq))
+  map_twoHoleKetLaw hN hdis f₁ f₂ u vac₁ vac₂ supp₁ supp₂ _ _
+    (GibbsNonvacuity.coulomb_measurable M l hl (evenGreen_measurable E.cell.green_eq))
     (coulomb_congr_ae M l hl (evenGreen_ae E.cell.green_eq).symm)
-    (ThermalCrystals.Ground.coulomb_perm_of_even M l hl (evenGreen_neg E.cell.green_eq))
+    (GibbsNonvacuity.coulomb_perm M l hl (evenGreen_neg E.cell.green_eq))
 
 end ThermalCrystals.Ground

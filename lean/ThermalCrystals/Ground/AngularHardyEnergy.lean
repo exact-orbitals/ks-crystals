@@ -1,6 +1,8 @@
-import ThermalCrystals.Ground.AngularMomentum
-import ThermalCrystals.Ground.RadialHardy
-import ThermalCrystals.Ground.ColumnHardy
+module
+
+public import ThermalCrystals.Ground.AngularMomentum
+public import ThermalCrystals.Ground.RadialHardy
+public import ThermalCrystals.Ground.ColumnHardy
 
 /-! # Radial and angular contributions to the Hardy energy
 
@@ -10,7 +12,7 @@ of its derivatives retain that Jacobian. The weak one-dimensional Hardy inequali
 and the spherical spectral estimate therefore control the same inverse-square energy.
 -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter
 open scoped ENNReal InnerProductSpace ContDiff
 
@@ -122,7 +124,7 @@ theorem ae_angCoeff_zero_of_angularProj (K : ℕ) {f : Phys → H} (hs : Strongl
   · exact ae_of_all _ fun _ h => (hd h).elim
 
 /-- Integrate the rotational estimate over the radii for which all lower coefficients
-vanish. The derivatives are measured in physical volume. -/
+vanish. The derivatives are square-integrable on `ℝ³`. -/
 theorem angular_tangential_energy (K : ℕ) {f : Phys → H} {G : Fin 3 → Phys → H}
     (fs : StronglyMeasurable f) (hf : MemLp f 2) (gs : ∀ j, StronglyMeasurable (G j))
     (hg : ∀ j, MemLp (G j) 2) (htail : ∀ d < K, angularProj d (hf.toLp f) = 0)

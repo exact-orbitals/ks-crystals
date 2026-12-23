@@ -1,17 +1,17 @@
-import ThermalCrystals.Ground.TwoHoleFrozenForm
+module
 
-/-! # Single-multiplier localization on the physical H¹ form domain -/
+public import ThermalCrystals.Ground.TwoHoleHeldForm
 
-noncomputable section
+/-! # Single-multiplier localization on the H¹ form domain -/
+
+@[expose] public noncomputable section
 
 open MeasureTheory
 open scoped InnerProductSpace
 
-namespace ThermalCrystals.GateKinetic
+namespace ThermalCrystals.SmoothMultiplier
 
-open PhysicalBoundary
-open private weakD_mult mult_comm from ThermalCrystals.SmoothGateKinetic
-open private kin_of_gradient_coeff from ThermalCrystals.SectorKinetic
+open Interacting
 
 variable {N : ℕ} {S : Lattice} {g : Rep N}
 
@@ -19,12 +19,13 @@ variable {N : ℕ} {S : Lattice} {g : Rep N}
 configuration torus is compact, so the multiplier and its derivatives are bounded. -/
 structure FirstDerivatives (S : Lattice) (g : Rep N) where
   d : Fin N → Fin 3 → Rep N
-  first : ∀ i j, WardPilot.Along S i j g (d i j)
+  first : ∀ i j, WeightedDerivatives.Along S i j g (d i j)
 
-/-- A smooth gate with diagonal second derivatives has the same first derivatives. -/
+/-- A smooth cutoff with diagonal second derivatives has the same first derivatives. -/
 def Derivatives.toFirst (G : Derivatives S g) : FirstDerivatives S g := ⟨G.d, G.first⟩
 
-private theorem memH1_of_coeff (v : SpaceSpinL2 S N) (D : Fin N → Fin 3 → SpaceSpinL2 S N)
+/-- A state whose Fourier coefficients times the momenta are square summable is in `H¹`. -/
+theorem memH1_of_coeff (v : SpaceSpinL2 S N) (D : Fin N → Fin 3 → SpaceSpinL2 S N)
     (hD : ∀ i j s m, sectorCoeff S (D i j) s m =
       sectorGradFactor S i j m * sectorCoeff S v s m) : sectorMemH1 S v := by
   intro s
@@ -49,13 +50,13 @@ theorem FirstDerivatives.mult_H1 (G : FirstDerivatives S g) (u : SpaceSpinL2 S N
   exact ⟨hv, fun i j => sector_ext_coeff S fun s m =>
     (sectorCoeff_hardySectorGradient S _ hv i j s m).trans (hc i j s m).symm⟩
 
-private theorem kin_by_first {u v : SpaceSpinL2 S N}
+theorem kin_by_first {u v : SpaceSpinL2 S N}
     (hu : sectorMemH1 S u) (hv : sectorMemH1 S v) : sectorKin S u v =
       (1/2 : ℂ) * ∑ i, ∑ j, inner ℂ (hardySectorGradient S u i j) (hardySectorGradient S v i j) :=
   kin_of_gradient_coeff S u v _ _ (sectorCoeff_hardySectorGradient S u hu)
     (sectorCoeff_hardySectorGradient S v hv)
 
-/-- The H¹ localization identity for one real multiplier, with the physical factor ½. -/
+/-- The H¹ localization identity for one real multiplier, with the factor ½. -/
 theorem FirstDerivatives.ims (G : FirstDerivatives S g) (u : SpaceSpinL2 S N)
     (hu : sectorMemH1 S u) :
     (sectorKin S (mult S g u) (mult S g u)).re =
@@ -124,4 +125,4 @@ theorem FirstDerivatives.kinetic_le (G : FirstDerivatives S g) (u : SpaceSpinL2 
     hardySectorGradient_total S _ hu] at sum
   linarith only [sum]
 
-end ThermalCrystals.GateKinetic
+end ThermalCrystals.SmoothMultiplier

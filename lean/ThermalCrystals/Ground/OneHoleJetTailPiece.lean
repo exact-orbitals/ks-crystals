@@ -1,20 +1,12 @@
-import ThermalCrystals.Ground.OneHoleJetTestedShell
-import ThermalCrystals.Ground.OneHoleJetTailGates
+module
 
-/-! # The tail piece of the residual increment: shell calculus
+public import ThermalCrystals.Ground.OneHoleJetTestedShell
+public import ThermalCrystals.Ground.OneHoleJetTailMultiplier
 
-Piece 1 of J4 bounds the regular increment times the degree-`≥ k` tail. Pointwise on a small
-ball the integrand is at most `K ‖x‖` times a localized pad tail, whose mass on the dyadic shell
-`t/2 < ‖x‖ < 2t` is controlled by the x-layer pad energy. This file does the calculus.
+/-! The regular increment multiplies the angular tail and contributes an extra factor ε² to its
+squared shell mass. -/
 
-* `oneHole_shell_lintegral_le_of_dom`: an a.e. domination `‖F x‖ ≤ K ‖x‖ ‖T x‖` on the ball and a
-  bound on the mass of `T` on the dyadic shell at `t = ε` bound the mass of `F` on the
-  physical shell `3ε/5 ≤ ‖x‖ ≤ 4ε/5` by `K² ε² B`.
-* `oneHole_shell_rate_le`: with the shell bound `(5ε²)^a · 4ε² · P` at the exponent
-  `a = k + 1/2 − ε'`, the factor `ε²` restores the full rate `ε^{2k+3}` for `ε ≤ 1`.
--/
-
-noncomputable section
+@[expose] public noncomputable section
 
 open MeasureTheory Metric Set
 open scoped ENNReal
@@ -112,7 +104,7 @@ theorem oneHole_shell_rate_le (k : ℕ) {ε ε' P : ℝ} (hε : 0 < ε) (hε1 : 
 
 /-- **Column domination.** If `|f q · s q| ≤ c |g q|` for every configuration, then the column
 `f · (s · v)` is at most `c` times the column `g · v` in norm. -/
-theorem norm_columnMult_columnMult_le {S : Lattice} {n : ℕ} (f s g : GateKinetic.Rep n) {c : ℝ}
+theorem norm_columnMult_columnMult_le {S : Lattice} {n : ℕ} (f s g : SmoothMultiplier.Rep n) {c : ℝ}
     (h : ∀ q, |f q * s q| ≤ c * |g q|) (v : ColumnSpace S n) :
     ‖columnMult S f (columnMult S s v)‖ ≤ c * ‖columnMult S g v‖ := by
   apply Lp.norm_le_mul_norm_of_ae_le_mul

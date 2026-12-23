@@ -1,30 +1,26 @@
-import ThermalCrystals.Ground.FourierCompression
-import ThermalCrystals.PassageResolvent
+module
+
+public import ThermalCrystals.Ground.FourierMatrix
+public import ThermalCrystals.SpectralLimitResolvent
 
 /-!
 # Measurable selection of a complete eigenbasis
 
-The limit occupation
-must be written in an eigenbasis of the limit fibre Hamiltonian whose vectors and
-occupations depend measurably on the quasi-momentum. No measurable-selection theorem is
-used. The eigenbasis is built from countable, measurable data:
+A weakly measurable field of bounded operators which on almost every fibre is diagonal in some
+complete orthonormal basis, with nonzero real eigenvalues that accumulate only at zero, has a
+complete orthonormal eigenbasis whose vectors are strongly measurable functions of the fibre.
 
-* spectral projections `1_{(p,q)}(T κ)` on rational windows, as strong limits of polynomials
-  of `T κ` (`windowProjection_aestronglyMeasurable`);
-* the projections of the Fourier modes that are eigenvectors (a Cauchy–Schwarz equality test);
-* Gram–Schmidt in a fixed order, which keeps every vector inside one eigenspace;
-* removal of the zero vectors through a measurable counting index, and normalization.
-
-`exists_measurable_eigenbasis`: a weakly measurable field of bounded operators which on almost
-every fibre is diagonal in some complete orthonormal basis, with nonzero real eigenvalues in
-`[-M, M]` of which only finitely many have modulus at least any `δ > 0`, has an a.e. complete
-orthonormal eigenbasis whose vectors are strongly measurable functions of the fibre.
+The basis is built from countably many measurable vectors: the spectral projections onto rational
+windows, as strong limits of polynomials of the operators; the projections of the Fourier modes
+that are eigenvectors, by the equality case of the Cauchy–Schwarz inequality; and the Gram–Schmidt
+process in a fixed order, which keeps every vector inside one eigenspace, followed by the removal
+of the zero vectors and normalization.
 -/
 
 open MeasureTheory Filter Set Topology InnerProductSpace
 open scoped ENNReal InnerProductSpace ComplexConjugate
 
-noncomputable section
+@[expose] public noncomputable section
 namespace ThermalCrystals.Ground
 
 local instance selectOperatorNormedGroup : NormedAddCommGroup
@@ -36,12 +32,13 @@ local notation "H" => Lp ℂ 2 μcell
 local notation "Op" => H →L[ℂ] H
 local notation "Z" => Fin 3 → ℤ
 
-open Passage
+open SpectralLimit
 
 section Fields
 
 variable {K : Type*} [MeasurableSpace K] {ν : Measure K}
 
+/-- The Fourier series of a function on the cell converges to it in `L²`. -/
 theorem fourier_hasSum (z : H) :
     HasSum (fun a => inner ℂ (fourierVector a) z • fourierVector a) z := by
   have h := fourierBasis.hasSum_repr z
@@ -75,6 +72,8 @@ theorem aestronglyMeasurable_apply {T : K → Op}
 def polyOp (p : Polynomial ℝ) (T : Op) : Op :=
   ∑ n ∈ p.support, ((p.coeff n : ℝ) : ℂ) • T ^ n
 
+/-- A polynomial of an operator acts on an eigenvector by the value of the polynomial at the
+eigenvalue. -/
 theorem polyOp_eigen {T : Op} {x : H} {e : ℝ} (h : T x = (e : ℂ) • x) (p : Polynomial ℝ) :
     polyOp p T x = ((p.eval e : ℝ) : ℂ) • x := by
   have hpow : ∀ n : ℕ, (T ^ n) x = ((e ^ n : ℝ) : ℂ) • x := by
@@ -87,12 +86,13 @@ theorem polyOp_eigen {T : Op} {x : H} {e : ℝ} (h : T x = (e : ℂ) • x) (p :
       rw [ih, map_smul, h, smul_smul]
       push_cast
       ring_nf
-  simp only [polyOp, ContinuousLinearMap.sum_apply, ContinuousLinearMap.smul_apply, hpow,
+  simp only [polyOp, _root_.sum_apply, _root_.smul_apply, hpow,
     smul_smul]
   rw [← Finset.sum_smul, Polynomial.eval_eq_sum, Polynomial.sum_def]
   push_cast
   rfl
 
+/-- A polynomial of a weakly measurable field of operators is weakly measurable. -/
 theorem polyOp_aestronglyMeasurable {T : K → Op}
     (hT : ∀ x, AEStronglyMeasurable (fun κ => T κ x) ν) (p : Polynomial ℝ) (x : H) :
     AEStronglyMeasurable (fun κ => polyOp p (T κ) x) ν := by
@@ -103,7 +103,7 @@ theorem polyOp_aestronglyMeasurable {T : K → Op}
     | succ n ih =>
       simp only [pow_succ']
       exact aestronglyMeasurable_apply hT ih
-  simp only [polyOp, ContinuousLinearMap.sum_apply, ContinuousLinearMap.smul_apply]
+  simp only [polyOp, _root_.sum_apply, _root_.smul_apply]
   exact Finset.aestronglyMeasurable_fun_sum _ fun n _ => (hpow n).fun_const_smul _
 
 end Fields
@@ -124,6 +124,7 @@ theorem hilbertBasis_hasSum_norm_sq (b : HilbertBasis ℕ ℂ H) (z : H) :
   · rw [inner_self_eq_norm_sq_to_K]
     norm_cast
 
+/-- The coefficients of a multiplier in its own basis. -/
 theorem basisMultiplier_inner (b : HilbertBasis ℕ ℂ H) (m : ℕ → ℝ) {C : ℝ} (hC : 0 ≤ C)
     (hm : ∀ i, |m i| ≤ C) (x : H) (i : ℕ) :
     inner ℂ (b i) (basisMultiplier b m hC hm x) = (m i : ℂ) * inner ℂ (b i) x := by
@@ -261,6 +262,7 @@ def DiagData.window {T : Op} {M : ℝ} (d : DiagData T M) (p q : ℝ) : Op :=
       · simp [Set.indicator_of_mem h]
       · simp [Set.indicator_of_notMem h])
 
+/-- A spectral projection acts on the eigenbasis by the indicator of the window. -/
 theorem DiagData.window_basis {T : Op} {M : ℝ} (d : DiagData T M) (p q : ℝ) (i : ℕ) :
     d.window p q (d.b i) =
       (((Set.Ioo p q).indicator (fun _ => (1 : ℝ)) (d.ev i) : ℝ) : ℂ) • d.b i :=
@@ -273,7 +275,7 @@ def windowField {K : Type*} (T : K → Op) (M p q : ℝ) (κ : K) : Op :=
 
 theorem windowField_eq {K : Type*} (T : K → Op) (M p q : ℝ) (κ : K)
     (h : Nonempty (DiagData (T κ) M)) : windowField T M p q κ = h.some.window p q := by
-  rw [windowField, dif_pos h]
+  rw [windowField, dite_eq_left h]
 
 /-- Window projections of a weakly measurable field are weakly measurable. -/
 theorem windowField_aestronglyMeasurable {K : Type*} [MeasurableSpace K] {ν : Measure K}
@@ -305,6 +307,7 @@ theorem basisMultiplier_isSymmetric (b : HilbertBasis ℕ ℂ H) (m : ℕ → �
     Complex.conj_ofReal, inner_conj_symm]
   ring
 
+/-- A diagonal operator is the multiplier by its eigenvalues. -/
 theorem DiagData.eq_multiplier {T : Op} {M : ℝ} (d : DiagData T M) :
     T = basisMultiplier d.b d.ev (le_trans (abs_nonneg _) (d.bound 0)) d.bound := by
   apply ContinuousLinearMap.ext_on
@@ -316,6 +319,7 @@ theorem DiagData.isSymmetric {T : Op} {M : ℝ} (d : DiagData T M) : T.IsSymmetr
   rw [d.eq_multiplier]
   exact basisMultiplier_isSymmetric _ _ _ _
 
+/-- The spectral projections are symmetric. -/
 theorem DiagData.window_isSymmetric {T : Op} {M : ℝ} (d : DiagData T M) (p q : ℝ) :
     (d.window p q).IsSymmetric :=
   basisMultiplier_isSymmetric _ _ _ _
@@ -374,7 +378,7 @@ theorem DiagData.window_eigen {T : Op} {M : ℝ} (d : DiagData T M) {p q : ℝ} 
     apply ContinuousLinearMap.ext_on
       (Submodule.dense_iff_topologicalClosure_eq_top.mpr d.b.dense_span)
     rintro _ ⟨j, rfl⟩
-    simp only [ContinuousLinearMap.comp_apply, ContinuousLinearMap.smul_apply, d.window_basis,
+    simp only [ContinuousLinearMap.comp_apply, _root_.smul_apply, d.window_basis,
       map_smul, d.eigen, smul_smul]
     by_cases hj : d.ev j ∈ Set.Ioo p q
     · rw [hiso j hj]; ring_nf
@@ -403,7 +407,8 @@ theorem eigen_of_inner_eq {T : Op} (hT : T.IsSymmetric) {c : H}
   congr 1
   exact Complex.ext (by simp) (by simp [him])
 
-theorem eigen_test_pass {T : Op} {c : H} {e : ℝ} (h : T c = (e : ℂ) • c) :
+/-- An eigenvector satisfies the equality in the Cauchy–Schwarz inequality. -/
+theorem cauchySchwarz_eq_of_eigen {T : Op} {c : H} {e : ℝ} (h : T c = (e : ℂ) • c) :
     ‖inner ℂ c (T c)‖ = ‖c‖ * ‖T c‖ := by
   rw [h, inner_smul_right, norm_mul, norm_smul, inner_self_eq_norm_sq_to_K]
   simp only [Complex.norm_real, Real.norm_eq_abs, norm_pow, RCLike.norm_ofReal, abs_norm]
@@ -422,6 +427,7 @@ def eigenCandidate (T : Op) (P : ℕ → Op) (n : ℕ) : H :=
     ‖P n (fourierVector (candidateIndex n).2.2)‖ * ‖T (P n (fourierVector (candidateIndex n).2.2))‖
   then P n (fourierVector (candidateIndex n).2.2) else 0
 
+/-- Every candidate is an eigenvector or zero. -/
 theorem eigenCandidate_eigen {T : Op} (hT : T.IsSymmetric) (P : ℕ → Op) (n : ℕ) :
     ∃ e : ℝ, T (eigenCandidate T P n) = (e : ℂ) • eigenCandidate T P n := by
   unfold eigenCandidate
@@ -452,7 +458,7 @@ theorem DiagData.candidates_dense {T : Op} {M : ℝ} (d : DiagData T M) :
           = P (fourierVector a) := by
         unfold eigenCandidate
         simp only [hn]
-        rw [if_pos (eigen_test_pass (d.window_eigen hiso _))]
+        rw [ite_eq_left (cauchySchwarz_eq_of_eigen (d.window_eigen hiso _))]
       have hin : P (fourierVector a) ∈ S := Submodule.subset_span (Set.mem_range.mpr ⟨n, hmem⟩)
       have h0 := hy (P (fourierVector a)) hin
       have hs := d.window_isSymmetric (p : ℝ) q (fourierVector a) y
@@ -516,7 +522,7 @@ theorem infinite_nonzero_of_dense {u : ℕ → H}
   have : FiniteDimensional ℂ (Submodule.span ℂ (u '' S)) :=
     FiniteDimensional.span_of_finite ℂ (hfin.image u)
   have hcl : (Submodule.span ℂ (u '' S)).topologicalClosure = Submodule.span ℂ (u '' S) :=
-    (Submodule.closed_of_finiteDimensional _).submodule_topologicalClosure_eq
+    (Submodule.isClosed_of_finiteDimensional _).submodule_topologicalClosure_eq
   rw [hspan, hcl] at hd
   have htop : Submodule.span ℂ (u '' S) = ⊤ := top_le_iff.mp hd
   have : FiniteDimensional ℂ (⊤ : Submodule ℂ H) := htop ▸ inferInstance
@@ -547,7 +553,7 @@ theorem selectedVector_eigenbasis {T : Op} (hT : T.IsSymmetric) {v : ℕ → H}
   refine ⟨hinf, ?_, ?_, ?_⟩
   · have ho := gramSchmidtNormed_orthonormal' (𝕜 := ℂ) v
     let f : ℕ → {n | gramSchmidtNormed ℂ v n ≠ 0} := fun i => ⟨nonzeroIndex v i, by
-      simp only [Set.mem_setOf_eq, gramSchmidtNormed, ne_eq, smul_eq_zero, inv_eq_zero]
+      simp only [Set.mem_ofPred_eq, gramSchmidtNormed, ne_eq, smul_eq_zero, inv_eq_zero]
       rintro (h | h)
       · exact hmem i (norm_eq_zero.mp (RCLike.ofReal_eq_zero.mp h))
       · exact hmem i h⟩
@@ -578,6 +584,7 @@ section Measurable
 
 variable {K : Type*} [MeasurableSpace K]
 
+/-- The Gram–Schmidt process preserves strong measurability. -/
 theorem gramSchmidt_stronglyMeasurable {f : K → ℕ → H}
     (hf : ∀ n, StronglyMeasurable fun κ => f κ n) (n : ℕ) :
     StronglyMeasurable fun κ => gramSchmidt ℂ (f κ) n := by
@@ -645,7 +652,7 @@ theorem selectedVector_stronglyMeasurable {f : K → ℕ → H}
     have he : {κ | nonzeroIndex (f κ) i = n} = {κ | gramSchmidt ℂ (f κ) n ≠ 0} ∩
         {κ | Nat.count (fun m => gramSchmidt ℂ (f κ) m ≠ 0) n = i} := by
       ext κ
-      simp only [Set.mem_setOf_eq, Set.mem_inter_iff, nonzeroIndex]
+      simp only [Set.mem_ofPred_eq, Set.mem_inter_iff, nonzeroIndex]
       constructor
       · rintro rfl
         exact ⟨Nat.nth_mem_of_infinite (hinf κ) i, Nat.count_nth_of_infinite (hinf κ) i⟩
@@ -683,7 +690,7 @@ theorem exists_measurable_eigenbasis {K : Type*} [MeasurableSpace K] {ν : Measu
     aestronglyMeasurable_apply hT (hcm n).aestronglyMeasurable
   let w (n : ℕ) : K → H := (hw n).mk
   have hwm (n : ℕ) : StronglyMeasurable (w n) := (hw n).stronglyMeasurable_mk
-  -- a measurable set of full measure on which everything is as intended
+  -- a measurable set of full measure on which the operators are diagonal
   let Good : Set K := {κ | Nonempty (DiagData (T κ) M) ∧
     ∀ n, c n κ = P n κ (a n) ∧ w n κ = T κ (c n κ)}
   have hgood : ∀ᵐ κ ∂ν, κ ∈ Good := by
@@ -722,14 +729,14 @@ theorem exists_measurable_eigenbasis {K : Type*} [MeasurableSpace K] {ν : Measu
       have h1 := (hcw n).1
       have h2 := (hcw n).2
       simp only [P, a, windowField_eq T M _ _ κ hne] at h1
-      simp only [v, if_pos hκ, eigenCandidate, h2, h1]
+      simp only [v, ite_eq_left hκ, eigenCandidate, h2, h1]
       rfl
     rw [hv]
     exact selectedVector_eigenbasis d.isSymmetric (eigenCandidate_eigen d.isSymmetric _)
       d.candidates_dense
   have hbad (κ : K) (hκ : κ ∉ G) : {n | gramSchmidt ℂ (v κ) n ≠ 0}.Infinite := by
     have hv : v κ = fun n : ℕ => fourierVector (fun _ => (n : ℤ)) := funext fun n => by
-      simp only [v, if_neg hκ]
+      simp only [v, ite_eq_right hκ]
     have hinj : Function.Injective (fun n : ℕ => (fun _ : Fin 3 => (n : ℤ))) := by
       intro m n h
       have := congrFun h 0

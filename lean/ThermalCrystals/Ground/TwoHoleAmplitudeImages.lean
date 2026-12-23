@@ -1,15 +1,15 @@
-import ThermalCrystals.Ground.TwoHoleGreenAverage
+module
+
+public import ThermalCrystals.Ground.TwoHoleGreenAverage
 
 /-! # Nearest physical representatives for the supercell Green field -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Set Filter Metric
 open scoped Topology
 
 namespace ThermalCrystals.Ground
 
-open private greenFromCoord greenFromCoord_apply greenProjection_openQuotient greenProjection_supercell
-  greenProjection_eq_zero_iff greenProjection_sub greenProjection_zero from ThermalCrystals.GreenLocalRepresentative
 
 /-- Physical Voronoi cell of the lattice origin, including the faces where the nearest
 periodic representative is not unique. -/

@@ -1,35 +1,24 @@
-import ThermalCrystals.Probes
+module
+
+public import ThermalCrystals.BasicFacts
 
 /-!
-# Weak sequential compactness in `L^r` of the unit cell
+# Weak sequential compactness in `Lʳ` of the cell
 
-Part of node R1.3: for `1 < r < ∞` and conjugate exponent `s = r / (r - 1)`,
-every bounded sequence `f : ℕ → Cell → ℝ` in `L^r(μcell)` has a subsequence `f ∘ φ`
-converging weakly against every `h ∈ L^s(μcell)` to some `g ∈ L^r(μcell)` satisfying
-the same `L^r` norm bound.
+For `1 < r < ∞`, every bounded sequence in `Lʳ` has a subsequence that converges weakly to a
+function with the same bound.
 
-## Strategy
-
-1. Each `f j` defines a bounded linear functional `Λ j` on the separable Banach space
-   `L^s(μcell)` with operator norm at most `K' = max K 0`.
-2. Sequential Banach–Alaoglu (`WeakDual.isSeqCompact_closedBall`) yields a subsequence
-   `φ` and a weak-\* limit `Λlim : StrongDual ℝ (Lp ℝ (ENNReal.ofReal s) μcell)` of norm
-   at most `K'`.
-3. `A ↦ Λlim (indicator A)` is a signed measure absolutely continuous with respect to `μcell`.
-   By Radon–Nikodym (`SignedMeasure.withDensityᵥ_rnDeriv_eq`), its derivative `g` is
-   integrable and represents `Λlim` on indicators, simple functions, and bounded measurable
-   functions.
-4. Testing `Λlim` against bounded truncations `sgn(g) * min(|g|, n)^(r - 1)` gives a uniform
-   bound `‖min(|g|, n)‖_{L^r} ≤ K'`. Monotone convergence shows `g ∈ L^r(μcell)` with
-   `eLpNorm g (ENNReal.ofReal r) μcell ≤ ENNReal.ofReal K`.
-5. Continuity of pairing with `g` and density of simple functions (`Lp.induction`)
-   extend `Λlim h = ∫ g * h ∂μcell` to all `h ∈ L^s(μcell)`.
--/
+1. Each function defines a bounded linear functional on `Lˢ`, where `s = r / (r - 1)`. 2. By the
+Banach–Alaoglu theorem a subsequence of the functionals converges at every element of the
+separable space `Lˢ`. 3. The values of the limit on indicators define a signed measure. By the
+Radon–Nikodym theorem it has a density `g`. 4. Testing with `sgn(g) min(|g|, n)^(r-1)` bounds the
+`Lʳ` norm of `min(|g|, n)`, and monotone convergence gives the bound for `g`. 5. By density of the
+simple functions, `g` represents the limit on all of `Lˢ`. -/
 
 open MeasureTheory Set Filter Topology Real
 open scoped ENNReal Function
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace ThermalCrystals
 
@@ -42,13 +31,6 @@ private lemma conjExponent_holder {r : ℝ} (hr : 1 < r) :
   have hr0 : r ≠ 0 := (zero_lt_one.trans hr).ne'
   field_simp
   ring
-
-private lemma ennreal_holderConjugate_ofReal {r s : ℝ} (hrs : r.HolderConjugate s) :
-    ENNReal.HolderConjugate (ENNReal.ofReal r) (ENNReal.ofReal s) := by
-  refine ⟨?_⟩
-  rw [← ENNReal.ofReal_inv_of_pos hrs.pos, ← ENNReal.ofReal_inv_of_pos hrs.symm.pos,
-    ← ENNReal.ofReal_add (inv_nonneg.mpr hrs.nonneg) (inv_nonneg.mpr hrs.symm.nonneg),
-    hrs.inv_add_inv_eq_one, ENNReal.ofReal_one, inv_one]
 
 private lemma eLpNorm_ofReal_eq_integral_rpow {q : ℝ} (hq : 0 < q) {u : Cell → ℝ}
     (hu : MemLp u (ENNReal.ofReal q) μcell) :
@@ -84,6 +66,7 @@ private lemma integral_mul_le_eLpNorm_mul_lpNorm {r s : ℝ} (hrs : r.HolderConj
   rw [h_u, h_H]
   exact h_le.trans h_holder
 
+/-- The functional on `Lˢ` given by integration against a function in `Lʳ`. -/
 private def pairingFunctional {r s : ℝ} (hrs : r.HolderConjugate s)
     [Fact (1 ≤ ENNReal.ofReal s)]
     {u : Cell → ℝ} (hu : MemLp u (ENNReal.ofReal r) μcell) :
@@ -91,7 +74,7 @@ private def pairingFunctional {r s : ℝ} (hrs : r.HolderConjugate s)
   LinearMap.mkContinuous
     { toFun := fun H => ∫ θ, u θ * H θ ∂μcell
       map_add' := fun H₁ H₂ => by
-        have := ennreal_holderConjugate_ofReal hrs
+        have := HolderConjugate.ennrealOfReal hrs
         have h1 : Integrable (fun θ => u θ * H₁ θ) μcell :=
           memLp_one_iff_integrable.mp (hu.smul (Lp.memLp H₁))
         have h2 : Integrable (fun θ => u θ * H₂ θ) μcell :=
@@ -249,6 +232,7 @@ private lemma indicatorConstLp_iUnion_tendsto {s : ℝ} (hs : 1 ≤ s)
   exact h_norm_tendsto
 
 open Classical in
+/-- The signed measure whose value on a set is that of a functional on its indicator. -/
 private def signedMeasureOfDual {s : ℝ} (hs : 1 ≤ s)
     [Fact (1 ≤ ENNReal.ofReal s)]
     (L : StrongDual ℝ (Lp ℝ (ENNReal.ofReal s) μcell)) : SignedMeasure Cell where
@@ -403,10 +387,8 @@ private lemma signedMeasureOfDual_simpleFunc_eq {s : ℝ}
 
 end WeakCompactHelpers
 
-/-- **`weak_subseq`** (part of node R1.3): for `1 < r < ∞` and conjugate exponent `s = r / (r - 1)`,
-every sequence `f : ℕ → Cell → ℝ` bounded in `L^r(μcell)` by `ENNReal.ofReal K` has a strictly
-monotone subsequence `f ∘ φ` converging weakly against every `h ∈ L^s(μcell)` to a function
-`g ∈ L^r(μcell)` with `eLpNorm g (ENNReal.ofReal r) μcell ≤ ENNReal.ofReal K`. -/
+/-- Every bounded sequence in `Lʳ`, `1 < r < ∞`, has a subsequence that converges weakly to a
+function in `Lʳ` with the same bound of the norm. -/
 theorem weak_subseq {r K : ℝ} (hr : 1 < r) {f : ℕ → Cell → ℝ}
     (hf_mem : ∀ j, MemLp (f j) (ENNReal.ofReal r) μcell)
     (hf_bd : ∀ j, eLpNorm (f j) (ENNReal.ofReal r) μcell ≤ ENNReal.ofReal K) :

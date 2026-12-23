@@ -1,21 +1,19 @@
-import Common.Analysis.HoffmannOstenhof.Analysis
+module
 
-/-! # Shared analysis lemmas: HoffmannOstenhof.ConfigGradient
+public import Common.Analysis.HoffmannOstenhof.Analysis
 
-Declarations used by more than one library. Their names keep the namespace in which
-they were first stated. -/
+/-! # Jensen's inequality for the norm of a weighted average -/
 
 open MeasureTheory Filter Set Topology ContinuousLinearMap
 open scoped ENNReal InnerProductSpace ContDiff Convolution
 
-noncomputable section
+@[expose] public noncomputable section
 
 namespace CoulombSystems.HoffmannOstenhof.ConfigAnalysis
 
-open RealAnalysis.C2WeakGradient
+open RealAnalysis.WeakGradient
 
-/-- Quadratic Jensen inequality for a normalized nonnegative weight, as a
-specialization of the proved weighted Fisher inequality. -/
+/-- Jensen's inequality for the squared norm and a nonnegative weight of integral one. -/
 theorem norm_integral_sq_le
     {α E : Type*} [MeasurableSpace α] {μ : Measure α}
     [NormedAddCommGroup E] [NormedSpace ℝ E]
@@ -37,6 +35,5 @@ theorem norm_integral_sq_le
   rw [heq, integral_smul, norm_smul] at h
   simp only [Real.norm_of_nonneg (by norm_num : (0 : ℝ) ≤ 2), mul_pow, mul_one, hw1] at h
   nlinarith
-
 
 end CoulombSystems.HoffmannOstenhof.ConfigAnalysis

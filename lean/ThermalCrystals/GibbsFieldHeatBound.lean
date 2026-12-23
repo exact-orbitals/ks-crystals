@@ -1,10 +1,14 @@
-import ThermalCrystals.GibbsFieldProfile
+module
 
-/-! # Direct heat comparison for the full interacting field expectation -/
-noncomputable section
+public import ThermalCrystals.GibbsFieldProfile
+
+/-! Bounds on the field energy and the kinetic energy of the Gibbs state, by comparison with the
+heat trace of free fermions. -/
+
+@[expose] public noncomputable section
 open MeasureTheory Set
 open scoped ENNReal
-namespace ThermalCrystals.PhysicalBoundary
+namespace ThermalCrystals.Interacting
 
 private theorem trace_fermion {S : Lattice} {N : ℕ} {f : SpaceSpinL2 S N}
     (t : SpinTrace N) (h : f ∈ t.space S) : f ∈ FermionSpace S N := by
@@ -12,9 +16,9 @@ private theorem trace_fermion {S : Lattice} {N : ℕ} {f : SpaceSpinL2 S N}
   | full => exact h
   | fixed k => exact ((mem_spinSector _ _).mp h).1
 
-/-- Bessel's bound for a single ordered tuple of distinct spin-orbitals
-in an actual interacting canonical basis. Antisymmetrizing its full
-permutation orbit gives the factorial in the denominator. -/
+/-- Let the spin-orbitals `(sᵢ, nᵢ)` be distinct. By Bessel's inequality for their antisymmetrized
+product, the squared coefficients of the eigenstates at this ordered tuple sum to at most `1/N!`.
+-/
 theorem GibbsCell.fermionic_mode_bessel {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
     {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (s : SectorSpin (M.q*l^3))
     (n : SectorFreq (M.q*l^3)) (hinj : Function.Injective (fun i => (s i,n i))) :
@@ -75,9 +79,8 @@ theorem GibbsCell.fermionic_mode_bessel {Λ : Lattice} {M : NeutralMotif Λ} {β
   by_contra! h
   nlinarith only [mul_lt_mul_of_pos_left h hm, bes]
 
-/-- Repeated spin-orbitals have zero coefficient by the odd transposition
-that fixes their joint tuple. Thus the factorial bound holds on the whole
-ordered Fourier index set. -/
+/-- The same bound holds for every ordered tuple, since antisymmetry makes the coefficients vanish
+when a spin-orbital is repeated. -/
 theorem GibbsCell.ordered_mode_bessel {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
     {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (s : SectorSpin (M.q*l^3))
     (n : SectorFreq (M.q*l^3)) :
@@ -110,10 +113,10 @@ theorem GibbsCell.ordered_mode_bessel {Λ : Lattice} {M : NeutralMotif Λ} {β :
   simp [zero, Nat.cast_nonneg]
 
 private theorem diagonal_heat_bound (G : CanonicalGibbsData ℕ) (T d : ℕ → ℝ)
-    (a c A₀ A₁ A₂ m : ℝ)
+    (a A₀ A₁ A₂ m : ℝ)
     (hm : HasSum (fun n => canonicalGibbs G n * d n) m)
-    (hs : ∀ n, c + a*T n + d n - A₀ ≤ G.energy n)
-    (hz : Real.exp (-G.β*(c+A₁)) ≤ canonicalPartition G)
+    (hs : ∀ n, a*T n + d n - A₀ ≤ G.energy n)
+    (hz : Real.exp (-G.β*A₁) ≤ canonicalPartition G)
     (ht : Summable (fun n => Real.exp (-G.β*a*T n)))
     (ht' : (∑' n, Real.exp (-G.β*a*T n)) ≤ Real.exp (G.β*A₂)) :
     m ≤ A₀ + A₁ + A₂ := by
@@ -131,7 +134,7 @@ private theorem diagonal_heat_bound (G : CanonicalGibbsData ℕ) (T d : ℕ → 
         dsimp [p,canonicalGibbs,β]; ring
       _ ≤ _ := (div_le_iff₀ (canonicalPartition_pos G)).2 (by
         calc
-          _ ≤ q n * Real.exp (-β*(c+A₁)) := by
+          _ ≤ q n * Real.exp (-β*A₁) := by
             dsimp only [q]
             simp only [← Real.exp_add, Real.exp_le_exp]
             dsimp only [A]
@@ -156,79 +159,88 @@ private theorem diagonal_heat_bound (G : CanonicalGibbsData ℕ) (T d : ℕ → 
   have endp : 1+β*(m-A) ≤ 1 := le_trans h total
   exact le_of_not_gt fun hn => (not_lt_of_ge endp) (by nlinarith [mul_pos hb (sub_pos.mpr hn)])
 
-/-- Electrostatic field energy of one actual configuration, with the
-physical factor that makes an unordered Coulomb pair count once. -/
+/-- The field energy `(8π)⁻¹ ∫ |E|²` of a configuration. -/
 def GibbsCell.dirichletEnergy {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
     {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (η : NeutralSmear)
     (x : SectorConfig (M.q*l^3)) : ℝ :=
   (∫ θ, ‖neutralField (Λ.supercell l hl) B.green η (chargeList M hl x) θ‖^2
     ∂cellMeasure (Λ.supercell l hl)) / (8*Real.pi)
 
-theorem GibbsCell.total_expectedFieldSquare_div {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
+theorem GibbsCell.continuous_dirichletEnergy {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
     {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (η : NeutralSmear) :
-    (∫ θ, B.expectedFieldSquare η θ ∂cellMeasure (Λ.supercell l hl)) / (8*Real.pi) =
-      ∫ x, B.dirichletEnergy η x ∂B.configurationLaw := by
-  rw [B.total_expectedFieldSquare η]
-  simp only [GibbsCell.dirichletEnergy, div_eq_mul_inv, integral_mul_const]
-
-def GibbsCell.levelDirichletEnergy {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
-    {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (η : NeutralSmear) (n : ℕ) : ℝ :=
-  ∫ x, B.dirichletEnergy η x ∂(fermionConfigMeasure (Λ.supercell l hl) (M.q*l^3)).withDensity
-    (fun x => ENNReal.ofReal (‖B.ψ n x‖^2))
-
-/-- Diagonal of the physical kinetic form in the interacting eigenbasis. -/
-def GibbsCell.levelKineticEnergy {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
-    {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (n : ℕ) : ℝ :=
-  (sectorKin (Λ.supercell l hl) (B.ψ n) (B.ψ n)).re
-
-/-- A stability inequality at each interacting eigenstate, a lower bound
-on the partition function with the same clamped shift, and a fermionic
-diagonal heat bound suffice. No entropy or interacting energy moment
-enters the proof. -/
-theorem GibbsCell.field_bound_of_heat {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
-    {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (η : NeutralSmear)
-    (a c A₀ A₁ A₂ : ℝ)
-    (hs : ∀ n, c+a*B.levelKineticEnergy n+B.levelDirichletEnergy η n-A₀ ≤ B.levels.energy n+c)
-    (hz : Real.exp (-β*(c+A₁)) ≤ canonicalPartition (B.levels.shift c))
-    (ht : Summable (fun n => Real.exp (-β*a*B.levelKineticEnergy n)))
-    (ht' : (∑' n, Real.exp (-β*a*B.levelKineticEnergy n)) ≤ Real.exp (β*A₂)) :
-    (∫ x, B.dirichletEnergy η x ∂B.configurationLaw) ≤ A₀+A₁+A₂ := by
+    Continuous (B.dirichletEnergy η) := by
   let S := Λ.supercell l hl
   let f (x : SectorConfig (M.q*l^3)) (θ : Cell) :=
     ‖neutralField S B.green η (chargeList M hl x) θ‖^2
   have hc : Continuous f.uncurry := ((B.continuous_configurationField η).comp
     (continuous_snd.prodMk continuous_fst)).norm.pow 2
-  have hd : Continuous (B.dirichletEnergy η) := by
-    apply Continuous.div_const
-    simpa only [Measure.restrict_univ] using
-      (continuous_parametric_integral_of_continuous (μ := cellMeasure S) hc isCompact_univ)
-  have hi := hd.integrable_of_hasCompactSupport (μ := B.configurationLaw) (.of_compactSpace _)
-  have sum := hasSum_integral_measure (f := B.dirichletEnergy η)
-    (μ := fun n => ENNReal.ofReal (canonicalGibbs B.levels n) •
-      (fermionConfigMeasure S (M.q*l^3)).withDensity (fun x => ENNReal.ofReal (‖B.ψ n x‖^2))) hi
-  apply diagonal_heat_bound (B.levels.shift c) B.levelKineticEnergy (B.levelDirichletEnergy η) a c A₀ A₁ A₂
-  · simpa only [S, GibbsCell.configurationLaw, canonicalGibbs_shift, GibbsCell.levelDirichletEnergy, integral_smul_measure,
-      ENNReal.toReal_ofReal (canonicalGibbs_pos _ _).le, smul_eq_mul] using sum
-  · exact hs
-  · simpa only [CanonicalGibbsData.shift, B.temperature] using hz
-  · simpa only [CanonicalGibbsData.shift, B.temperature] using ht
-  · simpa only [CanonicalGibbsData.shift, B.temperature] using ht'
+  apply Continuous.div_const
+  simpa only [Measure.restrict_univ] using
+    (continuous_parametric_integral_of_continuous (μ := cellMeasure S) hc isCompact_univ)
 
-/-- Reserve half of the kinetic coefficient in the level bound. Each
-finite weighted kinetic sum is then an admissible thermal comparison
-observable, so summability of the physical kinetic expectation follows. -/
+theorem StateMixture.total_expectedFieldSquare_div {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
+    {l : ℕ} {hl : 1 ≤ l} (B : StateMixture M β l hl) (η : NeutralSmear) :
+    (∫ θ, B.expectedFieldSquare η θ ∂cellMeasure (Λ.supercell l hl)) / (8*Real.pi) =
+      ∫ x, B.dirichletEnergy η x ∂B.configurationLaw := by
+  rw [B.total_expectedFieldSquare η]
+  simp only [GibbsCell.dirichletEnergy, div_eq_mul_inv, integral_mul_const]
+
+/-- The expected field energy in the eigenstate `ψₙ`. -/
+def GibbsCell.levelDirichletEnergy {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
+    {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (η : NeutralSmear) (n : ℕ) : ℝ :=
+  ∫ x, B.dirichletEnergy η x ∂(fermionConfigMeasure (Λ.supercell l hl) (M.q*l^3)).withDensity
+    (fun x => ENNReal.ofReal (‖B.ψ n x‖^2))
+
+/-- The expected field energy of a mixture is the weighted sum of the expected field energies in its
+eigenstates. -/
+theorem StateMixture.hasSum_levelDirichletEnergy {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
+    {l : ℕ} {hl : 1 ≤ l} (B : StateMixture M β l hl) (η : NeutralSmear) :
+    HasSum (fun n => B.weight n * B.levelDirichletEnergy η n)
+      (∫ x, B.dirichletEnergy η x ∂B.configurationLaw) := by
+  have hi := (B.continuous_dirichletEnergy η).integrable_of_hasCompactSupport
+    (μ := B.configurationLaw) (.of_compactSpace _)
+  have sum := hasSum_integral_measure (f := B.dirichletEnergy η)
+    (μ := fun n => ENNReal.ofReal (B.weight n) •
+      (fermionConfigMeasure (Λ.supercell l hl) (M.q*l^3)).withDensity
+        (fun x => ENNReal.ofReal (‖B.ψ n x‖^2))) hi
+  simpa only [StateMixture.configurationLaw, GibbsCell.levelDirichletEnergy, integral_smul_measure,
+    ENNReal.toReal_ofReal (B.weight_nonneg _), smul_eq_mul] using sum
+
+/-- The kinetic energy of the eigenstate `ψₙ`. -/
+def GibbsCell.levelKineticEnergy {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
+    {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (n : ℕ) : ℝ :=
+  (sectorKin (Λ.supercell l hl) (B.ψ n) (B.ψ n)).re
+
+/-- The expected field energy is bounded by a stability inequality in each eigenstate, a lower
+bound for the partition function and a bound for the kinetic heat trace. -/
+theorem GibbsCell.field_bound_of_heat {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
+    {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (η : NeutralSmear)
+    (a A₀ A₁ A₂ : ℝ)
+    (hs : ∀ n, a*B.levelKineticEnergy n+B.levelDirichletEnergy η n-A₀ ≤ B.levels.energy n)
+    (hz : Real.exp (-β*A₁) ≤ canonicalPartition B.levels)
+    (ht : Summable (fun n => Real.exp (-β*a*B.levelKineticEnergy n)))
+    (ht' : (∑' n, Real.exp (-β*a*B.levelKineticEnergy n)) ≤ Real.exp (β*A₂)) :
+    (∫ x, B.dirichletEnergy η x ∂B.configurationLaw) ≤ A₀+A₁+A₂ := by
+  apply diagonal_heat_bound B.levels B.levelKineticEnergy (B.levelDirichletEnergy η) a A₀ A₁ A₂ _
+    (B.toMixture.hasSum_levelDirichletEnergy η) hs
+  · simpa only [B.temperature] using hz
+  · simpa only [B.temperature] using ht
+  · simpa only [B.temperature] using ht'
+
+/-- Keeping half of the kinetic energy in the stability inequality also bounds the expected
+kinetic energy. -/
 theorem GibbsCell.kinetic_bound_of_heat {Λ : Lattice} {M : NeutralMotif Λ} {β : ℝ}
     {l : ℕ} {hl : 1 ≤ l} (B : GibbsCell M β l hl) (η : NeutralSmear)
-    {a : ℝ} (ha : 0 < a) (c A₀ A₁ A₂ : ℝ)
-    (hs : ∀ j, c+2*a*B.levelKineticEnergy j+B.levelDirichletEnergy η j-A₀ ≤ B.levels.energy j+c)
-    (hz : Real.exp (-β*(c+A₁)) ≤ canonicalPartition (B.levels.shift c))
+    {a : ℝ} (ha : 0 < a) (A₀ A₁ A₂ : ℝ)
+    (hs : ∀ j, 2*a*B.levelKineticEnergy j+B.levelDirichletEnergy η j-A₀ ≤ B.levels.energy j)
+    (hz : Real.exp (-β*A₁) ≤ canonicalPartition B.levels)
     (ht : Summable (fun j => Real.exp (-β*a*B.levelKineticEnergy j)))
     (htrace : (∑' j, Real.exp (-β*a*B.levelKineticEnergy j)) ≤ Real.exp (β*A₂)) :
     let w := fun j => canonicalGibbs B.levels j * B.levelKineticEnergy j
     Summable w ∧ (∑' j, w j) ≤ (A₀+A₁+A₂)/a := by
   classical
   intro w
-  have kine j : 0 ≤ B.levelKineticEnergy j := (sectorKin_self_nonneg _ _ (B.graph j).memH1).2
+  have kine j : 0 ≤ B.levelKineticEnergy j := (sectorKin_self_nonneg _ _).2
   have dir j : 0 ≤ B.levelDirichletEnergy η j := by
     apply integral_nonneg
     intro x
@@ -236,26 +248,25 @@ theorem GibbsCell.kinetic_bound_of_heat {Λ : Lattice} {M : NeutralMotif Λ} {β
   have nonneg j : 0 ≤ w j := mul_nonneg (canonicalGibbs_pos _ _).le (kine j)
   have bound (s : Finset ℕ) : ∑ j ∈ s, w j ≤ (A₀+A₁+A₂)/a := by
     let d (j : ℕ) := if j ∈ s then a*B.levelKineticEnergy j else 0
-    let p (j : ℕ) := canonicalGibbs (B.levels.shift c) j * d j
+    let p (j : ℕ) := canonicalGibbs B.levels j * d j
     have hp : HasSum p (∑ j ∈ s, p j) := hasSum_sum_of_ne_finset_zero
       (fun j hj => by simp [p,d,hj])
     have he : ∑ j ∈ s, p j = (∑ j ∈ s, w j)*a := by
       rw [Finset.sum_mul]
       apply Finset.sum_congr rfl
       intro j hj
-      simp only [p,d,ite_eq_left hj,canonicalGibbs_shift,w]
+      simp only [p,d,ite_eq_left hj,w]
       ring
-    have stable j : c+a*B.levelKineticEnergy j+d j-A₀ ≤ (B.levels.shift c).energy j := by
-      change _ ≤ B.levels.energy j+c
+    have stable j : a*B.levelKineticEnergy j+d j-A₀ ≤ B.levels.energy j := by
       have hd : d j ≤ a*B.levelKineticEnergy j := by
         by_cases hj : j ∈ s <;> simp [d,hj,mul_nonneg ha.le (kine j)]
       linarith [hs j,dir j]
     apply (le_div_iff₀ ha).mpr
     rw [← he]
-    apply diagonal_heat_bound (B.levels.shift c) B.levelKineticEnergy d a c A₀ A₁ A₂ _ hp stable
-    · simpa only [CanonicalGibbsData.shift,B.temperature] using hz
-    · simpa only [CanonicalGibbsData.shift,B.temperature] using ht
-    · simpa only [CanonicalGibbsData.shift,B.temperature] using htrace
+    apply diagonal_heat_bound B.levels B.levelKineticEnergy d a A₀ A₁ A₂ _ hp stable
+    · simpa only [B.temperature] using hz
+    · simpa only [B.temperature] using ht
+    · simpa only [B.temperature] using htrace
   exact ⟨summable_of_sum_le nonneg bound,Real.tsum_le_of_sum_le nonneg bound⟩
 
-end ThermalCrystals.PhysicalBoundary
+end ThermalCrystals.Interacting

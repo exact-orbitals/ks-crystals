@@ -1,8 +1,10 @@
-import ThermalCrystals.Ground.LiftChartCutoff
+module
+
+public import ThermalCrystals.Ground.LiftChartCutoff
 
 /-! # A compact cutoff as a bounded linear map on L² -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Filter
 open scoped BoundedContinuousFunction
 
@@ -22,8 +24,10 @@ def tagCutMap (χ : Cutoff m) : Column m H →L[ℝ] Column m H := LinearMap.mkC
       filter_upwards [cutColumn_ae χ (t • u),cutColumn_ae χ u,Lp.coeFn_smul t u,Lp.coeFn_smul t (cutColumn χ u)]
         with y e c a b
       simp only [RingHom.id_apply,e,b,a,c,Pi.smul_apply]
-      exact smul_comm .. } ‖(χ : Space m →ᵇ ℝ)‖ (cutColumn_norm χ)
+      exact smul_comm .. } ‖(χ : Euclid m →ᵇ ℝ)‖ (cutColumn_norm χ)
 
+omit [CompleteSpace H] in
+/-- The continuous cutoff operator acts by scalar multiplication on the lifted column. -/
 theorem tagCutMap_apply (χ : Cutoff m) (u : Column m H) : tagCutMap χ u=cutColumn χ u := rfl
 
 end ThermalCrystals.Ground.LiftRegularity

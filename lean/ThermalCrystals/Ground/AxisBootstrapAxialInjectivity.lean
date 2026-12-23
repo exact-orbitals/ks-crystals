@@ -1,14 +1,17 @@
-import ThermalCrystals.Ground.AxisBootstrapRadialLaplacian
+module
+
+public import ThermalCrystals.Ground.AxisBootstrapRadialLaplacian
 
 /-! # Injectivity of restriction of a tag-radial harmonic polynomial to the axis -/
 
-noncomputable section
+@[expose] public noncomputable section
 open MeasureTheory Metric Set Filter Function
 open scoped Topology ContDiff Asymptotics
 namespace ThermalCrystals.Ground.AxisBootstrap
 
 variable {d : ℕ} {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
+/-- The dimension-dependent coefficient of the Laplacian of a radial power. -/
 private def factor (d j : ℕ) : ℝ := 2*(j:ℝ)*(2*(j-1:ℕ)+(2*d+3:ℕ))
 
 private theorem radialCoefficient_past (P : FormalMultilinearSeries ℝ (Chart d) E) (k : ℕ) (y : Dim 1) :
