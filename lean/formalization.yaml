@@ -49,8 +49,9 @@ sources:
     relationship: other
     note: >-
       The paper in this repository. It and this formalization are the first presentation of the
-      results, in the ground state and at every positive temperature. A literature search recorded in the paper found no earlier result for an
-      extended system.
+      results, in the ground state and at every positive temperature. A literature search recorded
+      in the paper found no earlier result for a three-dimensional periodic crystal with Coulomb
+      repulsion.
   - title: "Self-consistent equations including exchange and correlation effects"
     authors: ["W. Kohn", "L. J. Sham"]
     id: "https://doi.org/10.1103/PhysRev.140.A1133"
