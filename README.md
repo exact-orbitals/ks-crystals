@@ -1,6 +1,6 @@
 # Every Ideal Crystal Has a Kohn–Sham Potential
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25337238.svg)](https://doi.org/10.5281/zenodo.25337238)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25337238.svg)](https://doi.org/10.5281/zenodo.25337238) [![Palomar](https://data.palomar-registry.org/badges/PALOMAR-2026-12-24-000208.svg)](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-24-000208)
 
 [Paper (PDF)](paper/ks-crystals.pdf) · [Statement](STATEMENT.md) · [Scope and Lean theorems](SCOPE.md) · [Challenge.lean](lean/Challenge.lean) · [Build](lean/README.md)
 
