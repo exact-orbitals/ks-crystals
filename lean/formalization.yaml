@@ -30,7 +30,7 @@ project:
     the classes of potentials, and the continuity of the Hartree potential.
   authors:
     - "Victor Amin"
-  # The license of the Lean code. The paper, its figures and all other text are under CC BY 4.0
+  # The license of the repository. The paper and its figures are under CC BY 4.0
   # (paper/CC-BY-4.0.txt).
   license: "Apache-2.0"
   responsible_maintainers:

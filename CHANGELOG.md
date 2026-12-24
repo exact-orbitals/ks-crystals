@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.3
+
+- Licenses: the documentation, and the scripts and data for the figures, are now under Apache-2.0, like the Lean code. CC BY 4.0 is the license of the paper and its figures.
+
+The paper, the theorems and the Lean proof are those of v1.1.
+
 ## v1.1.2
 
 - License files: `LICENSE` is now Apache-2.0, the license of the Lean code, which is the one that the Palomar registry records. The text of CC BY 4.0, the license of the paper, its figures, and all other text, is in `paper/CC-BY-4.0.txt`. Both licenses apply to the same material as before.
