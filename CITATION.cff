@@ -1,9 +1,9 @@
 cff-version: 1.2.0
 message: "If you use these results, please cite the release you used, by its Zenodo DOI."
-license: CC-BY-4.0
+# Licenses: CC BY 4.0 for the paper, its figures and all other text; Apache-2.0 for the Lean code.
 title: "Every Ideal Crystal Has a Kohn–Sham Potential"
 type: software
-version: "1.1"
+version: "1.1.2"
 date-released: "2026-12-23"
 authors:
   - given-names: Victor

@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.1.2
+
+- License files: `LICENSE` is now Apache-2.0, the license of the Lean code, which is the one that the Palomar registry records. The text of CC BY 4.0, the license of the paper, its figures, and all other text, is in `paper/CC-BY-4.0.txt`. Both licenses apply to the same material as before.
+- `lean/formalization.yaml`, the description for the registry: `project.license` is Apache-2.0, and the entry for the paper names CC BY 4.0. The source note says which results version 1.0 presented first and what has been added since, and version 1.0 is listed as an earlier formalization.
+
+The paper, the theorems and the Lean proof are those of v1.1.
+
+## v1.1.1
+
+- `lean/formalization.yaml`: the source note says that the literature search concerned three-dimensional periodic crystals with Coulomb repulsion.
+- `CITATION.cff` has the DOI of v1.1.
+
+The paper, the theorems and the Lean proof are those of v1.1.
+
 ## v1.1
 
 New results:

@@ -30,9 +30,9 @@ project:
     the classes of potentials, and the continuity of the Hartree potential.
   authors:
     - "Victor Amin"
-  # The license file at the root of the repository. The Lean code in lean/ is under Apache-2.0
-  # (lean/LICENSE).
-  license: "CC-BY-4.0"
+  # The license of the Lean code. The paper, its figures and all other text are under CC BY 4.0
+  # (paper/CC-BY-4.0.txt).
+  license: "Apache-2.0"
   responsible_maintainers:
     - "Victor Amin"
 
@@ -45,13 +45,21 @@ sources:
     authors: ["Victor Amin"]
     id: "https://doi.org/10.5281/zenodo.25337238"
     location: "paper/ks-crystals.pdf"
+    license: "CC-BY-4.0"
     type: original-proof
     relationship: other
     note: >-
-      The paper in this repository. It and this formalization are the first presentation of the
-      results, in the ground state and at every positive temperature. A literature search recorded
-      in the paper found no earlier result for a three-dimensional periodic crystal with Coulomb
-      repulsion.
+      The paper in this repository. Version 1.0 of the repository (December 17, 2026,
+      https://doi.org/10.5281/zenodo.25337239) first presented the main results, with written
+      proofs and a Lean formalization: the density has a periodic potential at every positive
+      temperature and in the ground state, and in the ground state this potential is unique up to a
+      constant. The paper and this formalization, first released as version 1.1, prove these
+      results again. They add uniqueness at positive temperature, a potential for the density of
+      each spin at positive temperature, the ground-state theorem for all mixtures of ground states,
+      the converse of Theorem 3, and the consequences for the exact exchange–correlation potential
+      and for the charges of the nuclei. Theorems 3 to 6 were steps of the earlier proofs and are
+      now stated on their own. A literature search recorded in the paper found no earlier result by
+      others for a three-dimensional periodic crystal with Coulomb repulsion.
   - title: "Self-consistent equations including exchange and correlation effects"
     authors: ["W. Kohn", "L. J. Sham"]
     id: "https://doi.org/10.1103/PhysRev.140.A1133"
@@ -90,6 +98,9 @@ sources:
     note: "For atoms and molecules, the Laplacian of the density plus 4Z/r times the density is bounded near a nucleus. The theorem on density limits gives a bound of this kind in L3 that does not depend on the size of the crystal."
 
 related_formalizations:
+  - id: "https://doi.org/10.5281/zenodo.25337239"
+    relationship: supersedes
+    note: "Version 1.0 of this repository, by the same author: Theorem 1 without the uniqueness of the potential, and Theorem 2 for ground states that are invariant under the translations of the lattice. The present version replaces it."
   - id: "https://github.com/FormalChem/FormalChem-PDE"
     relationship: independent
     note: "Keqin Hu. Densities of finitely many electrons on one cubic torus, with Coulomb repulsion or none, have a unique potential if they have a positive minimum and enough derivatives. It does not treat Bloch electrons, an infinite crystal, or the question whether the densities of a crystal have these properties."

@@ -73,6 +73,6 @@ We thank [Mateus Amin](https://github.com/MateusAmin) for his infrastructure sup
 
 ## License
 
-The paper, its figures, and all other text are licensed under [CC BY 4.0](LICENSE). The Lean code in [lean/](lean/) is licensed under [Apache-2.0](lean/LICENSE).
+The Lean code in [lean/](lean/) is licensed under [Apache-2.0](LICENSE). The paper, its figures with their scripts, and all other text are licensed under [CC BY 4.0](paper/CC-BY-4.0.txt).
 
 The files in `lean/ThermalCrystals/Brouwer/` are adapted from [vltanh/lean4-fixed-point](https://github.com/vltanh/lean4-fixed-point) (Copyright (c) 2026 The-Anh Vu-Le, Apache-2.0); each keeps its original copyright header and names the upstream source and commit.
